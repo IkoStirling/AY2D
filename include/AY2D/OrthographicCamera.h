@@ -148,7 +148,7 @@ struct OrthographicCamera {
         return m;
     }
 
-    // Build the projection matrix via `ayt::math::ortho`. The
+    // Build the projection matrix via `ayt::math::lh::ortho`. The
     // visible region is centered on the camera's position with
     // vertical extent `viewSize` (so top/bottom = ±viewSize/2);
     // horizontal extent = vertical * aspect.
@@ -159,7 +159,7 @@ struct OrthographicCamera {
         const float right  =  half * aspect;
         const float bottom = -half;
         const float top    =  half;
-        return ayt::math::ortho(left, right, bottom, top, nearZ, farZ);
+        return ayt::math::lh::ortho(left, right, bottom, top, nearZ, farZ);
     }
 
     // -----------------------------------------------------------------------
