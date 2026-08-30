@@ -84,6 +84,22 @@ TEST_SUITE(AtlasDescValidatorSuite)
         CHECK_FALSE(isValidAtlasDesc(d));
     }
 
+    TEST_CASE(AtlasDesc_MultiplicationOverflowCannotFakeExactDimensions) {
+        AtlasDesc d{};
+        d.atlasWidthTexels   = 2u;
+        d.atlasHeightTexels  = 2u;
+        d.tileWidthTexels    = 0x80000001u;
+        d.tileHeightTexels   = 2u;
+        d.tilesPerRow        = 2u;
+        d.tilesPerColumn     = 1u;
+        d.gutter             = 0u;
+
+        // In uint32 arithmetic, 0x80000001 * 2 wraps to 2. The
+        // validator must reject the descriptor instead of accepting
+        // that wrapped product as the atlas width.
+        CHECK_FALSE(isValidAtlasDesc(d));
+    }
+
     TEST_CASE(AtlasDesc_GutterTooLarge_IsInvalid) {
         // tile 16x16. L-8 boundary: gutter < min/2 = 8.
         AtlasDesc d{};

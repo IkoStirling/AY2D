@@ -59,6 +59,9 @@ constexpr TileUV tileUV(uint32_t         tileId,
     if (desc.tilesPerRow == 0 || desc.tilesPerColumn == 0) return uv;
     if (desc.atlasWidthTexels == 0 || desc.atlasHeightTexels == 0) return uv;
     if (desc.tileWidthTexels == 0 || desc.tileHeightTexels == 0) return uv;
+    // Division form is overflow-free and enforces the documented
+    // out-of-range => zero-UV contract (AH-6 / §13.37).
+    if (tileId / desc.tilesPerRow >= desc.tilesPerColumn) return uv;
 
     const uint32_t col = tileId % desc.tilesPerRow;
     const uint32_t row = tileId / desc.tilesPerRow;

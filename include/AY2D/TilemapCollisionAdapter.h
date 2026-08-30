@@ -5,8 +5,9 @@
 // is the only concrete implementation of `ITileCollisionQuery` AY2D ships.
 // It delegates `flagsAt` to `Tilemap::flagsAtRaw` (which Phase 5 fixes to
 // return `CollisionFlags::Empty` for cells with no per-tile flag data).
-// `raycast` is a placeholder (always miss); real tile-grid walking lands
-// with the consumer-side cross-module PR (§4.2.1 to AYPhysics maintainer).
+// `raycast` is the in-module geometry-only tile-grid walker; the
+// consumer-side collision resolver remains a cross-module concern
+// (§4.2.1 to AYPhysics maintainer).
 //
 // Lifetime: the adapter holds a reference to a `Tilemap`. The caller
 // (e.g. an ECS system or test) MUST guarantee the tilemap outlives the
@@ -60,8 +61,9 @@ public:
     // Degenerate `ray.direction == (0, 0)`: returns the no-hit
     // sentinel (L-3D-3).
     //
-    // Origin OOB: snaps to the nearest in-grid cell before
-    // stepping (L-3D-4).
+    // Origin OOB: intersects the ray with the grid AABB and starts
+    // from the true entry cell; a ray pointing away misses
+    // (L-3D-4-R1 / §13.37 AH-7).
     //
     // Pure CPU geometry. No allocation. No bgfx. No cross-module
     // PR for this slice (D3 in-AY2D; the resolver consumer

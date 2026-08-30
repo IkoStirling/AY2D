@@ -65,6 +65,20 @@ TEST_SUITE(OrthographicCameraSuite)
         CHECK(feq(v.row[1].w,  3.0f));
     }
 
+    TEST_CASE(PositionRemainsCameraCenterWithZoomAndRotation) {
+        OrthographicCamera cam;
+        cam.positionX = 5.0f;
+        cam.positionY = -3.0f;
+        cam.zoom = 2.0f;
+        cam.rotationRadians = 0.75f;
+
+        const ayt::math::FVector3 cameraCenter{cam.positionX, cam.positionY, 0.0f};
+        const auto transformed = cam.viewMatrix().transformPoint(cameraCenter);
+        CHECK(feq(transformed.x, 0.0f));
+        CHECK(feq(transformed.y, 0.0f));
+        CHECK(feq(transformed.z, 0.0f));
+    }
+
     TEST_CASE(ProjectionMatrixAspectRatio) {
         OrthographicCamera cam;
         cam.viewport.widthPx  = 800;

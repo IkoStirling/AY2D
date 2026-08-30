@@ -131,6 +131,23 @@ TEST_SUITE(TileSamplerUVSuite)
         CHECK(feq(uv1.vMax, 32.0f / 64.0f - 0.5f / 64.0f));
     }
 
+    TEST_CASE(TileIdOutsideAtlasReturnsZeroUV) {
+        AtlasDesc d;
+        d.atlasWidthTexels  = 64;
+        d.atlasHeightTexels = 64;
+        d.tileWidthTexels   = 16;
+        d.tileHeightTexels  = 16;
+        d.tilesPerRow       = 4;
+        d.tilesPerColumn    = 4;
+        d.gutter            = 0;
+
+        const TileUV uv = tileUV(16u, d);
+        CHECK(feq(uv.uMin, 0.0f));
+        CHECK(feq(uv.uMax, 0.0f));
+        CHECK(feq(uv.vMin, 0.0f));
+        CHECK(feq(uv.vMax, 0.0f));
+    }
+
     TEST_CASE(PixelPerfectSafeRequiresAllFourInvariants) {
         // design.md §5.3: "pixel art" requires four invariants; if
         // ANY one breaks, artifacts appear.

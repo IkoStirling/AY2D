@@ -85,11 +85,16 @@ TileRect gridRect(const Tilemap& t) noexcept {
 bool setTileRange(Tilemap& t, TileRect r, uint32_t tileId) noexcept {
     if (t.cols == 0 || t.rows == 0)   return false;
     if (isEmpty(r))                   return false;
-    if (r.x0 < 0 || r.y0 < 0)         return false;
     // Clamp rect into the grid. After clamping, isEmpty means
     // "fully outside" → no-op.
     r = clampToGrid(r, t.cols, t.rows);
     if (isEmpty(r))                   return false;
+    // Validate before lazy allocation/counter mutation. A Narrow16
+    // batch that cannot represent the id is a true no-op, matching
+    // Tilemap::setTile (AH-3 / §13.37).
+    if (t.mode == TileIdPackMode::Narrow16 && tileId > 0xFFFFu) {
+        return false;
+    }
 
     const int32_t x0 = r.x0;
     const int32_t y0 = r.y0;
@@ -114,16 +119,6 @@ bool setTileRange(Tilemap& t, TileRect r, uint32_t tileId) noexcept {
         t, expected, fill, fill);
 
     if (t.mode == TileIdPackMode::Narrow16) {
-        if (tileId > 0xFFFFu) {
-            // Out-of-range for Narrow16: silently no-op every cell,
-            // matching setTile's per-cell contract. The batch is
-            // still counted as one mutation only if at least one
-            // cell would have been written — but the contract says
-            // a batch that can't actually represent the id is a
-            // no-op (otherwise `tiles_mutated` would be misleading).
-            bumpAfterBatchWrite(t, expected, grewStorage);
-            return true;
-        }
         const uint16_t id16 = static_cast<uint16_t>(tileId);
         for (int32_t row = y0; row < y1; ++row) {
             const size_t base = static_cast<size_t>(row) * t.cols;
@@ -158,52 +153,59 @@ bool copyTileRange(Tilemap&       dst,
                    TileCoord      srcOrigin) noexcept {
     if (dst.cols == 0 || dst.rows == 0) return false;
     if (isEmpty(dstRect))               return false;
-    if (dstRect.x0 < 0 || dstRect.y0 < 0) return false;
     // Width-mismatch is the F-18 contract: refuse before any write.
     if (dst.mode != src.mode)           return false;
     if (src.cols == 0 || src.rows == 0) return false;
-    if (srcOrigin.x < 0 || srcOrigin.y < 0) return false;
 
     // Clamp the destination rect to dst's grid. After this, dstRect
-    // is fully inside dst, but `src` may still extend out of bounds.
+    // is fully inside dst. Preserve the requested origin so clipping
+    // the destination's negative side advances the source origin by
+    // the same amount (AH-2 / §13.37).
+    const TileRect requestedDstRect = dstRect;
     dstRect = clampToGrid(dstRect, dst.cols, dst.rows);
     if (isEmpty(dstRect)) return false;
 
-    // Effective read span in `src` coordinates: srcOrigin ..
-    // srcOrigin + (dstRect.w, dstRect.h). Anything outside src is
-    // ignored — that part of the destination rectangle is left at
-    // its first-write lazy-fill value.
-    const int32_t dstW = dstRect.x1 - dstRect.x0;
-    const int32_t dstH = dstRect.y1 - dstRect.y0;
-    const int32_t srcX0 = srcOrigin.x;
-    const int32_t srcY0 = srcOrigin.y;
-    const int32_t srcX1 = srcX0 + dstW;
-    const int32_t srcY1 = srcY0 + dstH;
+    // Use int64 intermediates: subtracting arbitrary int32 endpoints
+    // in int32 space can overflow before either grid clamp applies.
+    const int64_t dstW = static_cast<int64_t>(dstRect.x1) - dstRect.x0;
+    const int64_t dstH = static_cast<int64_t>(dstRect.y1) - dstRect.y0;
+    const int64_t srcX0 = static_cast<int64_t>(srcOrigin.x)
+        + (static_cast<int64_t>(dstRect.x0) - requestedDstRect.x0);
+    const int64_t srcY0 = static_cast<int64_t>(srcOrigin.y)
+        + (static_cast<int64_t>(dstRect.y0) - requestedDstRect.y0);
+    const int64_t srcX1 = srcX0 + dstW;
+    const int64_t srcY1 = srcY0 + dstH;
 
     // Src clamp in `src` bounds [0, cols) x [0, rows). After this
     // we know which subset of cells have an actual source cell
     // to copy from.
     if (srcX1 <= 0 || srcY1 <= 0) return false;
-    const int32_t srcCols = static_cast<int32_t>(src.cols);
-    const int32_t srcRows = static_cast<int32_t>(src.rows);
+    // TileCoord is int32, so coordinates above INT32_MAX cannot be
+    // represented at the public read boundary even if the uint32 grid
+    // dimensions are larger.
+    constexpr int64_t kMaxAddressableExtent = int64_t{0x7FFFFFFF} + 1;
+    const int64_t srcColsRaw = static_cast<int64_t>(src.cols);
+    const int64_t srcRowsRaw = static_cast<int64_t>(src.rows);
+    const int64_t srcCols = srcColsRaw > kMaxAddressableExtent
+        ? kMaxAddressableExtent
+        : srcColsRaw;
+    const int64_t srcRows = srcRowsRaw > kMaxAddressableExtent
+        ? kMaxAddressableExtent
+        : srcRowsRaw;
     if (srcX0 >= srcCols) return false;
     if (srcY0 >= srcRows) return false;
-    const int32_t readX0 = srcX0 < 0 ? 0 : srcX0;
-    const int32_t readY0 = srcY0 < 0 ? 0 : srcY0;
-    const int32_t readX1 = srcX1 > srcCols ? srcCols : srcX1;
-    const int32_t readY1 = srcY1 > srcRows ? srcRows : srcY1;
+    const int64_t readX0 = srcX0 < 0 ? 0 : srcX0;
+    const int64_t readY0 = srcY0 < 0 ? 0 : srcY0;
+    const int64_t readX1 = srcX1 > srcCols ? srcCols : srcX1;
+    const int64_t readY1 = srcY1 > srcRows ? srcRows : srcY1;
     if (readX1 <= readX0 || readY1 <= readY0) return false;
 
     // Map the read span back onto dst: cells (readX0..readX1-1,
     // readY0..readY1-1) on src land at (readX0 - srcX0 + dstRect.x0
     // .. readX1 - srcX0 + dstRect.x0 - 1) on dst. The shift is
     // uniform in both axes.
-    const int32_t dShiftCol = dstRect.x0 - srcX0;
-    const int32_t dShiftRow = dstRect.y0 - srcY0;
-    const int32_t dX0 = readX0 + dShiftCol;
-    const int32_t dY0 = readY0 + dShiftRow;
-    const int32_t dX1 = readX1 + dShiftCol;
-    const int32_t dY1 = readY1 + dShiftRow;
+    const int64_t dShiftCol = static_cast<int64_t>(dstRect.x0) - srcX0;
+    const int64_t dShiftRow = static_cast<int64_t>(dstRect.y0) - srcY0;
 
     const size_t dExpected = static_cast<size_t>(dst.cols) * dst.rows;
 
@@ -218,18 +220,24 @@ bool copyTileRange(Tilemap&       dst,
     const bool grewStorage = ensureFirstWriteLazyFill(
         dst, dExpected, fill, fill);
 
-    for (int32_t row = readY0; row < readY1; ++row) {
-        const int32_t dRow = row + dShiftRow;
+    for (int64_t row = readY0; row < readY1; ++row) {
+        const int64_t dRow = row + dShiftRow;
         const size_t  dBase = static_cast<size_t>(dRow) * dst.cols;
-        const size_t  sBase = static_cast<size_t>(row) * src.cols;
-        for (int32_t col = readX0; col < readX1; ++col) {
-            const int32_t dCol = col + dShiftCol;
-            const size_t  dIdx = dBase + dCol;
-            const size_t  sIdx = sBase + col;
+        for (int64_t col = readX0; col < readX1; ++col) {
+            const int64_t dCol = col + dShiftCol;
+            const size_t  dIdx = dBase + static_cast<size_t>(dCol);
+            // Read through Tilemap's lazy-storage contract. A source
+            // resized but never materialized contributes defaultTileId
+            // instead of indexing an empty vector (AH-4 / §13.37).
+            const uint32_t sourceTile = src.getTile(TileCoord{
+                static_cast<int32_t>(col),
+                static_cast<int32_t>(row)});
             if (dst.mode == TileIdPackMode::Narrow16) {
-                dst.tileIds16[dIdx] = src.tileIds16[sIdx];
+                dst.tileIds16[dIdx] = sourceTile > 0xFFFFu
+                    ? uint16_t{0}
+                    : static_cast<uint16_t>(sourceTile);
             } else {
-                dst.tileIds32[dIdx] = src.tileIds32[sIdx];
+                dst.tileIds32[dIdx] = sourceTile;
             }
         }
     }

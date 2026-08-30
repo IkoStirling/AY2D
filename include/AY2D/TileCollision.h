@@ -114,8 +114,9 @@ struct RaycastHit2D {
 // exit gate (`design.md §11 Phase 5 row`) requires: "Interface
 // compiles; unit tests for cell lookup." A thin adapter
 // (`TilemapCollisionQueryAdapter`) is the only in-AY2D concrete
-// implementation. Production 2D physics resolver / raycast walker
-// lands via cross-module PR (§4.2.1).
+// implementation. The geometry-only raycast walker is implemented
+// in AY2D; the production 2D physics resolver lands via the
+// cross-module PR (§4.2.1).
 class ITileCollisionQuery {
 public:
     virtual ~ITileCollisionQuery() = default;
@@ -136,11 +137,10 @@ public:
         return flagsAt(cell) != CollisionFlags::Empty;
     }
 
-    // Raycast through the tile grid. Phase 5 placeholder behaviour
-    // (per §8.1 + §11 Phase 5 row exit gate): always miss
-    // (`hit=false`). A real axis-aligned tile-grid walker lands
-    // with the consumer-side cross-module PR (§4.2.1 to
-    // AYPhysics maintainer).
+    // Raycast through the tile grid. Concrete implementations define
+    // their traversal; AY2D's tilemap adapter uses a geometry-only
+    // Amanatides-Woo walker. Collision response remains consumer-side
+    // (§4.2.1 to the AYPhysics maintainer).
     virtual RaycastHit2D raycast(Ray2D ray, float maxDistance) const noexcept = 0;
 };
 

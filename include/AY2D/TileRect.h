@@ -41,8 +41,8 @@ struct TileRect {
 [[nodiscard]] constexpr int64_t area(TileRect r) noexcept {
     return isEmpty(r)
         ? int64_t{0}
-        : static_cast<int64_t>(r.x1 - r.x0)
-        * static_cast<int64_t>(r.y1 - r.y0);
+        : (static_cast<int64_t>(r.x1) - static_cast<int64_t>(r.x0))
+        * (static_cast<int64_t>(r.y1) - static_cast<int64_t>(r.y0));
 }
 
 // Clamp `r` so `x0, y0` are non-negative and `x1, y1` are within
@@ -58,10 +58,21 @@ struct TileRect {
 [[nodiscard]] inline TileRect clampToGrid(TileRect r,
                                            uint32_t cols,
                                            uint32_t rows) noexcept {
+    // TileRect coordinates are signed. Clamp in the signed domain so
+    // a negative upper bound stays at 0 instead of being reinterpreted
+    // as a huge uint32_t and expanded to the far grid edge (AH-2).
+    constexpr uint32_t kMaxSigned = 0x7FFFFFFFu;
+    const int32_t maxX = static_cast<int32_t>(cols > kMaxSigned ? kMaxSigned : cols);
+    const int32_t maxY = static_cast<int32_t>(rows > kMaxSigned ? kMaxSigned : rows);
+
     if (r.x0 < 0) r.x0 = 0;
+    else if (r.x0 > maxX) r.x0 = maxX;
     if (r.y0 < 0) r.y0 = 0;
-    if (static_cast<uint32_t>(r.x1) > cols) r.x1 = static_cast<int32_t>(cols);
-    if (static_cast<uint32_t>(r.y1) > rows) r.y1 = static_cast<int32_t>(rows);
+    else if (r.y0 > maxY) r.y0 = maxY;
+    if (r.x1 < 0) r.x1 = 0;
+    else if (r.x1 > maxX) r.x1 = maxX;
+    if (r.y1 < 0) r.y1 = 0;
+    else if (r.y1 > maxY) r.y1 = maxY;
     return r;
 }
 

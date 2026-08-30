@@ -61,8 +61,12 @@ struct AtlasDesc {
     if (d.atlasWidthTexels == 0 || d.atlasHeightTexels == 0) return false;
     if (d.tileWidthTexels  == 0 || d.tileHeightTexels  == 0) return false;
     if (d.tilesPerRow == 0 || d.tilesPerColumn == 0)        return false;
-    if (d.atlasWidthTexels  != d.tileWidthTexels  * d.tilesPerRow)   return false;
-    if (d.atlasHeightTexels != d.tileHeightTexels * d.tilesPerColumn) return false;
+    // Division/remainder form avoids uint32_t multiplication wrap
+    // accepting malformed metadata (AH-6 / §13.37).
+    if (d.atlasWidthTexels % d.tileWidthTexels != 0) return false;
+    if (d.atlasHeightTexels % d.tileHeightTexels != 0) return false;
+    if (d.atlasWidthTexels / d.tileWidthTexels != d.tilesPerRow) return false;
+    if (d.atlasHeightTexels / d.tileHeightTexels != d.tilesPerColumn) return false;
     const uint32_t minTile = d.tileWidthTexels < d.tileHeightTexels
                             ? d.tileWidthTexels
                             : d.tileHeightTexels;

@@ -1,9 +1,9 @@
 # AY2D — Design
 
-> **Status**: D3 ship (TilemapCollisionQueryAdapter::raycast Amanatides-Woo 2D DDA walker; §13.35 + §8.1.1). All six L-3D-1..6 locks in effect; the §13.13 "always miss" placeholder evolved into a real geometry walker. P3I tail §13.20..§13.23 + §13.PF C6 → C6-R1 amendment + P3J §13.24..§13.33 (requestChunkRow bulk+dedup as the only surface-changing slice) + J-env root ops (`do_cmake.bat` VCPKG env forwarding) all carried. **Phase 3L / next in-AY2D residue = none** (Phase 3I + 3J + 3K trailer all clear); next direction = cross-module CM-1..CM-5 (AYRenderer / AYResource / AYEntity) per user "不急着集成" still deferred.
-> **Version**: v0.1.31 (2026-07-31).
+> **Status**: v0.1.32 audit hardening (§13.37). Nine correctness fixes cover camera view composition, signed tile-range clipping, Narrow16 batch rejection, lazy-source copy, pre-tick animation resolve, atlas bounds, OOB ray entry, request-handle wrap, and negative chunk-key packing. D3 geometry remains, with L-3D-4 superseded by L-3D-4-R1 (ray/grid slab entry; no snap-induced false hits).
+> **Version**: v0.1.32 (2026-08-30).
 > **Authority**: This file is the source of truth for `AY2D` module architecture.  
-> **Scope of this PR**: design document only. Submodule registration, CMake entries, and source files are intentionally **not** part of this commit.
+> **Scope of this change**: in-AY2D correctness hardening only; no cross-module integration and no public signature changes.
 
 Related docs:
 
@@ -546,12 +546,14 @@ maintainer); the walker never invents a response.
 
 1. Degenerate direction (`ray.direction == (0, 0)`) → return
    `RaycastHit2D{}` (L-3D-3).
-2. Origin → cell via `worldToCell(ray.origin, cellOrigin={0,0},
-   tileW, tileH)`. If OOB, snap to nearest in-grid cell
-   (L-3D-4).
-3. Origin cell is **always** tested against `flagsAtRaw`. If
-   solid, return immediately with `hit.t = ray.tMin` and
-   `hit.point = ray.pointAt(tMin)` (L-3D-5 monotone).
+2. Intersect the parametric ray with the grid world AABB. An
+   in-grid origin starts in its containing cell. An OOB origin
+   starts at the real slab-entry parameter; a ray with no forward
+   intersection returns no-hit (L-3D-4-R1).
+3. The first traversed cell is tested against `flagsAtRaw`. For an
+   in-grid origin this preserves the D3 origin-cell rule and reports
+   `hit.t = ray.tMin`; for an OOB origin the earliest reportable
+   parameter is `max(ray.tMin, gridEntryT)`.
 4. Step in the direction of the dominant axis (X or Y),
    tracking `tNextX` / `tNextY` (parametric distances to the
    next cell boundary along the ORIGINAL `ray.direction` —
@@ -571,7 +573,9 @@ maintainer); the walker never invents a response.
 - **L-3D-2** `hit.t` along ORIGINAL `ray.direction`; `pointAt`
   invariant.
 - **L-3D-3** degenerate direction → no-hit sentinel.
-- **L-3D-4** OOB origin → snap to nearest in-grid cell.
+- **L-3D-4-R1** OOB origin → ray/grid AABB slab intersection;
+  no forward intersection means no-hit, otherwise DDA begins at
+  the true entry parameter. This supersedes L-3D-4.
 - **L-3D-5** `ray.tMin` semantics (cells with entry-t `< tMin`
   skipped; origin cell always tested).
 - **L-3D-6** `maxDistance` hard cutoff (inclusive at boundary).
@@ -1695,6 +1699,46 @@ The free-function overload of `setTileRange` in
 - **R-3E.8** deterministic across machines: all four helpers
   are pure fp arithmetic; no atomics, no locks, no IO. Same
   inputs ⇒ same outputs on all machines. Aligns with §6.3.
+
+---
+
+### 13.37 v0.1.32 audit hardening — nine correctness fixes (2026-08-30)
+
+This slice fixes nine review findings without changing public function
+signatures or crossing module boundaries:
+
+1. **AH-1 camera view composition** — `OrthographicCamera::viewMatrix`
+   composes inverse scale, inverse rotation, and inverse translation as
+   matrices. The camera world position must always transform to `(0,0)`.
+2. **AH-2 signed range clipping** — negative-side partial overlaps in
+   `setTileRange` and `copyTileRange` are clipped, not rejected. Fully
+   outside rectangles remain no-ops. `clampToGrid` handles negative upper
+   bounds without unsigned reinterpretation.
+3. **AH-3 Narrow16 rejection** — a batch tile id above `0xFFFF` returns
+   `false` before lazy allocation and produces no counter delta.
+4. **AH-4 lazy-source copy** — `copyTileRange` reads through the Tilemap
+   read contract, so an unmaterialized source contributes
+   `defaultTileId` instead of indexing an empty vector.
+5. **AH-5 pre-tick animation resolve** — a registered animation resolves
+   frame zero until its state vector exists; rendering before the first
+   animation tick is safe.
+6. **AH-6 atlas bounds** — `tileUV` returns a degenerate zero rect when
+   `tileId / tilesPerRow >= tilesPerColumn`. Atlas dimension validation
+   uses division-safe equality rather than overflowing multiplication.
+7. **AH-7 ray/grid entry** — L-3D-4-R1 supersedes L-3D-4. OOB rays use a
+   slab intersection against the grid AABB; rays pointing away miss, and
+   entering rays report the real parametric entry point.
+8. **AH-8 request-handle allocation** — resident and non-resident request
+   paths share one allocator. Index zero is never emitted; crossing
+   `kMaxIndex` advances the generation before allocating index one.
+9. **AH-9 negative chunk keys** — `packKey` multiplies signed x by
+   `2^32` and adds y's uint32 bit pattern, avoiding signed-left-shift
+   undefined behavior while preserving a bijection over all
+   `ChunkCoord` values.
+
+Regression coverage is added to the existing subject suites. The public
+header bgfx/bx guard remains mandatory and no AYAnimation dependency is
+introduced.
 
 ---
 

@@ -22,6 +22,47 @@
 
 namespace ayt::ay2d {
 
+namespace {
+
+// Single handle allocator shared by resident and pending request paths.
+// `_nextIndex` is the next index to issue. Index zero and generation zero
+// stay reserved; after issuing kMaxIndex the allocator advances the
+// generation and resets the next index to one (AH-8 / §13.37).
+constexpr ChunkRequestHandle allocateRequestHandle(
+    uint32_t& nextIndex,
+    uint32_t& nextGeneration) noexcept {
+    if (nextIndex == 0u || nextIndex > ChunkRequestHandle::kMaxIndex) {
+        nextIndex = 1u;
+    }
+    if (nextGeneration == 0u) nextGeneration = 1u;
+
+    const ChunkRequestHandle handle{nextIndex, nextGeneration};
+    if (nextIndex == ChunkRequestHandle::kMaxIndex) {
+        nextIndex = 1u;
+        nextGeneration = (nextGeneration + 1u)
+            & ChunkRequestHandle::kGenerationMask;
+        if (nextGeneration == 0u) nextGeneration = 1u;
+    } else {
+        ++nextIndex;
+    }
+    return handle;
+}
+
+static_assert([]() constexpr {
+    uint32_t index = ChunkRequestHandle::kMaxIndex;
+    uint32_t generation = ChunkRequestHandle::kGenerationMask;
+    const ChunkRequestHandle last = allocateRequestHandle(index, generation);
+    const ChunkRequestHandle wrapped = allocateRequestHandle(index, generation);
+    return last.isValid()
+        && last.index() == ChunkRequestHandle::kMaxIndex
+        && last.generation() == ChunkRequestHandle::kGenerationMask
+        && wrapped.isValid()
+        && wrapped.index() == 1u
+        && wrapped.generation() == 1u;
+}(), "request-handle wrap must skip reserved index/generation zero");
+
+} // namespace
+
 void InMemoryTilemapChunkSource::touch(MapKey key) noexcept {
     auto it = _index.find(key);
     if (it == _index.end()) return;
@@ -145,10 +186,7 @@ ChunkRequestHandle InMemoryTilemapChunkSource::requestChunk(ChunkCoord coord) no
     // Already resident — synthesise a handle and touch it to MRU.
     if (contains(key)) {
         touch(key);
-        // Phase 3: the (index, generation) constructor composes
-        // the id. The generation stays at `_nextRequestGen` so a
-        // subsequent outstanding handle survives the touch.
-        return ChunkRequestHandle{++_nextRequestIndex, _nextRequestGen};
+        return allocateRequestHandle(_nextRequestIndex, _nextRequestGen);
     }
 
     // Phase 3G (§18.2): rate gate. When `_maxIoBytesPerSec == 0`
@@ -183,22 +221,9 @@ ChunkRequestHandle InMemoryTilemapChunkSource::requestChunk(ChunkCoord coord) no
         _consumedInWindow += nominal;
     }
 
-    // Reserve the next (index, generation). When the index wraps
-    // past ChunkRequestHandle::kMaxIndex, bump the generation and
-    // restart the index from 1. The wrap is the basic ABA guard:
-    // outstanding handles whose index collided across generations
-    // fail the equality check on generation.
-    if (_nextRequestIndex > ChunkRequestHandle::kMaxIndex) {
-        _nextRequestIndex = 1;
-        ++_nextRequestGen;
-        // Generation also wraps (8 bits). Wraparound is documented
-        // as "extremely unlikely" — index + generation jointly
-        // support 16 M × 256 ≈ 4.3 billion unique ids before wrap,
-        // which the per-resource LRU never reaches.
-    }
-    const uint32_t idx = ++_nextRequestIndex;
-    const uint32_t gen = _nextRequestGen;
-    const uint32_t id  = ChunkRequestHandle::pack(idx, gen);
+    const ChunkRequestHandle handle = allocateRequestHandle(
+        _nextRequestIndex, _nextRequestGen);
+    const uint32_t id = handle.id();
 
     // Phase 3 telemetry: stamp the request time so put() can
     // compute the request → delivery latency into chunk_io_us.
@@ -211,7 +236,7 @@ ChunkRequestHandle InMemoryTilemapChunkSource::requestChunk(ChunkCoord coord) no
         std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
     _pending.emplace(id, PendingEntry{coord, nowUs});
-    return ChunkRequestHandle{idx, gen};
+    return handle;
 }
 
 std::vector<ChunkRequestHandle>

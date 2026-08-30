@@ -114,13 +114,15 @@ struct OrthographicCamera {
     // the bottom of the screen), so we do NOT flip Y here — the
     // projection matrix below also uses bottom-up.
     [[nodiscard]] ayt::math::Float4x4 viewMatrix() const noexcept {
-        // Translate -position, then rotate about z, then scale.
-        // Combined as T * R * S is the canonical camera-look-at
-        // form; reading from the right, the world point is scaled,
-        // rotated, then translated.
+        // Inverse camera transform for column vectors:
+        //   view = S^-1 * R^-1 * T^-1
+        // Uniform scale commutes with rotation, so the linear part
+        // below is R^-1 * S^-1. Translation must still be composed
+        // through that linear part; assigning raw -position after
+        // building R/S would make the camera center drift whenever
+        // zoom or rotation is non-default (AH-1 / §13.37).
         const float s = 1.0f / zoom;
         using ayt::math::Float4x4;
-        using ayt::math::FVector4;
 
         // Scale (1/zoom, 1/zoom, 1, 1).
         Float4x4 m = Float4x4::identity();
@@ -142,10 +144,12 @@ struct OrthographicCamera {
         r.row[1].y =  c;
         m = r * m;
 
-        // Translate by -position.
-        m.row[0].w = -positionX;
-        m.row[1].w = -positionY;
-        return m;
+        // Compose T^-1 on the right so the camera's world position
+        // maps to the view origin under every zoom/rotation.
+        Float4x4 t = Float4x4::identity();
+        t.row[0].w = -positionX;
+        t.row[1].w = -positionY;
+        return m * t;
     }
 
     // Build the projection matrix via `ayt::math::lh::ortho`. The

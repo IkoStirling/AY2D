@@ -30,6 +30,32 @@ ChunkData makeChunk(int32_t x, int32_t y, uint16_t id) {
 
 TEST_SUITE(ChunkSourceRowCoalesceSuite)
 
+    TEST_CASE(PackedChunkKeysRemainBijectiveForNegativeCoordinates) {
+        CHECK(InMemoryTilemapChunkSource::packKey(ChunkCoord{-1, 0})
+              == -4'294'967'296ll);
+        CHECK(InMemoryTilemapChunkSource::packKey(ChunkCoord{-1, -1})
+              == -1ll);
+        CHECK(InMemoryTilemapChunkSource::packKey(ChunkCoord{0, -1})
+              == 4'294'967'295ll);
+        CHECK(InMemoryTilemapChunkSource::packKey(ChunkCoord{-1, -1})
+              != InMemoryTilemapChunkSource::packKey(ChunkCoord{0, -1}));
+    }
+
+    TEST_CASE(FirstPendingAndResidentRequestsUseValidIndexOne) {
+        InMemoryTilemapChunkSource pendingSource{0};
+        const ChunkRequestHandle pending = pendingSource.requestChunk(ChunkCoord{4, 5});
+        CHECK(pending.isValid());
+        CHECK_INT_EQ(pending.index(), 1u);
+        CHECK_INT_EQ(pending.generation(), 1u);
+
+        InMemoryTilemapChunkSource residentSource{0};
+        CHECK(residentSource.put(ChunkCoord{-2, 3}, makeChunk(-2, 3, 9u)));
+        const ChunkRequestHandle resident = residentSource.requestChunk(ChunkCoord{-2, 3});
+        CHECK(resident.isValid());
+        CHECK_INT_EQ(resident.index(), 1u);
+        CHECK_INT_EQ(resident.generation(), 1u);
+    }
+
     TEST_CASE(RowRequest_AllNew_AllPending_HandlesDistinct) {
         InMemoryTilemapChunkSource src{0};
         auto handles = src.requestChunkRow(0, 0, 4);

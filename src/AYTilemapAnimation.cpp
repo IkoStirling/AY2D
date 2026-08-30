@@ -79,7 +79,13 @@ uint32_t resolveAnimatedTileId(const Tilemap& t, uint32_t sourceTileId) noexcept
     if (sourceTileId >= t.animationTable.size()) return sourceTileId;
     const auto& frames = t.animationTable[sourceTileId];
     if (frames.empty()) return sourceTileId;
-    const size_t idx = t.animationState.currentFrameIdx[sourceTileId] % frames.size();
+    // Rendering may resolve immediately after registration and before
+    // the first tick has lazily sized the state vectors. Missing state
+    // means the animation is still on frame zero (AH-5 / §13.37).
+    const uint32_t frameIndex = sourceTileId < t.animationState.currentFrameIdx.size()
+        ? t.animationState.currentFrameIdx[sourceTileId]
+        : 0u;
+    const size_t idx = frameIndex % frames.size();
     return frames[idx].frameTileId;
 }
 

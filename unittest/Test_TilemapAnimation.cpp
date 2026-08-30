@@ -43,6 +43,18 @@ TEST_SUITE(TilemapAnimationSuite)
         CHECK_INT_EQ(static_cast<int>(t.animationState.elapsedMs.size()), 0);
     }
 
+    TEST_CASE(RegisteredAnimationResolvesFrameZeroBeforeFirstTick) {
+        Tilemap t;
+        setAnimationEntry(t, 3, {
+            TileFrame{77, 20},
+            TileFrame{88, 20},
+        });
+
+        CHECK(t.animationState.currentFrameIdx.empty());
+        CHECK_INT_EQ(resolveAnimatedTileId(t, 3u), 77u);
+        CHECK(t.animationState.currentFrameIdx.empty());
+    }
+
     TEST_CASE(AddAnimationThenTickAdvances) {
         Tilemap t;
         // Source tileId 7 -> [frameTileId=10 for 10ms, frameTileId=20 for 20ms].

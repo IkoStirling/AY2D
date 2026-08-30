@@ -37,7 +37,12 @@ public:
     using LRUList  = std::list<std::pair<ChunkCoord, ChunkData>>;
     using MapKey   = int64_t;
     static MapKey packKey(ChunkCoord c) noexcept {
-        return (static_cast<int64_t>(c.x) << 32) | static_cast<uint32_t>(c.y);
+        // Multiplication by 2^32 is defined for the entire int32_t
+        // range; unlike left-shifting a negative signed value it has
+        // no undefined behavior. Adding y's uint32 bit pattern keeps
+        // the mapping bijective (AH-9 / §13.37).
+        return static_cast<int64_t>(c.x) * (int64_t{1} << 32)
+             + static_cast<uint32_t>(c.y);
     }
 
     // `capacity` is the resident-chunk cap (analogous to
@@ -183,10 +188,10 @@ public:
 private:
     uint32_t  _capacity = 0;
     // Phase 3: chunk request ids split into 24-bit index + 8-bit
-    // generation. `_nextRequestIndex` is the monotonic counter; the
+    // generation. `_nextRequestIndex` is the next index to issue; the
     // generation is bumped every time the index wraps (max 16 M
     // outstanding requests -> generation wraps around 256 retries).
-    uint32_t  _nextRequestIndex   = 1;  // 0 = invalid (kInvalidId)
+    uint32_t  _nextRequestIndex   = 1;  // next issued; 0 is never emitted
     uint32_t  _nextRequestGen     = 1;  // gen 0 reserved for invalid
     LRUList   _cache;
     std::unordered_map<MapKey, LRUList::iterator> _index;

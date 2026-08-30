@@ -44,13 +44,15 @@ TEST_SUITE(TilemapBatchSuite)
     }
 
     TEST_CASE(SetTileRangeOutOfRangeIsNoOp) {
-        // Rect entirely above-right of the grid; should clamp to
-        // empty and return false, with no counter delta.
+        // Rects entirely above-right or below-left of the grid should
+        // clamp to empty and return false, with no counter delta.
         Tilemap t;
         t.resizeGrid(4, 4, TileIdPackMode::Narrow16);
         const auto base = t.counters.snapshot();
         // {10, 10, 20, 20} — fully outside, even after clamping.
         CHECK_FALSE(setTileRange(t, TileRect{10, 10, 20, 20}, 5u));
+        CHECK_FALSE(setTileRange(t, TileRect{-20, -20, -10, -10}, 5u));
+        CHECK(t.tileIds16.empty());
         // post-clamp empty rects return false but we already failed.
         const auto s = t.counters.snapshot();
         CHECK_INT_EQ(s.tiles_mutated, base.tiles_mutated);
@@ -72,6 +74,31 @@ TEST_SUITE(TilemapBatchSuite)
 
         // Outside the clamp: untouched, still 0.
         CHECK_INT_EQ(static_cast<uint32_t>(t.getTile(TileCoord{1, 1})), 0u);
+    }
+
+    TEST_CASE(SetTileRangeNegativeSidePartialClampWritesOverlapOnly) {
+        Tilemap t;
+        t.resizeGrid(2, 2, TileIdPackMode::Narrow16);
+        const auto before = t.counters.snapshot();
+
+        CHECK(setTileRange(t, TileRect{-1, -1, 1, 1}, 23u));
+        CHECK_INT_EQ(t.getTile(TileCoord{0, 0}), 23u);
+        CHECK_INT_EQ(t.getTile(TileCoord{1, 0}), 0u);
+        CHECK_INT_EQ(t.getTile(TileCoord{0, 1}), 0u);
+        const auto after = t.counters.snapshot();
+        CHECK_INT_EQ(after.tiles_mutated, before.tiles_mutated + 1u);
+    }
+
+    TEST_CASE(SetTileRangeNarrow16RejectsUnrepresentableIdWithoutMutation) {
+        Tilemap t;
+        t.resizeGrid(2, 2, TileIdPackMode::Narrow16);
+        const auto before = t.counters.snapshot();
+
+        CHECK_FALSE(setTileRange(t, TileRect{0, 0, 2, 2}, 0x10000u));
+        CHECK(t.tileIds16.empty());
+        const auto after = t.counters.snapshot();
+        CHECK_INT_EQ(after.tiles_mutated, before.tiles_mutated);
+        CHECK_INT_EQ(after.tiles_resident, before.tiles_resident);
     }
 
     TEST_CASE(SetTileRangeEmptyRectIsNoOp) {
@@ -129,6 +156,53 @@ TEST_SUITE(TilemapBatchSuite)
         CHECK_INT_EQ(static_cast<uint32_t>(dst.getTile(TileCoord{3, 3})), 0u);
         // One mutation event for the successful copy.
         CHECK_INT_EQ(dst.counters.snapshot().tiles_mutated, 1u);
+    }
+
+    TEST_CASE(CopyTileRangeReadsLazySourceDefault) {
+        Tilemap src;
+        src.defaultTileId = 42u;
+        src.resizeGrid(2, 2, TileIdPackMode::Narrow16);
+        CHECK(src.tileIds16.empty());
+
+        Tilemap dst;
+        dst.resizeGrid(2, 2, TileIdPackMode::Narrow16);
+        CHECK(copyTileRange(dst, TileRect{0, 0, 2, 2},
+                            src, TileCoord{0, 0}));
+        CHECK_INT_EQ(dst.getTile(TileCoord{0, 0}), 42u);
+        CHECK_INT_EQ(dst.getTile(TileCoord{1, 0}), 42u);
+        CHECK_INT_EQ(dst.getTile(TileCoord{0, 1}), 42u);
+        CHECK_INT_EQ(dst.getTile(TileCoord{1, 1}), 42u);
+    }
+
+    TEST_CASE(CopyTileRangeNegativeDestinationClipPreservesMapping) {
+        Tilemap src;
+        src.resizeGrid(3, 1, TileIdPackMode::Narrow16);
+        src.setTile(TileCoord{0, 0}, 10u);
+        src.setTile(TileCoord{1, 0}, 11u);
+        src.setTile(TileCoord{2, 0}, 12u);
+
+        Tilemap dst;
+        dst.resizeGrid(2, 1, TileIdPackMode::Narrow16);
+        CHECK(copyTileRange(dst, TileRect{-1, 0, 2, 1},
+                            src, TileCoord{0, 0}));
+        CHECK_INT_EQ(dst.getTile(TileCoord{0, 0}), 11u);
+        CHECK_INT_EQ(dst.getTile(TileCoord{1, 0}), 12u);
+    }
+
+    TEST_CASE(CopyTileRangeNegativeSourceClipPreservesMapping) {
+        Tilemap src;
+        src.resizeGrid(2, 1, TileIdPackMode::Narrow16);
+        src.setTile(TileCoord{0, 0}, 31u);
+        src.setTile(TileCoord{1, 0}, 32u);
+
+        Tilemap dst;
+        dst.defaultTileId = 7u;
+        dst.resizeGrid(3, 1, TileIdPackMode::Narrow16);
+        CHECK(copyTileRange(dst, TileRect{0, 0, 3, 1},
+                            src, TileCoord{-1, 0}));
+        CHECK_INT_EQ(dst.getTile(TileCoord{0, 0}), 7u);
+        CHECK_INT_EQ(dst.getTile(TileCoord{1, 0}), 31u);
+        CHECK_INT_EQ(dst.getTile(TileCoord{2, 0}), 32u);
     }
 
     TEST_CASE(CopyTileRangeModeMismatchIsNoOp) {

@@ -1,6 +1,6 @@
 // AYTilemapCollisionAdapter.cpp — Phase 5 concrete adapter body.
 //
-// design.md §8.1 + §11 Phase 5 row + §13.35 D3.
+// design.md §8.1 + §11 Phase 5 row + §13.35 D3 + §13.37 AH-7.
 //
 // Today the adapter is a thin delegator: `flagsAt` forwards to
 // `Tilemap::flagsAtRaw`, which Phase 5 fixes to return
@@ -9,9 +9,9 @@
 // AYResource for the `.aytilemap` binary).
 //
 // `raycast` is an axis-aligned Amanatides-Woo 2D DDA walker
-// (D3 / §13.35). The walker is geometry-only (no collision
-// resolver per §8.2); the consumer-side resolver (broadphase,
-// character controller, normal-based correction) lands via
+// (D3 / §13.35, OOB entry correction §13.37). The walker is
+// geometry-only (no collision resolver per §8.2); the consumer-side
+// resolver (broadphase, character controller, normal-based correction) lands via
 // the cross-module PR to AYPhysics (§4.2.1).
 
 #include "AY2D/TilemapCollisionAdapter.h"
@@ -23,6 +23,32 @@
 #include <limits>
 
 namespace ayt::ay2d {
+
+namespace {
+
+bool intersectSlab(float origin,
+                   float direction,
+                   float slabMin,
+                   float slabMax,
+                   float& tEnter,
+                   float& tExit) noexcept {
+    if (direction == 0.0f) {
+        return origin >= slabMin && origin <= slabMax;
+    }
+
+    float t0 = (slabMin - origin) / direction;
+    float t1 = (slabMax - origin) / direction;
+    if (t0 > t1) {
+        const float tmp = t0;
+        t0 = t1;
+        t1 = tmp;
+    }
+    tEnter = std::fmax(tEnter, t0);
+    tExit = std::fmin(tExit, t1);
+    return tEnter <= tExit;
+}
+
+} // namespace
 
 CollisionFlags TilemapCollisionQueryAdapter::flagsAt(TileCoord cell) const noexcept {
     if (_map == nullptr) return CollisionFlags::Empty;
@@ -43,6 +69,7 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(Ray2D ray, float maxDistance)
         return RaycastHit2D{};
     }
     if (_map == nullptr) return RaycastHit2D{};
+    if (ray.tMin > maxDistance) return RaycastHit2D{};
     if (_map->tileWidth == 0u || _map->tileHeight == 0u) return RaycastHit2D{};
 
     const uint32_t cols = _map->cols;
@@ -61,15 +88,40 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(Ray2D ray, float maxDistance)
     const float invDx = (dx != 0.0f) ? 1.0f / dx : 0.0f;
     const float invDy = (dy != 0.0f) ? 1.0f / dy : 0.0f;
 
-    // L-3D-4: OOB origin → snap to nearest in-grid cell before
-    // stepping. worldToCell may return negative or OOB coords;
-    // snap explicitly here.
+    // L-3D-4-R1: an OOB origin must enter the grid AABB along the
+    // actual ray. Snapping directly to an edge cell could report a
+    // hit on a ray that never intersects the grid.
     TileCoord cell = worldToCell(ray.origin, cellOrigin, tileW, tileH);
+    float firstT = ray.tMin;
     if (!isCellInWorldBounds(cell, cols, rows)) {
-        if (cell.x < 0) cell.x = 0;
-        else if (static_cast<uint32_t>(cell.x) >= cols) cell.x = static_cast<int32_t>(cols - 1u);
-        if (cell.y < 0) cell.y = 0;
-        else if (static_cast<uint32_t>(cell.y) >= rows) cell.y = static_cast<int32_t>(rows - 1u);
+        float tEnter = -std::numeric_limits<float>::infinity();
+        float tExit = std::numeric_limits<float>::infinity();
+        const float gridMaxX = static_cast<float>(cols) * tileW;
+        const float gridMaxY = static_cast<float>(rows) * tileH;
+        if (!intersectSlab(ray.origin.x, dx, 0.0f, gridMaxX, tEnter, tExit)
+            || !intersectSlab(ray.origin.y, dy, 0.0f, gridMaxY, tEnter, tExit)
+            || tExit < ray.tMin) {
+            return RaycastHit2D{};
+        }
+
+        firstT = std::fmax(tEnter, ray.tMin);
+        if (firstT > maxDistance || firstT > tExit) return RaycastHit2D{};
+
+        ayt::math::FVector2 entry = ray.pointAt(firstT);
+        if (dx != 0.0f) {
+            entry.x = std::nextafter(entry.x,
+                                     dx > 0.0f
+                                         ? std::numeric_limits<float>::infinity()
+                                         : -std::numeric_limits<float>::infinity());
+        }
+        if (dy != 0.0f) {
+            entry.y = std::nextafter(entry.y,
+                                     dy > 0.0f
+                                         ? std::numeric_limits<float>::infinity()
+                                         : -std::numeric_limits<float>::infinity());
+        }
+        cell = worldToCell(entry, cellOrigin, tileW, tileH);
+        if (!isCellInWorldBounds(cell, cols, rows)) return RaycastHit2D{};
     }
 
     const int32_t stepX = (dx > 0.0f) ? 1 : (dx < 0.0f) ? -1 : 0;
@@ -100,15 +152,16 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(Ray2D ray, float maxDistance)
     const float tDeltaX = (stepX != 0) ? tileW * std::fabs(invDx) : kInf;
     const float tDeltaY = (stepY != 0) ? tileH * std::fabs(invDy) : kInf;
 
-    // L-3D-5: origin cell is always tested. If it is solid, reported
-    // t = tMin (monotone: t >= tMin always).
+    // L-3D-5: an in-grid origin cell is always tested. An OOB ray
+    // starts at its true grid-entry cell. In either case the reported
+    // t is monotone and never precedes tMin.
     RaycastHit2D hit{};
     hit.cell  = cell;
     hit.flags = static_cast<CollisionFlags>(_map->flagsAtRaw(cell));
     if (hit.flags != CollisionFlags::Empty) {
-        if (ray.tMin <= maxDistance) {
+        if (firstT <= maxDistance) {
             hit.hit = true;
-            hit.t = ray.tMin;
+            hit.t = firstT;
             hit.point = ray.pointAt(hit.t);
         }
         return hit;
@@ -160,18 +213,7 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(Ray2D ray, float maxDistance)
             hit.t     = tEntry;
             hit.cell  = next;
             hit.flags = f;
-            // `hit.point` is the world-space entry boundary along the
-            // dominant axis. X-wins: x is the cell boundary, y is the
-            // ray `pointAt(t).y`. Y-wins: symmetric.
-            if (xWon) {
-                const float bx = cellCenterX(TileCoord{curX - stepX, curY})
-                               + 0.5f * tileW * static_cast<float>(stepX);
-                hit.point = ayt::math::FVector2{bx, ray.pointAt(tEntry).y};
-            } else {
-                const float by = cellCenterY(TileCoord{curX, curY - stepY})
-                               + 0.5f * tileH * static_cast<float>(stepY);
-                hit.point = ayt::math::FVector2{ray.pointAt(tEntry).x, by};
-            }
+            hit.point = ray.pointAt(tEntry);
             return hit;
         }
     }

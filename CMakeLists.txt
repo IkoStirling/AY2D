@@ -190,4 +190,4 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/demo/CMakeLists.txt")
     add_subdirectory(demo)
 endif()
 
-message(STATUS "AY2D v0.1.31 (D3 raycast walker, Phase 3K ship) — see ${CMAKE_CURRENT_SOURCE_DIR}/design.md")
+message(STATUS "AY2D v0.1.32 (audit hardening AH-1..AH-9) — see ${CMAKE_CURRENT_SOURCE_DIR}/design.md")

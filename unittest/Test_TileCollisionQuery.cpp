@@ -374,4 +374,43 @@ TEST_SUITE(TileCollisionQuerySuite)
         CHECK_TRUE(hit.flags == CollisionFlags::None);
     }
 
+    TEST_CASE(AdapterRaycastOobOriginPointingAwayMisses) {
+        Tilemap m;
+        m.cols = 4;
+        m.rows = 4;
+        m.tileWidth = 32;
+        m.tileHeight = 32;
+        m.setTile(TileCoord{0, 0}, 7u);
+        m.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter adapter(m);
+
+        Ray2D r;
+        r.origin = {-100.0f, 16.0f};
+        r.direction = {-1.0f, 0.0f};
+        const RaycastHit2D hit = adapter.raycast(r, 1000.0f);
+        CHECK_FALSE(hit.hit);
+        CHECK_TRUE(hit.flags == CollisionFlags::None);
+    }
+
+    TEST_CASE(AdapterRaycastOobOriginReportsTrueGridEntry) {
+        Tilemap m;
+        m.cols = 4;
+        m.rows = 4;
+        m.tileWidth = 32;
+        m.tileHeight = 32;
+        m.setTile(TileCoord{0, 0}, 7u);
+        m.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter adapter(m);
+
+        Ray2D r;
+        r.origin = {-100.0f, 16.0f};
+        r.direction = {1.0f, 0.0f};
+        const RaycastHit2D hit = adapter.raycast(r, 1000.0f);
+        CHECK_TRUE(hit.hit);
+        CHECK_TRUE(hit.cell.x == 0 && hit.cell.y == 0);
+        CHECK_FLOAT_EQ(hit.t, 100.0f, 1e-6f);
+        CHECK_FLOAT_EQ(hit.point.x, 0.0f, 1e-6f);
+        CHECK_FLOAT_EQ(hit.point.y, 16.0f, 1e-6f);
+    }
+
 TEST_SUITE_END
