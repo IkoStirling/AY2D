@@ -75,6 +75,11 @@ inline constexpr CollisionFlags operator~(CollisionFlags a) noexcept {
 inline CollisionFlags& operator|=(CollisionFlags& a, CollisionFlags b) noexcept { a = a | b; return a; }
 inline CollisionFlags& operator&=(CollisionFlags& a, CollisionFlags b) noexcept { a = a & b; return a; }
 
+inline constexpr CollisionFlags kAnyCollisionFlags =
+    CollisionFlags::Solid | CollisionFlags::OneWay
+    | CollisionFlags::Slope_L | CollisionFlags::Slope_R
+    | CollisionFlags::Hazard | CollisionFlags::Ladder;
+
 // ---------------------------------------------------------------------------
 // Phase 5 additions (previously placeholder; types defined per §8.1 doc block).
 // ---------------------------------------------------------------------------
@@ -108,6 +113,7 @@ struct RaycastHit2D {
     TileCoord          cell     { 0, 0 };
     CollisionFlags     flags    = CollisionFlags::None;
     ayt::math::FVector2 point   { 0.0f, 0.0f };  // world-space hit position
+    ayt::math::FVector2 normal  { 0.0f, 0.0f };  // zero when starting inside
 };
 
 // Tile collision query interface (design.md §8.1). The Phase 5
@@ -142,6 +148,13 @@ public:
     // Amanatides-Woo walker. Collision response remains consumer-side
     // (§4.2.1 to the AYPhysics maintainer).
     virtual RaycastHit2D raycast(Ray2D ray, float maxDistance) const noexcept = 0;
+
+    virtual RaycastHit2D raycast(Ray2D ray, float maxDistance,
+                                 CollisionFlags mask) const noexcept {
+        RaycastHit2D hit = raycast(ray, maxDistance);
+        if (hit.hit && (hit.flags & mask) == CollisionFlags::None) return {};
+        return hit;
+    }
 };
 
 } // namespace ayt::ay2d

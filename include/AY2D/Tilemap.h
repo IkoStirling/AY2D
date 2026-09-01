@@ -45,6 +45,9 @@ struct Tilemap {
     uint32_t           defaultTileId    = 0;  // resource metadata (design.md §6.3)
     uint32_t           cols             = 0;  // axis-aligned tile grid (design.md §6.1)
     uint32_t           rows             = 0;
+    // World position of cell (0,0)'s minimum corner. This is the single
+    // authority used by world-coordinate helpers and ray traversal.
+    ayt::math::FVector2 cellOrigin      {0.0f, 0.0f};
     TileIdPackMode     mode             = TileIdPackMode::Narrow16;
     TileLoadState      loadState        = TileLoadState::Unloaded;
 
@@ -173,12 +176,11 @@ struct Tilemap {
     // `getTile`. These internally delegate to the cell-coordinate
     // forms; the cell-coord contract (OOB drops / `defaultTileId`)
     // carries through unchanged. `cellOrigin` defaults to world
-    // `(0, 0)` (P3E in-AY2D scope — non-zero origin lands with the
-    // ECS camera integration PR).
+    // `(0, 0)` and may be authored explicitly for a displaced grid.
     void setTile(ayt::math::FVector2 world, uint32_t tileId) noexcept {
         const TileCoord c = worldToCell(
             world,
-            ayt::math::FVector2{0.0f, 0.0f},
+            cellOrigin,
             static_cast<float>(tileWidth),
             static_cast<float>(tileHeight));
         setTile(c, tileId);
@@ -187,7 +189,7 @@ struct Tilemap {
     [[nodiscard]] uint32_t getTile(ayt::math::FVector2 world) const noexcept {
         const TileCoord c = worldToCell(
             world,
-            ayt::math::FVector2{0.0f, 0.0f},
+            cellOrigin,
             static_cast<float>(tileWidth),
             static_cast<float>(tileHeight));
         return getTile(c);
@@ -209,8 +211,8 @@ struct Tilemap {
     // tile dimensions. The naive corner-port `min = cellToWorld(c);
     // max = cellToWorld(c+{1,1})` is OFF BY HALF A CELL because
     // `cellToWorld` returns the cell center, not the corner.
-    // Future cross-module PR adds a `cellOrigin` parameter (today
-    // hard-coded to `{0, 0}`); see P3E world-coord overloads above.
+    // The member `cellOrigin` is the shared origin authority; see the
+    // world-coordinate overloads above.
     [[nodiscard]] ayt::math::FRectangle aabbOfCell(TileCoord c) const noexcept;
 
     // P3I.1 / §13.20 + §13.PF C6-R1 amendment + R3: three-segment

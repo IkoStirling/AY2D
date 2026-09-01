@@ -99,7 +99,7 @@ ayt::math::FRectangle Tilemap::aabbOfCell(TileCoord c) const noexcept {
     // would shrink the AABB by 4x.
     const FVector2 center = cellToWorld(
         c,
-        FVector2{0.0f, 0.0f},
+        cellOrigin,
         static_cast<float>(tileWidth),
         static_cast<float>(tileHeight));
     const FVector2 extent{

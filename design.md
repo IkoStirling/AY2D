@@ -1,9 +1,9 @@
 # AY2D — Design
 
-> **Status**: v0.1.32 audit hardening (§13.37). Nine correctness fixes cover camera view composition, signed tile-range clipping, Narrow16 batch rejection, lazy-source copy, pre-tick animation resolve, atlas bounds, OOB ray entry, request-handle wrap, and negative chunk-key packing. D3 geometry remains, with L-3D-4 superseded by L-3D-4-R1 (ray/grid slab entry; no snap-induced false hits).
-> **Version**: v0.1.32 (2026-08-30).
+> **Status**: v0.2.0 engine-skeleton closure (§13.38). The production path is ECS-owned and gains chunk batching/visibility residency, formal atlas metadata, sampling-quality variants, editor authoring models, and complete sprite/raycast geometry contracts. `World2D` remains the standalone CPU/preview path; Sim-lane 2D is still deferred.
+> **Version**: v0.2.0 (2026-09-01).
 > **Authority**: This file is the source of truth for `AY2D` module architecture.  
-> **Scope of this change**: in-AY2D correctness hardening only; no cross-module integration and no public signature changes.
+> **Scope of this change**: AY2D engine-skeleton closure plus the narrow AYEntity / AYResource / AYRenderer / AYEditor integration surfaces listed in §13.38.
 
 Related docs:
 
@@ -24,7 +24,7 @@ Related docs:
 | Field | Value |
 |---|---|
 | Title | `Aliyat Engine — AY2D Module Design` |
-| Status | `Phase 0 docs-only. No code merged. Phase 1+ PRs gated on this design sign-off.` |
+| Status | `Runtime skeleton implemented through §13.38; production ownership is AYEntity ECS + AYRenderer, standalone CPU/preview ownership is World2D.` |
 | Owner | Rendering lane + ECS lane (co-owners; Physics lane reviewer) |
 | North-star milestone | Play a tile-scrolled orthographic scene in `AYEditor` with deterministic tile layout, animated tiles, one parallax layer, and a Present-lane character that walks on `ITileCollisionQuery` (flags / cell solid). A full kinematic character + heightmap-backed 2D physics backend is **Phase 5+** (gated on backend pick in §8.3), not part of the Phase 2 demo exit. |
 | Out of scope (Phase 0) | UI widgets, Logia scripting of 2D ECS, real Jolt/Box2D physics integration, lockstep tile sim, AYUI integration, mobile platform backend (Noop-validated only) |
@@ -1601,17 +1601,16 @@ void setTile(ayt::math::FVector2 world, uint32_t tileId) noexcept {
 [[nodiscard]] uint32_t getTile(ayt::math::FVector2 world) const noexcept {
     const TileCoord c = worldToCell(
         world,
-        ayt::math::FVector2{0.0f, 0.0f},
+        cellOrigin,
         static_cast<float>(tileWidth),
         static_cast<float>(tileHeight));
     return getTile(c);
 }
 ```
 
-`cellOrigin` defaults to `(0, 0)` for P3E. The future ECS
-component can extend the surface with an explicit
-`OrthographicCamera` query for non-zero cell origin (Phase 3+
-cross-module PR to AYEntity).
+`cellOrigin` defaults to `(0, 0)` and is the authoritative origin for
+world-coordinate access, cell AABBs and collision ray traversal. This P3E
+section records the original slice; §13.38 supersedes its earlier deferral.
 
 The free-function overload of `setTileRange` in
 `src/AYTilemapBatch.cpp` calls `aabbOverlappingCells` internally
@@ -1632,10 +1631,6 @@ The free-function overload of `setTileRange` in
   `aabbOverlappingCells` + `clampToGrid(rect, cols, rows)` (already
   ships from Phase 3D). P3E ships the pure-math variant; the
   clamp-on-tilemap variant is a 2-line composition.
-- **`worldToCell` with non-zero `cellOrigin`** beyond `(0, 0)` —
-  ECS systems will pass the camera-derived origin via a future
-  helper. P3E keeps the API origin-agnostic and the default
-  zero; collision + editor picking PRs land it.
 - **`Float2` ↔ `IVector2` automatic conversion via operator** —
   the boundary between world (float) and cell (int32_t) stays
   explicit to match the wider engine convention (no implicit
@@ -1739,6 +1734,46 @@ signatures or crossing module boundaries:
 Regression coverage is added to the existing subject suites. The public
 header bgfx/bx guard remains mandatory and no AYAnimation dependency is
 introduced.
+
+---
+
+### 13.38 v0.2.0 — engine skeleton closure (2026-09-01)
+
+This cut closes roadmap items 1–6 as one vertical, testable skeleton. It does
+not add the optional deterministic Sim-lane.
+
+1. **Chunk batching and counters**: `TilemapRenderSystem` builds one indexed
+   mesh per visible tile chunk instead of one draw per cell. Its public frame
+   statistics report cells visited, visible chunks, emitted draws, mesh
+   rebuilds, resident meshes, and evictions. A resolved-animation-table
+   revision invalidates visible cached chunk geometry.
+2. **Visibility-driven residency**: `TilemapStreamingSystem` publishes the
+   primary orthographic camera rectangle. The renderer intersects that rectangle
+   with tilemap/chunk bounds, prefetches a configurable chunk margin, and applies
+   a per-tilemap LRU resident-mesh cap. No camera means fail-open/full-map, so
+   headless tools and tests keep deterministic behavior.
+3. **Collision query completion**: `Tilemap::cellOrigin` is authoritative for
+   world/cell conversion and ray traversal. `RaycastHit2D` includes a surface
+   normal; the additive mask overload selects Solid/OneWay/Slope/Hazard/Ladder
+   categories while the legacy two-argument call preserves “any non-empty”
+   behavior.
+4. **Atlas/editor workflow**: AYResource owns `.ayatlas` v1 binary metadata and
+   `.ayatlas.json` conversion. AYEditor owns a UI-independent 2D viewport model
+   plus tilemap author document operations (paint/fill/collision/animation and
+   JSON save/load). AYUI remains generic chrome.
+5. **Sampling quality**: AYRenderer exposes Nearest, Linear, 4-tap and 9-tap
+   Phoskia sources. Selection is per `TilemapComponent`; atlas texel size is a
+   per-draw payload, keeping shader selection out of AY2D public headers.
+6. **One production authority**: an engine scene uses the AYEntity components
+   and systems as its production path. `World2D` is a standalone CPU registry
+   for tools, previews and tests. The same logical tilemap must not be registered
+   in both paths at once; adapters copy at an explicit boundary rather than
+   sharing mutable ownership.
+
+The CM roadmap in §13.36 is historical: CM-1/2/3/5 are implemented, CM-4 is
+implemented through AYRenderer's standard Phoskia compilation path, and CM-6
+lands as editor-domain models in this cut. Remaining work is product UI polish,
+platform GPU profiling and the separately gated Sim-lane.
 
 ---
 
@@ -2586,9 +2621,8 @@ no cross-module PR; uses existing P3E `cellToWorld` helper).
   `fromCenterExtent` is the correct form.
 - §16.3: the impl lives in `src/AYTilemap.cpp` (out-of-line)
   so future SIMD / bulk variants can grow without header
-  churn. `cellOrigin` is hard-coded to `{0, 0}` to match the
-  P3E world-coord `setTile` / `getTile` overloads; a future
-  cross-module PR lifts this to a member-field-driven origin.
+  churn. Since §13.38, the implementation reads the `Tilemap::cellOrigin`
+  member shared by world-coordinate access and collision traversal.
 - §13.PF pitfall (new): `FRectangle::fromCenterExtent(center,
   extent)` MULTIPLIES `extent` BY 0.5 INTERNALLY (see
   `MathTypes.cpp:2039-2042`). Callers pass FULL dimensions,

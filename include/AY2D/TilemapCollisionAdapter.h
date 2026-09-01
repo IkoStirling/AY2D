@@ -69,6 +69,9 @@ public:
     // PR for this slice (D3 in-AY2D; the resolver consumer
     // remains §4.2.1).
     [[nodiscard]] RaycastHit2D raycast(Ray2D ray, float maxDistance) const noexcept override;
+    [[nodiscard]] RaycastHit2D raycast(
+        Ray2D ray, float maxDistance,
+        CollisionFlags mask) const noexcept override;
 
     // Re-target the adapter at a different tilemap. The previous
     // tilemap is not modified (this is a pointer swap, not a copy).

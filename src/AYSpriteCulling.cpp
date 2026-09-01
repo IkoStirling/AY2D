@@ -22,6 +22,7 @@
 #include "AY2D/WorldAabb.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -47,9 +48,13 @@ namespace {
     // not row[i].x like Float4x4).
     const float cx = s.worldMatrix.m[6];
     const float cy = s.worldMatrix.m[7];
+    const float halfW = 0.5f * (std::fabs(s.worldMatrix.m[0])
+                              + std::fabs(s.worldMatrix.m[3]));
+    const float halfH = 0.5f * (std::fabs(s.worldMatrix.m[1])
+                              + std::fabs(s.worldMatrix.m[4]));
     return ayt::math::FRectangle{
-        ayt::math::FVector2{cx - 0.5f, cy - 0.5f},
-        ayt::math::FVector2{cx + 0.5f, cy + 0.5f}};
+        ayt::math::FVector2{cx - halfW, cy - halfH},
+        ayt::math::FVector2{cx + halfW, cy + halfH}};
 }
 
 // Phase 3F: combine AABB intersection + layer-mask test in

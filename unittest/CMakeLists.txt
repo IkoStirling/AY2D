@@ -168,6 +168,7 @@ add_executable(${TEST_TARGET}
     # §13.33. The only surface-changing slice in Phase 3J;
     # new method on InMemoryTilemapChunkSource.
     Test_ChunkSourceRowCoalesce.cpp
+    Test_EngineSkeletonRuntime.cpp
 )
 
 target_link_libraries(${TEST_TARGET} PRIVATE
