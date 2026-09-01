@@ -1,6 +1,6 @@
 # AY2D — Design
 
-> **Status**: v0.2.0 engine-skeleton closure (§13.38). The production path is ECS-owned and gains chunk batching/visibility residency, formal atlas metadata, sampling-quality variants, editor authoring models, and complete sprite/raycast geometry contracts. `World2D` remains the standalone CPU/preview path; Sim-lane 2D is still deferred.
+> **Status**: v0.3.0 Phase 7 AY2D package (§13.39). The ECS-owned Present path from v0.2.0 remains unchanged; AY2D now also provides an opt-in, fixed-point tile Sim world, frame-input lockstep barrier/checksum, and deterministic grid collision subset. This is an AY2D package slice, not a claim that engine-wide DET-04..06 are complete.
 > **Version**: v0.2.0 (2026-09-01).
 > **Authority**: This file is the source of truth for `AY2D` module architecture.  
 > **Scope of this change**: AY2D engine-skeleton closure plus the narrow AYEntity / AYResource / AYRenderer / AYEditor integration surfaces listed in §13.38.
@@ -9,7 +9,7 @@ Related docs:
 
 - [`AYRuntime/docs/first-game-engine-capability-map.md`](../docs/first-game-engine-capability-map.md) — §E W2D-01..07 (the original 2D scope request) and L85 "World tiles/sprites are **not** built on AYUI widgets" hard constraint.
 - [`AYRendering-Architecture-Roadmap.md`](../../AYRendering-Architecture-Roadmap.md) — Record/execute split §1, pass matrix §3.2, DrawListBuilder batching key §4, UI parallel §5, public-headers-no-bgfx rule §10.5.
-- [`ENGINE-DETERMINISM-ARCHITECTURE.md`](../../ENGINE-DETERMINISM-ARCHITECTURE.md) — Present/Sim lane discipline §1.3 / §4 / §6 (forbid Jolt under lockstep).
+- [`ENGINE-DETERMINISM-ARCHITECTURE.md`](../../AYDocs/ENGINE-DETERMINISM-ARCHITECTURE.md) — Present/Sim lane discipline §1.3 / §4 / §6 (forbid Jolt/Box2D under cross-platform lockstep).
 - [`ENGINE-FOUNDATION-PLAN.md`](../../ENGINE-FOUNDATION-PLAN.md) — three-layer asset model §2.1 / §2.3, RenderSystem pattern §5.6, DrawItem payload pattern §5.7.
 - [`AYRuntime/AYRenderer/design.md`](../AYRenderer/design.md) — §13 R5+ 2D migration backlog, §14 testing discipline (sticky-Noop + 3× green baseline).
 - [`AYRuntime/AYRenderer/include/AYRenderer/RenderTypes.h`](../AYRenderer/include/AYRenderer/RenderTypes.h) — `RenderPassSlot` append-only invariant.
@@ -61,7 +61,7 @@ AY2D will, in later phases:
 - Reuse `ShaderResourcePool` + variant tags for shader management (no new shader file type).
 - Reuse `AYResource` L1/L2/L3 layering with two new file types: `.aytilemap` and `.ayatlas`.
 
-**Two-track decision**: Sim-lane 2D world (tile gameplay state, deterministic lockstep) is **optional / deferred** and follows the same dual-path pattern as Physics-A vs Physics-B in [ENGINE-DETERMINISM-ARCHITECTURE.md §4](../../ENGINE-DETERMINISM-ARCHITECTURE.md). Until a product asks for it, AY2D ships Present-only. This matches the philosophy in [capability-map §E W2D-04](../docs/first-game-engine-capability-map.md) marking tile collide/nav as `P2 for this game`.
+**Two-track decision**: Sim-lane 2D remains **optional** and follows the same dual-path pattern as Physics-A vs Physics-B in [ENGINE-DETERMINISM-ARCHITECTURE.md §4](../../AYDocs/ENGINE-DETERMINISM-ARCHITECTURE.md). The 2026-09-01 product request triggered the AY2D package slice: Present/server-authoritative mode uses the existing Box2D path, while lockstep/bit-exact replay uses `SimTileWorld`, `TileLockstepSession`, and `DeterministicGrid2D`. This matches [capability-map §E W2D-04](../docs/first-game-engine-capability-map.md) without forcing lockstep cost on ordinary 2D games.
 
 ---
 
@@ -400,7 +400,7 @@ AY2D inherits the existing engine hot-reload policy rather than inventing a new 
 
 ### 6.3 Determinism caveat (L-11, locked)
 
-Chunk loads are **not** deterministic across machines if IO time varies; therefore chunk loads **must not** affect simulation outcomes in lockstep. This matches [ENGINE-DETERMINISM-ARCHITECTURE §1.2](../../ENGINE-DETERMINISM-ARCHITECTURE.md) ("Presentation World runs every frame, variable or scaled deltaTime").
+Chunk loads are **not** deterministic across machines if IO time varies; therefore chunk loads **must not** affect simulation outcomes in lockstep. This matches [ENGINE-DETERMINISM-ARCHITECTURE §1.2](../../AYDocs/ENGINE-DETERMINISM-ARCHITECTURE.md) ("Presentation World runs every frame, variable or scaled deltaTime").
 
 Concrete lock:
 
@@ -601,11 +601,19 @@ computes normals from cell geometry if needed).
 | Jolt-2D | **Unverified** at time of writing — Jolt upstream does not currently ship a first-party 2D backend; do not assert availability | If/when Jolt upstream adds 2D, reuse `IPhysicsBackend2D` |
 | Box2D | Mature, MIT-like license, widely used in 2D engines | Standard choice |
 | Chipmunk2D | Mature, MIT license | Alternative to Box2D with different feature set |
-| Custom deterministic subset | R3+ per [ENGINE-DETERMINISM-ARCHITECTURE §6](../../ENGINE-DETERMINISM-ARCHITECTURE.md); **gated on DET-01 Fixed32 types** | Required for Sim-lane lockstep |
+| Custom deterministic subset | **Selected for lockstep / bit-exact replay**: `DeterministicGrid2D`, fixed AABB-vs-Solid-cell axis sweep | Required because Box2D is not a cross-platform lockstep contract |
 
-**F-13 — DET-01 trace**: at the time of this design, `ayt::Fixed32` (the deterministic arithmetic type that gates the "custom det subset" backend) is **not yet shipped**. The "custom det subset" row above must not be started until DET-01 lands in `AYFoundation`. Phase 5 sign-off requires a one-line trace `DET-01 status: shipped in <commit> on <date>` (or "not yet shipped — defer").
+**F-13 — DET-01 trace**: `ayt::math::Fixed32`, `FixedVec2`, and `FixedVec3`
+shipped in AYMath commit `554e943` on 2026-09-01. `Fixed32` is signed Q16.16;
+all arithmetic saturates instead of invoking signed-overflow UB. `fromFloat` /
+`toFloat` are authoring/presentation boundaries and are forbidden as lockstep
+wire truth.
 
-This design **does not** pick a backend. Phase 5 sign-off requires a separate decision document, not a default selection in this design.
+**Backend decision**: `selectPhysicsBackend2D` chooses Box2D for Presentation and
+server-authoritative modes, and the deterministic grid subset for Lockstep and
+BitExactReplay. The Sim subset currently covers Solid-cell AABB sweeps only;
+OneWay, slopes, rotation, impulses and dynamic-vs-dynamic collision remain on
+the Present Box2D path until each receives a deterministic contract.
 
 ---
 
@@ -639,9 +647,12 @@ This is a strict subset of the L1/L2/L3 layering in [ENGINE-FOUNDATION-PLAN §2.
 | Tile rendering (UV, vertex, sort key) | Present | `float` (acceptable; render is visual-only) |
 | Sprite animation (frame index, accumulator) | Present | `uint32_t` ms remainder accumulator + `uint32_t` frame index (integer-ms; see §7.2 — no float drift) |
 | Camera transform | Present | `float` |
-| Tile-level gameplay state (broken / damp / on-fire) | **Optional Sim** (Phase 5+) | `Fixed32` (gated on DET-01) |
+| Tile-level gameplay state (broken / damp / on-fire) | **Optional Sim** | `SimTileState`: `Fixed32 scalar` + product-defined bits + optional tile override |
 
-Until DET-01 ships, AY2D **must not** put gameplay-affecting state into float storage without a `SystemLane::Sim` annotation (mirrors [AYEntity/design.md §14](../AYEntity/design.md)).
+Gameplay-affecting tile state must use `SimTileWorld` or another explicitly
+reviewed Sim type; it must not be written into Present-lane float storage.
+`SimTileWorld` uses a row-major `std::map`, and its checksum hashes an explicit
+little-endian encoding, so allocator and host byte order cannot change results.
 
 ---
 
@@ -721,7 +732,7 @@ Per [AYRenderer/design.md §14](../AYRenderer/design.md):
 | **Phase 4 — streaming** | Infinite / chunked map. | `TilemapChunkSource` interface; budget policy; telemetry. | Chunk IO ≤ budget; deterministic fallback on not-loaded tiles. |
 | **Phase 5 — collision interface only** | `ITileCollisionQuery`. | No backend yet; doc lists backend candidates (§8.3). | Interface compiles; unit tests for cell lookup. |
 | **Phase 6 — performance hardening** | Hit budgets in §10. | `DrawListBuilder` integration with new `Forward2DOpaque` key. | All budgets pass; visual regression tests green. |
-| **Phase 7 — deferred** | Optional Sim-lane tile state, 2D backend selection, lockstep. | Gated on DET-01 + product ask. | Per-package sign-off. |
+| **Phase 7 — AY2D package shipped** | Optional Sim-lane tile state, 2D backend selection, lockstep. | DET-01 Q16.16; ordered sparse state; frame/peer input barrier; stable checksum; fixed grid AABB sweep. | AYMath + AY2D unit suites; two headless sessions match at frame 100. Engine-wide ECS/network/replay wiring remains DET-04..06. |
 
 ### 11.1 Phase 0 exit checklist (this PR's own gate)
 
@@ -786,7 +797,7 @@ This guard target is the **Phase 1 exit gate** (added to §11.1 row "Skeleton co
 | R-8 | `.aytilemap` and `.ayatlas` are new L1 types; L1/L2/L3 layering must be respected. | Doc locks the layering in §9 explicitly. | Phase 2 review. |
 | R-9 | AYUI is forbidden (capability-map §E L85). But 2D's `OrthographicCamera` view might still be composed into the Editor viewport, which uses AYUI. | Reading is fine; depending on AYUI is not. Editor glue lives in `AYEditor`, not `AY2D`. | Phase 2 review. |
 | R-10 | "Sprite animation" overlaps with `AYAnimation` (designed for skeletal per [ENGINE-FOUNDATION-PLAN §5.4](../../ENGINE-FOUNDATION-PLAN.md)). | Tile/sprite animation uses AY2D's own table (no skeletal); reuse `AYTime` only. `AYAnimation` is **not** a dependency. | Phase 0 review. |
-| R-11 | (F-13) DET-01 (`ayt::Fixed32`) is the gate for "custom deterministic subset" backend in §8.3. Its current shipping status is **not traced** here. | When Phase 5 sign-off arrives, AY2D's design review must include a one-line trace of `ENGINE-DETERMINISM-ARCHITECTURE.md §6` "DET-01 status". Until then, the "custom det subset" row in §8.3 is marked "Gated on DET-01; do not start before DET-01 ships". | Phase 5 PR. |
+| R-11 | DET-01 was the gate for the custom deterministic subset. | Closed by AYMath `554e943`; Phase 7 tests lock Q16.16 saturation, ordered inputs, checksums and negative-grid floor division. | Closed 2026-09-01. |
 
 ---
 
@@ -1774,6 +1785,36 @@ The CM roadmap in §13.36 is historical: CM-1/2/3/5 are implemented, CM-4 is
 implemented through AYRenderer's standard Phoskia compilation path, and CM-6
 lands as editor-domain models in this cut. Remaining work is product UI polish,
 platform GPU profiling and the separately gated Sim-lane.
+
+---
+
+### 13.39 v0.3.0 — optional deterministic tile Sim package (2026-09-01)
+
+The product request activates Phase 7 without changing the default Present
+runtime:
+
+1. **DET-01 prerequisite**: AYMath commit `554e943` ships signed Q16.16
+   `Fixed32` plus `FixedVec2/3`. Arithmetic widens to 64-bit and saturates;
+   multiply/divide truncate toward zero; divide-by-zero behavior is explicit.
+2. **Tile gameplay state**: `SimTileWorld` owns an ordered sparse map of generic
+   fixed scalar, state bits, and optional tile override. Default states erase
+   themselves, so checksums contain only gameplay-relevant cells.
+3. **Lockstep input**: `TileLockstepSession` accepts one frame packet per peer,
+   bounds look-ahead and command count, rejects duplicate sequences, waits for
+   every peer, then applies peers by id and commands by explicit sequence.
+   FNV-1a hashes a canonical little-endian encoding of frame and row-major state.
+4. **Backend selection**: Present/server-authoritative selects Box2D; lockstep
+   and bit-exact replay select `DeterministicGrid2D`. The deterministic backend
+   is deliberately a small fixed AABB-vs-Solid-grid sweep, not a Box2D wrapper.
+5. **Package sign-off**: two sessions receiving the same 100 input frames in
+   opposite arrival order produce identical state and checksum. Grid tests cover
+   free movement, high-delta wall/floor sweeps, invalid cell sizes and negative
+   coordinates.
+
+Boundaries retained: no network transport is embedded in AY2D; no ECS
+`SystemLane` metadata is claimed (DET-04 remains engine-wide work); OneWay,
+slope, rotation, impulses, dynamic-body collision, rollback snapshots and replay
+file IO remain separate follow-up packages.
 
 ---
 

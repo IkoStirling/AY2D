@@ -42,3 +42,9 @@
 // raycast logic lands via cross-module PR (§4.2.1 to AYPhysics).
 #include "AY2D/TileCollision.h"
 #include "AY2D/TilemapCollisionAdapter.h"
+
+// Phase 7 optional Sim lane. These types are fixed-point and frame-indexed;
+// Present-lane Tilemap/Sprite state remains unchanged.
+#include "AY2D/SimTileState.h"
+#include "AY2D/TileLockstepSession.h"
+#include "AY2D/DeterministicGrid2D.h"

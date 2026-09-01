@@ -169,6 +169,8 @@ add_executable(${TEST_TARGET}
     # new method on InMemoryTilemapChunkSource.
     Test_ChunkSourceRowCoalesce.cpp
     Test_EngineSkeletonRuntime.cpp
+    Test_SimLane.cpp
+    Test_DeterministicGrid2D.cpp
 )
 
 target_link_libraries(${TEST_TARGET} PRIVATE

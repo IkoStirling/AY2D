@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(AY2D
-    VERSION 0.1.0
+    VERSION 0.3.0
     DESCRIPTION "AY2D — 2D world / tilemap / sprite / orthographic camera subsystem (Phase 0 docs-only)"
 )
 
@@ -43,6 +43,9 @@ set(SRC_FILES
     src/AYSpriteCulling.cpp               # Phase 3F: buildSpriteScene (AABB + layer + stable_sort)
     src/AYTileCollision.cpp              # Phase 5: Ray2D::pointAt out-of-line
     src/AYTilemapCollisionAdapter.cpp    # Phase 5: ITileCollisionQuery concrete adapter
+    src/AYSimTileState.cpp               # Phase 7: ordered fixed-point tile gameplay state
+    src/AYTileLockstepSession.cpp        # Phase 7: frame input barrier + checksum
+    src/AYDeterministicGrid2D.cpp        # Phase 7: fixed AABB/grid collision backend
 )
 
 # Phase 2 is the first time the library type flips to STATIC. The
@@ -195,4 +198,4 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/demo/CMakeLists.txt")
     add_subdirectory(demo)
 endif()
 
-message(STATUS "AY2D v0.1.32 (audit hardening AH-1..AH-9) — see ${CMAKE_CURRENT_SOURCE_DIR}/design.md")
+message(STATUS "AY2D v0.3.0 (optional deterministic tile Sim package) — see ${CMAKE_CURRENT_SOURCE_DIR}/design.md")
