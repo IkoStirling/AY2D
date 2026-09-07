@@ -45,3 +45,48 @@ target_compile_definitions(AY2D_EngineDemo PRIVATE
     AY_SHADER_BGFX_COMMON_HINT="${AY_SHADER_BGFX_COMMON_DIR}"
     AY_SHADER_BGFX_SRC_HINT="${AY_SHADER_BGFX_SRC_DIR}"
 )
+
+# Functional-first standalone tilemap authoring tool. It deliberately does not
+# link AYEditor; AY2DEditorCore and TilemapEditorSession are the later embed
+# seam, following AYUI_LayoutEditor/AudioEditor's standalone-first pattern.
+add_executable(AY2D_Editor WIN32
+    editor/AY2D_Editor.cpp
+    editor/TilemapCanvas.h
+    editor/TilemapCanvas.cpp
+    editor/TilemapEditorSession.h
+    editor/TilemapEditorSession.cpp
+)
+
+target_include_directories(AY2D_Editor PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/editor
+)
+
+target_link_libraries(AY2D_Editor PRIVATE
+    AY2DEditorCore
+    AY2D
+    AYUI
+    AYRenderer
+    AYDevice
+)
+
+if(WIN32)
+    target_link_libraries(AY2D_Editor PRIVATE user32 gdi32 comdlg32)
+endif()
+
+if(MSVC)
+    target_compile_options(AY2D_Editor PRIVATE /Zc:__cplusplus /Zc:preprocessor)
+    target_compile_definitions(AY2D_Editor PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
+target_compile_definitions(AY2D_Editor PRIVATE
+    AY_SHADER_SHADERC_HINT="${AY_SHADER_SHADERC_PATH}"
+    AY_SHADER_BGFX_COMMON_HINT="${AY_SHADER_BGFX_COMMON_DIR}"
+    AY_SHADER_BGFX_SRC_HINT="${AY_SHADER_BGFX_SRC_DIR}"
+)
+
+add_custom_command(TARGET AY2D_Editor POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_CURRENT_SOURCE_DIR}/editor/assets
+        $<TARGET_FILE_DIR:AY2D_Editor>/assets
+    COMMENT "Copy AY2D Editor assets next to AY2D_Editor"
+)

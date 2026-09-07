@@ -117,6 +117,13 @@ target_link_libraries(${MODULE_NAME} PUBLIC AYMath AYLog)
 # the wire-up since add_dependencies on a STATIC target is valid.)
 add_dependencies(${MODULE_NAME} ay2d_check_no_bgfx_in_public_headers)
 
+# Standalone authoring core. This is a separate target so AY2D's runtime
+# dependency boundary remains CPU-only; both the standalone tool and the
+# future AYEditor host can reuse the same document/history implementation.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/editor/CMakeLists.txt")
+    add_subdirectory(editor)
+endif()
+
 # ----------------------------------------------------------------------------
 # Phase 1 guard target: ay2d_check_no_bgfx_in_public_headers
 # Audit finding F-5: the engine currently has NO automated "no bgfx in

@@ -53,5 +53,6 @@
 ## 引用
 
 - [design.md](design.md) — 权威设计（v0.1 + F-1..F-19 audit）。
-- 兄弟模块设计：`d:/Projects/AYRuntime/AYRenderer/design.md`、`AYEntity/design.md`、`AYResource/design.md`、`AYPhysics/design.md`、`AYShader/design.md`。
-- 根目录 docs：`d:/Projects/ENGINE-FOUNDATION-PLAN.md`、`ENGINE-DETERMINISM-ARCHITECTURE.md`、`AYRendering-Architecture-Roadmap.md`、`AYRuntime/docs/first-game-engine-capability-map.md §E L72-85`。
+- 兄弟模块设计：`../AYRenderer/design.md`、`../AYEntity/design.md`、`../AYResource/design.md`、`../AYPhysics/design.md`、`../AYShader/design.md`。
+- 根目录 docs：`../../../../AYDocs/ENGINE-FOUNDATION-PLAN.md`、`../../../../AYDocs/ENGINE-DETERMINISM-ARCHITECTURE.md`、`../../../../AYDocs/AYRendering-Architecture-Roadmap.md`、`../../../../AYDocs/first-game-engine-capability-map.md §E L72-85`。
+- 引擎架构入口：`../../../../AYDocs/ARCHITECTURE.md`(v0.8.0 起权威)。

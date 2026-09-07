@@ -171,10 +171,12 @@ add_executable(${TEST_TARGET}
     Test_EngineSkeletonRuntime.cpp
     Test_SimLane.cpp
     Test_DeterministicGrid2D.cpp
+    Test_TilemapEditorCore.cpp
 )
 
 target_link_libraries(${TEST_TARGET} PRIVATE
     AY2D
+    AY2DEditorCore
     AYTest
     # Phase 3 added AYMath: AYOrthographicCamera now carries
     # `ayt::math::Float4x4` view/projection matrices (design.md §3).

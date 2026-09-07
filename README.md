@@ -28,6 +28,26 @@ ctest --test-dir <build-dir> -R AY2D
 
 完整架构和阶段状态见 [design.md](design.md)。
 
+## 独立 2D 编辑界面（功能阶段）
+
+`AY2D_Editor` 是当前首个独立作者工具，先聚焦 Tilemap 的完整操作闭环，暂不
+接入 AYEditor，也暂不以最终视觉观感为目标。当前提供：
+
+- 新建、打开、保存和另存 `.aytilemap.json`；
+- 地图尺寸、图块尺寸与默认图块调整，调整尺寸时保留重叠区域；
+- 铅笔、橡皮、区域填充、右键取样、图块编号面板；
+- 笔划级撤销/重做、脏状态与标题提示；
+- 图块碰撞 flags、图块动画帧编辑；
+- 画布平移、锚点缩放、全图取景、网格和碰撞覆盖层。
+
+图块目前使用“编号 + 确定性占位颜色”呈现；图集纹理预览、最终主题、停靠布局和
+更完整的视觉反馈属于下一阶段。可复用的 `AY2DEditorCore` 不依赖 AYUI/AYEditor，
+后续由 AYEditor 直接承载同一会话和数据模型，不复制编辑规则。
+
+```powershell
+cmake --build <build-dir> --target AY2D_Editor
+```
+
 ## 引擎骨架选择
 
 - 正式运行时只使用 `AYEntity` 的 `TilemapComponent` / `SpriteComponent` /
@@ -61,5 +81,6 @@ sim.submit(std::move(input));
 ```
 
 每个 peer 即使没有命令也必须提交空帧；只有当前帧的全部 peer 到齐后
-`advance()` 才推进。网络传输、重发、输入预测和 rollback 快照由后续 DET-04..06
-集成层负责，不嵌入 AY2D。
+`advance()` 才推进。AYEntity 已由 DET-04 提供 Sim/Bridge/Present 分轨和
+固定平移到表现变换的插值桥；网络传输、重发、输入预测和 rollback/Replay
+仍由后续 DET-05–06 集成层负责，不嵌入 AY2D。

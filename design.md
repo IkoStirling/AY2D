@@ -1,6 +1,6 @@
 # AY2D — Design
 
-> **Status**: v0.3.0 Phase 7 AY2D package (§13.39). The ECS-owned Present path from v0.2.0 remains unchanged; AY2D now also provides an opt-in, fixed-point tile Sim world, frame-input lockstep barrier/checksum, and deterministic grid collision subset. This is an AY2D package slice, not a claim that engine-wide DET-04..06 are complete.
+> **Status**: v0.3.0 Phase 7 AY2D package (§13.39). The ECS-owned Present path from v0.2.0 remains unchanged; AY2D now also provides an opt-in, fixed-point tile Sim world, frame-input lockstep barrier/checksum, and deterministic grid collision subset. Engine-wide DET-04 is now shipped in AYEntity; generic network/replay integration remains DET-05–06.
 > **Version**: v0.2.0 (2026-09-01).
 > **Authority**: This file is the source of truth for `AY2D` module architecture.  
 > **Scope of this change**: AY2D engine-skeleton closure plus the narrow AYEntity / AYResource / AYRenderer / AYEditor integration surfaces listed in §13.38.
@@ -116,9 +116,12 @@ AY2D will, in later phases:
 
 ### 3.3 ECS lane mapping (F-10)
 
-**Audit finding F-10**: `SystemLane` in `AYEntity/design.md §14` is a **design-contract convention only** — there is no enum / tag / annotation / `lane` parameter in code. Systems register solely by integer priority via `World::registerSystem<T>(int32_t priority)`. Lane membership is declared in prose (design doc / PR / code review). Code-level lane metadata is **explicitly deferred to DET-04** (see `ENGINE-DETERMINISM-ARCHITECTURE.md §6`).
-
-AY2D inherits this prose-only convention. Each AY2D system carries a `// Lane: <Present|Sim|Bridge>` header comment, reviewed at PR time:
+**Audit finding F-10 — resolved by DET-04 (2026-09-01)**: AYEntity now exposes
+`SystemLane::{Present, Sim, Bridge}` and
+`World::registerSystem<T>(priority, lane)`. Existing AY2D ECS systems use the
+backward-compatible default Present lane; future deterministic gameplay systems
+must register explicitly as Sim. `EntitySubSystem` drives Sim from
+`FixedPrePhysics` and Bridge/Present from the GameLoop World phase.
 
 | AY2D system | Lane | Time source | Register priority | Notes |
 |---|---|---|---|---|
@@ -130,9 +133,10 @@ AY2D inherits this prose-only convention. Each AY2D system carries a `// Lane: <
 | `TilemapPathfindingSystem` (Phase 7+) | **Sim** | `ayt::time::Clock::simNow` | 700+ | Reads `IPathfinder`; emits path results via EventBus or component. |
 | `OrthographicCameraUpdateSystem` | **Present** | `ayt::time::Clock::gameNow` | 405 (early — before render) | Updates `OrthographicCamera::view/proj` matrices; push to `Renderer::setMainCamera`. |
 
-The registration helper in Phase 1+ is `register2DSystem<T>(int32_t priority)` in `AY2D/include/AY2D/AYEntityIntegration.h`. It mirrors the existing `registerAnimationSystem()` / `registerSkinnedMeshRenderSystem()` pattern (`AYEntity/include/AYEntity/EntityModule.h`). It MUST be idempotent (re-check `World::hasSystemNamed` before adding — same pattern as `AYEntityModule.cpp:28-74`).
-
-**No lane parameter is added to `World::registerSystem` in Phase 0** — that change belongs to DET-04.
+Production 2D systems are registered by AYEntity's `register2DSystems()` helper
+(`AYEntity/include/AYEntity/EntityModule.h`). New Sim systems use
+`registerSystem<T>(priority, SystemLane::Sim)`; registration remains idempotent
+through the named-system checks in `AYEntityModule.cpp`.
 
 ### 3.4 World2D's `resourceEpoch` (F-14)
 
@@ -732,7 +736,7 @@ Per [AYRenderer/design.md §14](../AYRenderer/design.md):
 | **Phase 4 — streaming** | Infinite / chunked map. | `TilemapChunkSource` interface; budget policy; telemetry. | Chunk IO ≤ budget; deterministic fallback on not-loaded tiles. |
 | **Phase 5 — collision interface only** | `ITileCollisionQuery`. | No backend yet; doc lists backend candidates (§8.3). | Interface compiles; unit tests for cell lookup. |
 | **Phase 6 — performance hardening** | Hit budgets in §10. | `DrawListBuilder` integration with new `Forward2DOpaque` key. | All budgets pass; visual regression tests green. |
-| **Phase 7 — AY2D package shipped** | Optional Sim-lane tile state, 2D backend selection, lockstep. | DET-01 Q16.16; ordered sparse state; frame/peer input barrier; stable checksum; fixed grid AABB sweep. | AYMath + AY2D unit suites; two headless sessions match at frame 100. Engine-wide ECS/network/replay wiring remains DET-04..06. |
+| **Phase 7 — AY2D package shipped** | Optional Sim-lane tile state, 2D backend selection, lockstep. | DET-01 Q16.16; ordered sparse state; frame/peer input barrier; stable checksum; fixed grid AABB sweep. | AYMath + AY2D unit suites; two headless sessions match at frame 100. ECS lane/bridge DET-04 is shipped; generic network/replay wiring remains DET-05–06. |
 
 ### 11.1 Phase 0 exit checklist (this PR's own gate)
 
@@ -889,7 +893,7 @@ This design document is the source of truth for AY2D's architecture. Every chang
 | F-7 | P1 | §10.1 | Reference hardware SKU named (i7-12700 + RTX 3060 + 32 GB DDR4 + Win11). |
 | F-8 | P1 | §10.1.1 | Profiling counter naming convention declared (snake_case `ay2d_<metric>_<unit>`); documented as module-local, NOT global; transparency note on inconsistency with `FrameStats` CamelCase. |
 | F-9 | P1 | §13 | This changelog section. |
-| F-10 | P1 | §3.3 | ECS lane mapping table added; documented that `SystemLane` is prose-only (DET-04 deferred); `register2DSystem<T>(priority)` helper mirrors existing `registerAnimationSystem()` pattern. |
+| F-10 | P1 | §3.3 | Resolved 2026-09-01: AYEntity ships code-level `SystemLane`, fixed/Present scheduling and `SimToPresentBridgeSystem`; production 2D registration remains owned by `register2DSystems()`. |
 | F-11 | P1 | §6.2 + §6.2.1 + §10.2 | Hot-reload policy inherits `AYHotReloadWatcher` whole-second mtime; no version stamps; `Test_HotReload_Tilemap.cpp` added to test matrix. |
 | F-12 | P1 | §8.1 | CollisionFlags `Empty` vs `None` semantics locked in `flagsAt` / `isBlocked` defaults. |
 | F-13 | P1 | §8.3 + §12 R-11 | DET-01 trace added; "custom det subset" row marked "gated on DET-01" with Phase 5 sign-off trace requirement. |
@@ -1811,12 +1815,41 @@ runtime:
    free movement, high-delta wall/floor sweeps, invalid cell sizes and negative
    coordinates.
 
-Boundaries retained: no network transport is embedded in AY2D; no ECS
-`SystemLane` metadata is claimed (DET-04 remains engine-wide work); OneWay,
-slope, rotation, impulses, dynamic-body collision, rollback snapshots and replay
-file IO remain separate follow-up packages.
+Boundaries retained: no network transport is embedded in AY2D. ECS
+`SystemLane` metadata and fixed-translation presentation bridging now come from
+AYEntity DET-04; OneWay, slope, deterministic rotation, impulses, dynamic-body
+collision, rollback snapshots and replay file IO remain separate follow-up
+packages.
 
 ---
+
+### 13.40 Standalone 2D authoring shell — functional first (2026-09-01)
+
+The first 2D editing surface ships as the standalone `AY2D_Editor` rather
+than as an AYEditor panel. This supersedes the old CM-6 sequencing note in
+§13.36, but not its ownership boundary: AY2D runtime still has no AYUI or
+AYEditor dependency.
+
+The implementation is split into three seams:
+
+1. `AY2DEditorCore` owns `.aytilemap.json` I/O, viewport math, map mutation,
+   metadata, transaction grouping, undo/redo, and saved-revision tracking. It
+   has no window, renderer, AYUI, or AYEditor dependency.
+2. `TilemapEditorSession` binds that core to named controls and is the reuse
+   boundary for the later AYEditor child/panel host.
+3. `AY2D_Editor` owns only the standalone window, input bridge, file dialogs,
+   and frame loop.
+
+The functional-first cut includes new/open/save/save-as, resize with overlap
+preservation, pencil/eraser/flood-fill, right-click sampling, collision flags,
+tile-animation frames, gesture-level undo/redo, pan/zoom/frame, grid, and a
+collision overlay. Tile IDs render as deterministic placeholder colors so the
+document workflow can be validated before atlas browsing and visual polish.
+
+Deferred presentation work: `.ayatlas` texture thumbnails and UV preview,
+final theme/iconography, dockable panels, richer property validation, and
+AYEditor embedding. Those additions must reuse `AY2DEditorCore`; they must not
+fork a second tilemap document or undo implementation inside AYEditor.
 
 ### 13.X Future versions (template)
 
