@@ -11,12 +11,19 @@
 #include <Windows.h>
 #include <commdlg.h>
 
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include <stb_image.h>
+
 #include "TilemapEditorSession.h"
+#include "TilemapVisuals.h"
 
 #include <AYDevice/DeviceManager.h>
 #include <AYRenderer.h>
 #include <AYRenderer/RenderTypes.h>
 #include <AYRenderer/UIRenderBackend.h>
+#include <AYUI/ColorPicker.h>
 #include <AYUI/DeviceInputBridge.h>
 #include <AYUI/Theme.h>
 #include <AYUI/UIKeyCode.h>
@@ -25,8 +32,14 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <sys/stat.h>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -43,6 +56,19 @@ bool fileExists(const std::string& path)
 
 std::string resolveChromePath()
 {
+    wchar_t executablePath[MAX_PATH]{};
+    const DWORD pathLength = ::GetModuleFileNameW(
+        nullptr, executablePath, MAX_PATH);
+    if (pathLength > 0u && pathLength < MAX_PATH) {
+        const std::filesystem::path bundled =
+            std::filesystem::path(executablePath).parent_path()
+            / L"assets" / L"ay2d_editor.ui.json";
+        std::error_code error;
+        if (std::filesystem::is_regular_file(bundled, error)) {
+            const auto encoded = bundled.generic_u8string();
+            return {encoded.begin(), encoded.end()};
+        }
+    }
     const std::vector<std::string> candidates = {
         "assets/ay2d_editor.ui.json",
         "AYRuntime/AY2D/demo/editor/assets/ay2d_editor.ui.json",
@@ -55,16 +81,135 @@ std::string resolveChromePath()
     return candidates.front();
 }
 
+ayt::ui::ImageTextureHandle createPaletteTexture(
+    ayt::render::UIRenderBackend& backend)
+{
+    constexpr uint32_t gridSize = 16u;
+    constexpr uint32_t swatchSize = 8u;
+    constexpr uint32_t textureSize = gridSize * swatchSize;
+    std::vector<uint8_t> bgra(
+        static_cast<size_t>(textureSize) * textureSize * 4u, 255u);
+    for (uint32_t tileId = 0u; tileId < 256u; ++tileId) {
+        const ayt::math::FVector4 color =
+            ayt::ay2d::editor::placeholderTileColor(tileId);
+        const auto channel = [](float value) {
+            return static_cast<uint8_t>(std::round(
+                std::clamp(value, 0.0f, 1.0f) * 255.0f));
+        };
+        const uint32_t originX = (tileId % gridSize) * swatchSize;
+        const uint32_t originY = (tileId / gridSize) * swatchSize;
+        for (uint32_t y = 0u; y < swatchSize; ++y) {
+            for (uint32_t x = 0u; x < swatchSize; ++x) {
+                const size_t pixel = (
+                    static_cast<size_t>(originY + y) * textureSize
+                    + originX + x) * 4u;
+                bgra[pixel + 0u] = channel(color.z);
+                bgra[pixel + 1u] = channel(color.y);
+                bgra[pixel + 2u] = channel(color.x);
+                bgra[pixel + 3u] = 255u;
+            }
+        }
+    }
+
+    ayt::ui::ImageTextureHandle texture;
+    texture.handle = backend.createUiTexture(
+        static_cast<uint16_t>(textureSize),
+        static_cast<uint16_t>(textureSize), bgra.data());
+    texture.width = static_cast<int>(textureSize);
+    texture.height = static_cast<int>(textureSize);
+    texture.format = ayt::ui::TextureFormat::RGBA8;
+    return texture;
+}
+
 std::string wideToUtf8(const wchar_t* text)
 {
     if (text == nullptr || *text == L'\0') return {};
     const int count = ::WideCharToMultiByte(CP_UTF8, 0, text, -1,
                                              nullptr, 0, nullptr, nullptr);
     if (count <= 1) return {};
-    std::string result(static_cast<size_t>(count - 1), '\0');
+    std::string result(static_cast<size_t>(count), '\0');
     ::WideCharToMultiByte(CP_UTF8, 0, text, -1, result.data(), count,
                           nullptr, nullptr);
+    result.resize(static_cast<size_t>(count - 1));
     return result;
+}
+
+std::filesystem::path paletteSettingsPath()
+{
+    wchar_t localAppData[MAX_PATH] = {};
+    const DWORD length = ::GetEnvironmentVariableW(
+        L"LOCALAPPDATA", localAppData, MAX_PATH);
+    std::filesystem::path directory;
+    if (length > 0u && length < MAX_PATH) {
+        directory = std::filesystem::path(localAppData)
+            / L"AliyatEngine" / L"AY2D";
+    } else {
+        wchar_t executable[MAX_PATH] = {};
+        ::GetModuleFileNameW(nullptr, executable, MAX_PATH);
+        directory = std::filesystem::path(executable).parent_path();
+    }
+    std::error_code ignored;
+    std::filesystem::create_directories(directory, ignored);
+    return directory / L"color-palettes.json";
+}
+
+std::wstring utf8ToWide(const std::string& text)
+{
+    if (text.empty()) return {};
+    const int count = ::MultiByteToWideChar(
+        CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    if (count <= 0) return {};
+    std::wstring result(static_cast<size_t>(count), L'\0');
+    ::MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                          static_cast<int>(text.size()), result.data(), count);
+    return result;
+}
+
+std::vector<ayt::ui::ColorPaletteBank> loadColorPalettes(
+    const std::filesystem::path& path)
+{
+    std::ifstream input(path);
+    if (!input) return {};
+    try {
+        const nlohmann::json root = nlohmann::json::parse(input);
+        std::vector<ayt::ui::ColorPaletteBank> result;
+        for (const auto& bankJson : root.value(
+                 "palettes", nlohmann::json::array())) {
+            ayt::ui::ColorPaletteBank bank;
+            bank.name = utf8ToWide(bankJson.value("name", ""));
+            for (const auto& colorJson : bankJson.value(
+                     "colors", nlohmann::json::array())) {
+                if (!colorJson.is_array() || colorJson.size() != 4u) continue;
+                bank.colors.push_back({
+                    colorJson[0].get<float>(), colorJson[1].get<float>(),
+                    colorJson[2].get<float>(), colorJson[3].get<float>()});
+            }
+            if (!bank.name.empty()) result.push_back(std::move(bank));
+        }
+        return result;
+    } catch (...) {
+        return {};
+    }
+}
+
+void saveColorPalettes(
+    const std::filesystem::path& path,
+    const std::vector<ayt::ui::ColorPaletteBank>& palettes)
+{
+    nlohmann::json root;
+    root["palettes"] = nlohmann::json::array();
+    for (const ayt::ui::ColorPaletteBank& bank : palettes) {
+        nlohmann::json bankJson;
+        bankJson["name"] = wideToUtf8(bank.name.c_str());
+        bankJson["colors"] = nlohmann::json::array();
+        for (const ayt::math::FVector4& color : bank.colors) {
+            bankJson["colors"].push_back(
+                {color.x, color.y, color.z, color.w});
+        }
+        root["palettes"].push_back(std::move(bankJson));
+    }
+    std::ofstream output(path, std::ios::trunc);
+    if (output) output << root.dump(2);
 }
 
 std::string showOpenDialog(HWND owner)
@@ -96,6 +241,130 @@ std::string showSaveDialog(HWND owner)
     if (!::GetSaveFileNameW(&dialog)) return {};
     return wideToUtf8(file);
 }
+
+std::string showAtlasDialog(HWND owner)
+{
+    wchar_t file[MAX_PATH] = {};
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = owner;
+    dialog.lpstrFilter =
+        L"PNG tile sheets (*.png)\0*.png\0All files\0*.*\0";
+    dialog.lpstrFile = file;
+    dialog.nMaxFile = MAX_PATH;
+    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
+    if (!::GetOpenFileNameW(&dialog)) return {};
+    return wideToUtf8(file);
+}
+
+class AtlasImageCache {
+public:
+    explicit AtlasImageCache(ayt::render::UIRenderBackend& backend)
+        : _backend(backend) {}
+
+    bool load(const std::string& sourcePath,
+              ayt::ay2d::editor::AtlasImageData& output,
+              std::string& error)
+    {
+        std::error_code pathError;
+        std::filesystem::path path = std::filesystem::absolute(
+            std::filesystem::u8path(sourcePath), pathError);
+        if (pathError) path = std::filesystem::u8path(sourcePath);
+        path = path.lexically_normal();
+        const auto utf8Key = path.generic_u8string();
+        const std::string key(utf8Key.begin(), utf8Key.end());
+        const auto cached = _images.find(key);
+        if (cached != _images.end()) {
+            output = cached->second;
+            error.clear();
+            return true;
+        }
+
+        std::ifstream input(path, std::ios::binary | std::ios::ate);
+        if (!input) {
+            error = "Could not open the source image.";
+            return false;
+        }
+        const std::streamoff size = input.tellg();
+        if (size <= 0
+            || size > (std::numeric_limits<int>::max)()) {
+            error = "The source image is empty or too large.";
+            return false;
+        }
+        input.seekg(0, std::ios::beg);
+        std::vector<uint8_t> encoded(static_cast<size_t>(size));
+        if (!input.read(reinterpret_cast<char*>(encoded.data()), size)) {
+            error = "Could not read the source image.";
+            return false;
+        }
+        int width = 0;
+        int height = 0;
+        int components = 0;
+        if (stbi_info_from_memory(
+                encoded.data(), static_cast<int>(encoded.size()),
+                &width, &height, &components) == 0
+            || width <= 0 || height <= 0
+            || width > (std::numeric_limits<uint16_t>::max)()
+            || height > (std::numeric_limits<uint16_t>::max)()
+            || static_cast<uint64_t>(width) * static_cast<uint64_t>(height)
+                > ayt::ay2d::editor::AtlasImageData::kMaxPixelCount) {
+            error = "Image dimensions exceed the editor atlas budget.";
+            return false;
+        }
+        stbi_uc* rgba = stbi_load_from_memory(
+            encoded.data(), static_cast<int>(encoded.size()),
+            &width, &height, &components, 4);
+        if (rgba == nullptr || width <= 0 || height <= 0
+            || width > (std::numeric_limits<uint16_t>::max)()
+            || height > (std::numeric_limits<uint16_t>::max)()) {
+            error = rgba == nullptr && stbi_failure_reason() != nullptr
+                ? stbi_failure_reason()
+                : "Image dimensions are not supported by the UI renderer.";
+            if (rgba != nullptr) stbi_image_free(rgba);
+            return false;
+        }
+        ayt::ay2d::editor::AtlasImageData image;
+        image.width = static_cast<uint32_t>(width);
+        image.height = static_cast<uint32_t>(height);
+        const size_t byteCount = static_cast<size_t>(width) * height * 4u;
+        image.bgraPixels.assign(rgba, rgba + byteCount);
+        stbi_image_free(rgba);
+        for (size_t index = 0u; index < byteCount; index += 4u) {
+            std::swap(image.bgraPixels[index + 0u],
+                      image.bgraPixels[index + 2u]);
+        }
+        image.texture.handle = _backend.createUiTexture(
+            static_cast<uint16_t>(width), static_cast<uint16_t>(height),
+            image.bgraPixels.data());
+        if (image.texture.handle == nullptr) {
+            error = "The renderer could not create the atlas texture.";
+            return false;
+        }
+        image.texture.width = width;
+        image.texture.height = height;
+        image.texture.format = ayt::ui::TextureFormat::RGBA8;
+        _images.emplace(key, image);
+        output = std::move(image);
+        error.clear();
+        return true;
+    }
+
+    void clear()
+    {
+        for (const auto& [path, image] : _images) {
+            (void)path;
+            if (image.texture.isValid()) {
+                _backend.releaseUiTexture(image.texture.handle);
+            }
+        }
+        _images.clear();
+    }
+
+private:
+    ayt::render::UIRenderBackend& _backend;
+    std::unordered_map<std::string,
+        ayt::ay2d::editor::AtlasImageData> _images;
+};
 
 struct AppState {
     ayt::ui::UIManager* ui = nullptr;
@@ -172,9 +441,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     }
     ui.setClientSize(kWidth, kHeight);
 
+    const ayt::ui::ImageTextureHandle paletteTexture =
+        createPaletteTexture(uiBackend);
+    AtlasImageCache atlasImages(uiBackend);
+    const std::filesystem::path colorPalettePath = paletteSettingsPath();
     ayt::ay2d::editor::TilemapEditorSession session;
+    session.setPaletteTexture(paletteTexture);
+    session.setColorPalettes(loadColorPalettes(colorPalettePath));
+    session.setPaletteUpdater([colorPalettePath](
+        const std::vector<ayt::ui::ColorPaletteBank>& palettes) {
+        saveColorPalettes(colorPalettePath, palettes);
+    });
     session.setOpenPathPicker([hwnd]() { return showOpenDialog(hwnd); });
     session.setSavePathPicker([hwnd]() { return showSaveDialog(hwnd); });
+    session.setAtlasPathPicker([hwnd]() { return showAtlasDialog(hwnd); });
+    session.setAtlasImageLoader([&atlasImages](
+        const std::string& path, ayt::ay2d::editor::AtlasImageData& image,
+        std::string& error) {
+        return atlasImages.load(path, image, error);
+    });
     session.setTitleUpdater([hwnd](const std::wstring& title) {
         ::SetWindowTextW(hwnd, title.c_str());
     });
@@ -187,6 +472,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     });
     if (!session.attach(ui)) {
         ui.shutdown();
+        if (paletteTexture.isValid()) {
+            uiBackend.releaseUiTexture(paletteTexture.handle);
+        }
+        atlasImages.clear();
         uiBackend.shutdown();
         renderer.shutdown();
         devices.shutdown();
@@ -203,6 +492,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     window.setWindowFocusCallback([&ui, &session](bool focused) {
         if (focused) return;
         session.onKeyUp(ayt::ui::UIKey_Control);
+        session.onKeyUp(ayt::ui::UIKey_Shift);
+        session.onKeyUp(ayt::ui::UIKey_Space);
         ui.onKeyUp(ayt::ui::UIKey_Shift);
         ui.onKeyUp(ayt::ui::UIKey_Control);
         ui.onKeyUp(ayt::ui::UIKey_Alt);
@@ -282,6 +573,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 
     session.detach();
     ui.shutdown();
+    if (paletteTexture.isValid()) {
+        uiBackend.releaseUiTexture(paletteTexture.handle);
+    }
+    atlasImages.clear();
     uiBackend.shutdown();
     renderer.shutdown();
     devices.shutdown();

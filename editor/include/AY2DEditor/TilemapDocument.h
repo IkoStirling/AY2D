@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -14,15 +15,126 @@ struct TileAnimationFrame {
     bool operator==(const TileAnimationFrame&) const = default;
 };
 
+// Clockwise neighbor bits used by terrain auto-tiling rules.
+// Text rule patterns use the same order: N, NE, E, SE, S, SW, W, NW.
+enum TerrainNeighborBit : uint8_t {
+    TerrainNeighbor_North = 1u << 0u,
+    TerrainNeighbor_NorthEast = 1u << 1u,
+    TerrainNeighbor_East = 1u << 2u,
+    TerrainNeighbor_SouthEast = 1u << 3u,
+    TerrainNeighbor_South = 1u << 4u,
+    TerrainNeighbor_SouthWest = 1u << 5u,
+    TerrainNeighbor_West = 1u << 6u,
+    TerrainNeighbor_NorthWest = 1u << 7u,
+};
+
+struct AutoTileRule {
+    // A rule matches when (neighbors & matchMask) == neighborMask.
+    // Bits absent from matchMask are wildcards. More-specific rules win.
+    uint8_t matchMask = 0xffu;
+    uint8_t neighborMask = 0u;
+    uint32_t tileId = 0u;
+
+    bool operator==(const AutoTileRule&) const = default;
+};
+
+struct TerrainDefinition {
+    // Zero is reserved for "no terrain" in the per-cell authoring layer.
+    uint32_t terrainId = 0u;
+    std::string name;
+    uint32_t fallbackTileId = 0u;
+    std::vector<AutoTileRule> rules;
+
+    bool operator==(const TerrainDefinition&) const = default;
+};
+
+struct TilemapLayer {
+    std::string name;
+    bool visible = true;
+    std::vector<uint32_t> tiles;
+    // Authoring provenance for auto-tiling. Runtime rendering continues to
+    // consume the fully resolved `tiles` array.
+    std::vector<uint32_t> terrainIds;
+
+    bool operator==(const TilemapLayer&) const = default;
+};
+
+// One imported image plus the grid settings used to slice it. Paths are
+// authoring references: importing never copies or mutates the source image.
+struct TileAtlasSource {
+    uint32_t atlasId = 0u;
+    std::string name;
+    std::string sourcePath;
+    uint32_t imageWidth = 0u;
+    uint32_t imageHeight = 0u;
+    uint32_t tileWidth = 0u;
+    uint32_t tileHeight = 0u;
+    uint32_t marginX = 0u;
+    uint32_t marginY = 0u;
+    uint32_t spacingX = 0u;
+    uint32_t spacingY = 0u;
+    uint32_t columns = 0u;
+    uint32_t rows = 0u;
+
+    bool operator==(const TileAtlasSource&) const = default;
+};
+
+struct AtlasTileImport {
+    uint32_t tileId = 0u;
+    std::string name;
+    uint32_t sourceX = 0u;
+    uint32_t sourceY = 0u;
+    uint32_t sourceWidth = 0u;
+    uint32_t sourceHeight = 0u;
+    uint32_t previewRgba = 0u;
+
+    bool operator==(const AtlasTileImport&) const = default;
+};
+
+// Imported tile identity is separate from its source file. The logical folder
+// is project data used by the tile browser; it never implies a disk directory.
+struct TileAssetEntry {
+    uint32_t tileId = 0;
+    std::string name;
+    std::string folder = "Tiles";
+    // Packed #RRGGBBAA preview tint. Zero means "use generated placeholder".
+    uint32_t previewRgba = 0u;
+    // Zero means a manually-created tile with no imported image region.
+    uint32_t atlasId = 0u;
+    // Pixel-space, top-left-origin region in the source image.
+    uint32_t sourceX = 0u;
+    uint32_t sourceY = 0u;
+    uint32_t sourceWidth = 0u;
+    uint32_t sourceHeight = 0u;
+    // Packed #RRGGBBAA render tint. White with full alpha is unchanged;
+    // alpha controls tint strength rather than tile opacity.
+    uint32_t tintRgba = 0xffffffffu;
+
+    bool operator==(const TileAssetEntry&) const = default;
+};
+
 class TilemapDocument {
 public:
+    static constexpr uint64_t kMaxMapCells = 4u * 1024u * 1024u;
+    static constexpr size_t kMaxLayerCount = 64u;
+    static constexpr uint64_t kMaxStoredLayerCells = 16u * 1024u * 1024u;
+    static constexpr uint64_t kMaxAtlasCells = 64u * 1024u;
+    static constexpr size_t kMaxAtlasSources = 4096u;
+    static constexpr size_t kMaxTileAssets = 256u * 1024u;
+    static constexpr size_t kMaxAssetFolders = 4096u;
+
     struct Snapshot {
         uint32_t cols = 0;
         uint32_t rows = 0;
         uint32_t tileWidth = 0;
         uint32_t tileHeight = 0;
         uint32_t defaultTileId = 0;
-        std::vector<uint32_t> tiles;
+        size_t activeLayer = 0u;
+        std::vector<TilemapLayer> layers;
+        std::vector<std::string> assetFolders;
+        std::map<uint32_t, TileAssetEntry> tileAssets;
+        std::map<uint32_t, TileAtlasSource> tileAtlases;
+        std::map<uint32_t, TerrainDefinition> terrains;
         std::map<uint32_t, uint32_t> collisionFlags;
         std::map<uint32_t, std::vector<TileAnimationFrame>> animations;
 
@@ -48,12 +160,75 @@ public:
     [[nodiscard]] bool dirty() const noexcept { return _dirty; }
     [[nodiscard]] const std::string& path() const noexcept { return _path; }
 
+    [[nodiscard]] size_t layerCount() const noexcept {
+        return _state.layers.size();
+    }
+    [[nodiscard]] size_t activeLayerIndex() const noexcept {
+        return _state.activeLayer;
+    }
+    [[nodiscard]] const std::vector<TilemapLayer>& layers() const noexcept {
+        return _state.layers;
+    }
+    bool setActiveLayer(size_t index) noexcept;
+    bool addLayer(std::string name);
+    bool removeLayer(size_t index);
+    bool moveLayer(size_t index, int direction);
+    bool renameLayer(size_t index, std::string name);
+    bool setLayerVisible(size_t index, bool visible);
+
     [[nodiscard]] uint32_t tileAt(uint32_t col, uint32_t row) const noexcept;
+    [[nodiscard]] uint32_t tileAtLayer(size_t layer, uint32_t col,
+                                       uint32_t row) const noexcept;
     bool paint(uint32_t col, uint32_t row, uint32_t tileId) noexcept;
+    uint32_t paintRect(uint32_t firstCol, uint32_t firstRow,
+                       uint32_t lastCol, uint32_t lastRow,
+                       uint32_t tileId) noexcept;
     uint32_t floodFill(uint32_t col, uint32_t row, uint32_t tileId);
+    bool paintTerrain(uint32_t col, uint32_t row, uint32_t terrainId) noexcept;
+    [[nodiscard]] uint32_t terrainAt(uint32_t col,
+                                     uint32_t row) const noexcept;
+    [[nodiscard]] uint32_t terrainAtLayer(size_t layer, uint32_t col,
+                                          uint32_t row) const noexcept;
+    [[nodiscard]] uint8_t terrainNeighborMask(
+        size_t layer, uint32_t col, uint32_t row) const noexcept;
+    bool setTerrainDefinition(TerrainDefinition definition);
+    bool removeTerrainDefinition(uint32_t terrainId);
+    [[nodiscard]] const TerrainDefinition* terrainDefinition(
+        uint32_t terrainId) const noexcept;
+    [[nodiscard]] const std::map<uint32_t, TerrainDefinition>&
+        terrains() const noexcept {
+        return _state.terrains;
+    }
     bool setCollisionFlags(uint32_t tileId, uint32_t flags);
     bool setAnimation(uint32_t sourceTileId,
                       std::vector<TileAnimationFrame> frames);
+
+    bool addAssetFolder(std::string path);
+    bool ensureTileAsset(uint32_t tileId, std::string name = {},
+                         std::string folder = "Tiles");
+    bool moveTileAsset(uint32_t tileId, std::string folder);
+    bool renameTileAsset(uint32_t tileId, std::string name);
+    bool setTileAssetPreviewColor(uint32_t tileId, uint32_t rgba);
+    bool setTileAssetTint(uint32_t tileId, uint32_t rgba);
+    bool importTileAtlas(TileAtlasSource source, std::string folder,
+                         std::vector<AtlasTileImport> tiles);
+    [[nodiscard]] const std::vector<std::string>& assetFolders() const noexcept {
+        return _state.assetFolders;
+    }
+    [[nodiscard]] const std::map<uint32_t, TileAssetEntry>&
+        tileAssets() const noexcept {
+        return _state.tileAssets;
+    }
+    [[nodiscard]] const TileAssetEntry* tileAsset(uint32_t tileId) const noexcept;
+    [[nodiscard]] const TileAtlasSource* tileAtlas(
+        uint32_t atlasId) const noexcept;
+    [[nodiscard]] const std::map<uint32_t, TileAtlasSource>&
+        tileAtlases() const noexcept {
+        return _state.tileAtlases;
+    }
+    [[nodiscard]] static std::string normalizeAssetFolder(std::string path);
+    [[nodiscard]] static bool assetFolderContains(
+        const std::string& parent, const std::string& candidate) noexcept;
 
     [[nodiscard]] uint32_t collisionFlagsFor(uint32_t tileId) const noexcept;
     [[nodiscard]] const std::map<uint32_t, uint32_t>& collisionFlags() const noexcept {
@@ -73,6 +248,12 @@ private:
     static bool validDimensions(uint32_t cols, uint32_t rows,
                                 uint32_t tileWidth,
                                 uint32_t tileHeight) noexcept;
+    [[nodiscard]] uint32_t resolveTerrainTile(
+        size_t layer, uint32_t col, uint32_t row) const noexcept;
+    uint32_t refreshTerrainNeighborhood(size_t layer, uint32_t col,
+                                        uint32_t row) noexcept;
+    uint32_t refreshTerrains(size_t layer,
+                             uint32_t terrainId = 0u) noexcept;
 
     std::string _path;
     Snapshot _state;

@@ -1,27 +1,50 @@
 #pragma once
 
 #include <AY2DEditor/TilemapEditorModel.h>
+#include <AYUI/ColorPicker.h>
+#include <AYUI/ImageTexture.h>
 #include <AYUI/UIManager.h>
 
 #include <functional>
+#include <map>
 #include <string>
+#include <vector>
 
 namespace ayt::ui {
 class Button;
+class ListView;
+class Modal;
 class TextInput;
 class TextLabel;
 class TileView;
+class TreeView;
 }
 
 namespace ayt::ay2d::editor {
 
 class TilemapCanvas;
+class TileAtlasImportPreview;
+class TileAtlasPicker;
+
+struct AtlasImageData {
+    static constexpr uint64_t kMaxPixelCount = 64u * 1024u * 1024u;
+
+    uint32_t width = 0u;
+    uint32_t height = 0u;
+    // Four bytes per pixel in BGRA order, matching UIRenderBackend upload.
+    std::vector<uint8_t> bgraPixels;
+    ayt::ui::ImageTextureHandle texture;
+};
 
 class TilemapEditorSession {
 public:
     using PathPicker = std::function<std::string()>;
     using TitleUpdater = std::function<void(const std::wstring&)>;
     using DiscardConfirmation = std::function<bool()>;
+    using PaletteUpdater = std::function<void(
+        const std::vector<ayt::ui::ColorPaletteBank>&)>;
+    using AtlasImageLoader = std::function<bool(
+        const std::string&, AtlasImageData&, std::string&)>;
 
     ~TilemapEditorSession();
 
@@ -37,6 +60,25 @@ public:
     void setDiscardConfirmation(DiscardConfirmation confirmation) {
         _discardConfirmation = std::move(confirmation);
     }
+    void setPaletteTexture(const ayt::ui::ImageTextureHandle& texture) {
+        _paletteTexture = texture;
+    }
+    void setColorPalettes(
+        std::vector<ayt::ui::ColorPaletteBank> palettes) {
+        _colorPalettes = std::move(palettes);
+        if (_colorPicker != nullptr && !_colorPalettes.empty()) {
+            _colorPicker->setPaletteBanks(_colorPalettes);
+        }
+    }
+    void setPaletteUpdater(PaletteUpdater updater) {
+        _paletteUpdater = std::move(updater);
+    }
+    void setAtlasPathPicker(PathPicker picker) {
+        _atlasPathPicker = std::move(picker);
+    }
+    void setAtlasImageLoader(AtlasImageLoader loader) {
+        _atlasImageLoader = std::move(loader);
+    }
 
     bool open(const std::string& path);
     bool save();
@@ -46,7 +88,7 @@ public:
     void onKeyUp(int keyCode);
 
 private:
-    enum class DeferredAction { None, Open, Save, SaveAs };
+    enum class DeferredAction { None, Open, Save, SaveAs, ChooseAtlas };
 
     void wireChrome();
     void newFromFields();
@@ -58,6 +100,30 @@ private:
     void syncAll();
     void syncMapFields();
     void syncMetadataFields();
+    void syncToolButtons();
+    void syncViewButtons();
+    void syncCanvasHeader();
+    void refreshPalettePresentation();
+    void syncLayers();
+    void refreshAssetBrowser();
+    void rebuildAssetFolderMapping();
+    void refreshAssetList();
+    void syncAtlasPicker();
+    void prepareAtlasImportModal();
+    void openAtlasImportDialog();
+    void chooseAtlasSource();
+    void updateAtlasImportPreview();
+    void commitAtlasImport();
+    void syncAtlasTextures();
+    void syncColorPicker();
+    void syncTerrains();
+    void applyTerrainDefinition();
+    void removeTerrainDefinition();
+    void beginNewTerrain();
+    void addLayer();
+    void renameLayer();
+    void addAssetFolder();
+    void moveSelectedTileToCurrentFolder();
     void setStatus(const std::wstring& text);
     void refreshTitle();
     bool focusedTextInput() const;
@@ -68,18 +134,54 @@ private:
     [[nodiscard]] std::vector<TileAnimationFrame> readAnimationFrames(
         const std::wstring& text, bool& valid) const;
     [[nodiscard]] std::wstring animationText(uint32_t tileId) const;
+    [[nodiscard]] bool parseTerrainRules(
+        const std::wstring& text, std::vector<AutoTileRule>& rules) const;
+    [[nodiscard]] std::wstring terrainRulesText(
+        const TerrainDefinition& terrain) const;
 
     ayt::ui::UIManager* _ui = nullptr;
     TilemapEditorModel _model;
     TilemapCanvas* _canvas = nullptr;
+    TileAtlasImportPreview* _atlasImportPreview = nullptr;
+    TileAtlasPicker* _atlasPicker = nullptr;
+    ayt::ui::Modal* _atlasImportModal = nullptr;
     ayt::ui::TextLabel* _status = nullptr;
     ayt::ui::TileView* _palette = nullptr;
+    ayt::ui::TreeView* _assetTree = nullptr;
+    ayt::ui::ListView* _layerList = nullptr;
+    ayt::ui::ListView* _terrainList = nullptr;
+    ayt::ui::ColorPicker* _colorPicker = nullptr;
+    ayt::ui::ImageTextureHandle _paletteTexture;
     PathPicker _openPicker;
     PathPicker _savePicker;
+    PathPicker _atlasPathPicker;
+    AtlasImageLoader _atlasImageLoader;
     TitleUpdater _titleUpdater;
     DiscardConfirmation _discardConfirmation;
+    PaletteUpdater _paletteUpdater;
     DeferredAction _deferred = DeferredAction::None;
     bool _ctrlDown = false;
+    bool _shiftDown = false;
+    bool _spaceDown = false;
+    bool _updatingAssetBrowser = false;
+    bool _updatingLayers = false;
+    bool _updatingTerrains = false;
+    bool _colorEditActive = false;
+    bool _skipEmptyAtlasCells = true;
+    std::string _currentAssetFolder = "Tiles";
+    std::string _pendingAtlasPath;
+    AtlasImageData _pendingAtlasImage;
+    uint32_t _pendingAtlasColumns = 0u;
+    uint32_t _pendingAtlasRows = 0u;
+    std::vector<uint32_t> _pendingAtlasCellIndices;
+    std::map<uint32_t, ayt::ui::ImageTextureHandle> _atlasTextures;
+    std::map<uint32_t, std::string> _atlasTexturePaths;
+    std::vector<std::string> _assetFolderSourcePaths;
+    std::vector<std::string> _assetFolderFlatPaths;
+    std::vector<bool> _assetFolderExpanded;
+    std::vector<uint32_t> _visibleTileIds;
+    std::vector<uint32_t> _visibleTerrainIds;
+    std::vector<ayt::ui::ColorPaletteBank> _colorPalettes;
 };
 
 } // namespace ayt::ay2d::editor

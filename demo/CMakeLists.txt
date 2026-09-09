@@ -19,6 +19,7 @@
 set(AY_SHADER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYShader")
 set(AY_RESOURCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYResource")
 include("${AY_SHADER_ROOT}/cmake/AYBgfx.cmake")
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_executable(AY2D_EngineDemo AY2DEngineDemo.cpp)
 
@@ -53,8 +54,14 @@ add_executable(AY2D_Editor WIN32
     editor/AY2D_Editor.cpp
     editor/TilemapCanvas.h
     editor/TilemapCanvas.cpp
+    editor/TileAtlasImportPreview.h
+    editor/TileAtlasImportPreview.cpp
+    editor/TileAtlasPicker.h
+    editor/TileAtlasPicker.cpp
+    editor/TilemapVisuals.h
     editor/TilemapEditorSession.h
     editor/TilemapEditorSession.cpp
+    editor/TilemapEditorSessionAssets.cpp
 )
 
 target_include_directories(AY2D_Editor PRIVATE
@@ -67,6 +74,7 @@ target_link_libraries(AY2D_Editor PRIVATE
     AYUI
     AYRenderer
     AYDevice
+    nlohmann_json::nlohmann_json
 )
 
 if(WIN32)

@@ -1,93 +1,425 @@
 {
   "type": "VBox",
   "id": "ay2d_editor_root",
-  "size": { "w": 1360, "h": 800 },
+  "style": "__tme_root",
+  "size": { "w": 1360, "h": 820 },
   "spacing": 0,
   "children": [
     {
       "type": "HBox",
-      "id": "toolbar",
-      "size": { "h": 40 },
-      "slot": { "height": 40 },
-      "spacing": 5,
-      "padding": { "left": 8, "top": 6, "right": 8, "bottom": 6 },
+      "id": "titlebar",
+      "style": "__tme_titlebar",
+      "size": { "h": 46 },
+      "slot": { "height": 46 },
+      "spacing": 10,
+      "padding": { "left": 10, "top": 7, "right": 14, "bottom": 7 },
       "children": [
-        { "type": "TextLabel", "id": "lbl_title", "text": "AY2D Tilemap", "size": { "w": 118, "h": 26 }, "slot": { "width": 118 } },
-        { "type": "Button", "id": "btn_new", "text": "New", "size": { "w": 52, "h": 28 }, "slot": { "width": 52 } },
-        { "type": "Button", "id": "btn_open", "text": "Open", "size": { "w": 56, "h": 28 }, "slot": { "width": 56 } },
-        { "type": "Button", "id": "btn_save", "text": "Save", "size": { "w": 56, "h": 28 }, "slot": { "width": 56 } },
-        { "type": "Button", "id": "btn_save_as", "text": "Save As", "size": { "w": 70, "h": 28 }, "slot": { "width": 70 } },
-        { "type": "Separator", "id": "sep_file", "size": { "w": 4, "h": 26 }, "slot": { "width": 4 } },
-        { "type": "Button", "id": "btn_undo", "text": "Undo", "size": { "w": 56, "h": 28 }, "slot": { "width": 56 } },
-        { "type": "Button", "id": "btn_redo", "text": "Redo", "size": { "w": 56, "h": 28 }, "slot": { "width": 56 } },
-        { "type": "Separator", "id": "sep_history", "size": { "w": 4, "h": 26 }, "slot": { "width": 4 } },
-        { "type": "Button", "id": "btn_pencil", "text": "Pencil P", "size": { "w": 76, "h": 28 }, "slot": { "width": 76 } },
-        { "type": "Button", "id": "btn_eraser", "text": "Eraser E", "size": { "w": 76, "h": 28 }, "slot": { "width": 76 } },
-        { "type": "Button", "id": "btn_fill", "text": "Fill F", "size": { "w": 60, "h": 28 }, "slot": { "width": 60 } },
-        { "type": "Separator", "id": "sep_tools", "size": { "w": 4, "h": 26 }, "slot": { "width": 4 } },
-        { "type": "Button", "id": "btn_frame", "text": "Frame", "size": { "w": 60, "h": 28 }, "slot": { "width": 60 } },
-        { "type": "Button", "id": "btn_grid", "text": "Grid", "size": { "w": 52, "h": 28 }, "slot": { "width": 52 } },
-        { "type": "Button", "id": "btn_collision_view", "text": "Collision", "size": { "w": 78, "h": 28 }, "slot": { "width": 78 } }
+        {
+          "type": "MenuBar",
+          "id": "tilemap_menubar",
+          "size": { "w": 158, "h": 32 },
+          "slot": { "width": 158 },
+          "anchorWidth": 52,
+          "anchorSpacing": 1,
+          "menus": [
+            {
+              "title": "File",
+              "items": [
+                { "text": "New", "shortcut": "Ctrl+N" },
+                { "text": "Open", "shortcut": "Ctrl+O" },
+                { "text": "Save", "shortcut": "Ctrl+S" },
+                { "text": "Save As", "shortcut": "Ctrl+Shift+S" }
+              ]
+            },
+            {
+              "title": "Edit",
+              "items": [
+                { "text": "Undo", "shortcut": "Ctrl+Z" },
+                { "text": "Redo", "shortcut": "Ctrl+Y / Ctrl+Shift+Z" }
+              ]
+            },
+            {
+              "title": "View",
+              "items": [
+                { "text": "Frame Map", "shortcut": "Home" },
+                { "text": "Toggle Grid" },
+                { "text": "Toggle Collision" }
+              ]
+            }
+          ]
+        },
+        { "type": "TextLabel", "id": "lbl_title", "style": "__tme_title", "text": "AY2D Tilemap", "size": { "w": 166, "h": 32 }, "slot": { "width": 166 } },
+        { "type": "TextLabel", "id": "lbl_workspace_hint", "style": "__tme_muted", "text": "Standalone 2D authoring workspace", "size": { "w": 0, "h": 32 }, "slot": { "width": 0 } },
+        { "type": "TextLabel", "id": "lbl_selected_summary", "style": "__tme_mode", "text": "MODE: PENCIL  ·  Tile 1", "size": { "w": 286, "h": 32 }, "slot": { "width": 286 } }
+      ]
+    },
+    {
+      "type": "HBox",
+      "id": "commandbar",
+      "style": "__tme_commandbar",
+      "size": { "h": 44 },
+      "slot": { "height": 44 },
+      "spacing": 6,
+      "padding": { "left": 12, "top": 7, "right": 12, "bottom": 7 },
+      "children": [
+        { "type": "Button", "id": "btn_undo", "style": "__tme_command", "text": "Undo", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+        { "type": "Button", "id": "btn_redo", "style": "__tme_command", "text": "Redo", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+        { "type": "Separator", "id": "sep_history", "size": { "w": 2, "h": 28 }, "slot": { "width": 2 } },
+        { "type": "Button", "id": "btn_pencil", "style": "__tme_primary", "text": "Pencil  P", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } },
+        { "type": "Button", "id": "btn_eraser", "style": "__tme_command", "text": "Eraser  E", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } },
+        { "type": "Button", "id": "btn_fill", "style": "__tme_command", "text": "Fill  F", "size": { "w": 66, "h": 30 }, "slot": { "width": 66 } },
+        { "type": "Button", "id": "btn_rectangle", "style": "__tme_command", "text": "Rectangle  R", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+        { "type": "Button", "id": "btn_terrain", "style": "__tme_command", "text": "Terrain  T", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
+        { "type": "Separator", "id": "sep_tools", "size": { "w": 2, "h": 28 }, "slot": { "width": 2 } },
+        { "type": "Button", "id": "btn_frame", "style": "__tme_command", "text": "Frame", "size": { "w": 64, "h": 30 }, "slot": { "width": 64 } },
+        { "type": "Button", "id": "btn_grid", "style": "__tme_primary", "text": "Grid", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+        { "type": "Button", "id": "btn_collision_view", "style": "__tme_primary", "text": "Collision", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } }
       ]
     },
     {
       "type": "HBox",
       "id": "body",
       "size": { "h": 0 },
+      "slot": { "height": 0 },
       "spacing": 0,
       "children": [
         {
           "type": "VBox",
           "id": "palette_col",
-          "size": { "w": 210 },
-          "slot": { "width": 210 },
-          "spacing": 5,
-          "padding": { "left": 8, "top": 8, "right": 8, "bottom": 8 },
+          "style": "__tme_sidebar",
+          "size": { "w": 380 },
+          "slot": { "width": 380 },
+          "spacing": 6,
+          "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 },
           "children": [
-            { "type": "TextLabel", "id": "lbl_palette", "text": "Tile IDs (placeholder palette)", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "TileView", "id": "tile_palette", "size": { "h": 0 } }
+            { "type": "TextLabel", "id": "lbl_palette", "style": "__tme_heading", "text": "Tile Assets", "size": { "h": 24 }, "slot": { "height": 24 } },
+            { "type": "TextLabel", "id": "lbl_palette_hint", "style": "__tme_muted", "text": "Imported tiles use virtual folders", "size": { "h": 20 }, "slot": { "height": 20 } },
+            { "type": "TextInput", "id": "asset_search", "style": "__tme_input", "text": "", "placeholder": "Search tiles", "size": { "h": 28 }, "slot": { "height": 28 } },
+            { "type": "TextLabel", "id": "lbl_asset_path", "style": "__tme_accent", "text": "Tiles", "size": { "h": 20 }, "slot": { "height": 20 } },
+            { "type": "TreeView", "id": "tree_tile_assets", "style": "__tme_input", "size": { "h": 80 }, "slot": { "height": 80 }, "itemHeight": 22 },
+            {
+              "type": "HBox",
+              "id": "asset_folder_row",
+              "size": { "h": 28 },
+              "slot": { "height": 28 },
+              "spacing": 5,
+              "children": [
+                { "type": "TextInput", "id": "prop_asset_folder", "style": "__tme_input", "text": "", "placeholder": "New folder", "size": { "w": 0, "h": 28 }, "slot": { "width": 0 } },
+                { "type": "Button", "id": "btn_asset_add_folder", "style": "__tme_command", "text": "+ Folder", "size": { "w": 72, "h": 28 }, "slot": { "width": 72 } }
+              ]
+            },
+            { "type": "Button", "id": "btn_asset_move_here", "style": "__tme_command", "text": "Move selected tile to this folder", "size": { "h": 28 }, "slot": { "height": 28 } },
+            { "type": "Button", "id": "btn_import_sheet", "style": "__tme_primary", "text": "Import Tile Sheet...", "size": { "h": 30 }, "slot": { "height": 30 } },
+            {
+              "type": "HBox",
+              "id": "atlas_picker_header",
+              "size": { "h": 24 },
+              "slot": { "height": 24 },
+              "spacing": 5,
+              "children": [
+                { "type": "TextLabel", "id": "lbl_atlas_picker_title", "style": "__tme_heading", "text": "Source Sheet", "size": { "w": 88, "h": 24 }, "slot": { "width": 88 } },
+                { "type": "TextLabel", "id": "lbl_atlas_picker_meta", "style": "__tme_muted", "text": "No sheet", "size": { "w": 0, "h": 24 }, "slot": { "width": 0 } },
+                { "type": "Button", "id": "btn_atlas_frame", "style": "__tme_command", "text": "Frame", "size": { "w": 54, "h": 24 }, "slot": { "width": 54 } }
+              ]
+            },
+            { "type": "Panel", "id": "atlas_picker_host", "style": "__tme_input", "size": { "h": 0 }, "slot": { "height": 0 }, "backgroundEnabled": true, "borderEnabled": true, "children": [] },
+            { "type": "TextLabel", "id": "lbl_atlas_picker_hint", "style": "__tme_muted", "text": "Click a cell · Wheel zoom · MMB pan", "size": { "h": 18 }, "slot": { "height": 18 } },
+            { "type": "TextLabel", "id": "lbl_folder_tiles", "style": "__tme_heading", "text": "Folder Tiles", "size": { "h": 22 }, "slot": { "height": 22 } },
+            { "type": "TileView", "id": "tile_palette", "style": "__tme_input", "size": { "h": 76 }, "slot": { "height": 76 } }
           ]
         },
-        { "type": "Separator", "id": "sep_left", "size": { "w": 2, "h": 0 }, "slot": { "width": 2 } },
-        {
-          "type": "Panel",
-          "id": "canvas_host",
-          "size": { "w": 0, "h": 0 },
-          "children": []
-        },
-        { "type": "Separator", "id": "sep_right", "size": { "w": 2, "h": 0 }, "slot": { "width": 2 } },
+        { "type": "Separator", "id": "sep_left", "size": { "w": 1, "h": 0 }, "slot": { "width": 1 } },
         {
           "type": "VBox",
-          "id": "properties_col",
-          "size": { "w": 270 },
-          "slot": { "width": 270 },
-          "spacing": 3,
-          "padding": { "left": 9, "top": 8, "right": 9, "bottom": 8 },
+          "id": "canvas_col",
+          "style": "__tme_root",
+          "size": { "w": 0, "h": 0 },
+          "slot": { "width": 0 },
+          "spacing": 0,
+          "padding": { "left": 14, "top": 10, "right": 14, "bottom": 14 },
           "children": [
-            { "type": "TextLabel", "id": "lbl_map", "text": "Map", "size": { "h": 22 }, "slot": { "height": 22 } },
-            { "type": "TextLabel", "id": "lbl_cols", "text": "Columns", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_cols", "text": "32", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "TextLabel", "id": "lbl_rows", "text": "Rows", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_rows", "text": "18", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "TextLabel", "id": "lbl_tile_w", "text": "Tile width", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_tile_w", "text": "32", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "TextLabel", "id": "lbl_tile_h", "text": "Tile height", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_tile_h", "text": "32", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "TextLabel", "id": "lbl_default", "text": "Default tile ID", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_default", "text": "0", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "Button", "id": "btn_apply_map", "text": "Apply map settings", "size": { "h": 28 }, "slot": { "height": 28 } },
-            { "type": "Separator", "id": "sep_props1", "size": { "h": 2 }, "slot": { "height": 2 } },
-            { "type": "TextLabel", "id": "lbl_tile_meta", "text": "Selected tile metadata", "size": { "h": 22 }, "slot": { "height": 22 } },
-            { "type": "TextLabel", "id": "lbl_selected", "text": "Tile ID", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_selected", "text": "1", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "Button", "id": "btn_select_tile", "text": "Select tile ID", "size": { "h": 28 }, "slot": { "height": 28 } },
-            { "type": "TextLabel", "id": "lbl_collision", "text": "Collision flags (decimal or 0x)", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_collision", "text": "0", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "Button", "id": "btn_apply_collision", "text": "Apply collision", "size": { "h": 28 }, "slot": { "height": 28 } },
-            { "type": "TextLabel", "id": "lbl_animation", "text": "Animation: tile:ms, tile:ms", "size": { "h": 16 }, "slot": { "height": 16 } },
-            { "type": "TextInput", "id": "prop_animation", "text": "", "size": { "h": 24 }, "slot": { "height": 24 } },
-            { "type": "Button", "id": "btn_apply_animation", "text": "Apply animation", "size": { "h": 28 }, "slot": { "height": 28 } },
-            { "type": "TextLabel", "id": "lbl_help", "text": "LMB paint | RMB pick\nMMB pan | Wheel zoom\nCtrl+S/Z/Y | Home frame", "size": { "h": 62 }, "slot": { "height": 62 } }
+            {
+              "type": "HBox",
+              "id": "canvas_header",
+              "size": { "h": 38 },
+              "slot": { "height": 38 },
+              "spacing": 8,
+              "children": [
+                { "type": "TextLabel", "id": "lbl_canvas", "style": "__tme_heading", "text": "Canvas", "size": { "w": 76, "h": 30 }, "slot": { "width": 76 } },
+                { "type": "TextLabel", "id": "lbl_canvas_meta", "style": "__tme_muted", "text": "32 × 18 cells  ·  32 × 32 px", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } },
+                { "type": "TextLabel", "id": "lbl_zoom", "style": "__tme_accent", "text": "100%", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } }
+              ]
+            },
+            {
+              "type": "Panel",
+              "id": "canvas_host",
+              "style": "__tme_canvas",
+              "size": { "h": 0 },
+              "slot": { "height": 0 },
+              "backgroundEnabled": true,
+              "borderEnabled": true,
+              "children": []
+            }
+          ]
+        },
+        { "type": "Separator", "id": "sep_right", "size": { "w": 1, "h": 0 }, "slot": { "width": 1 } },
+        {
+          "type": "VBox",
+          "id": "inspector_col",
+          "style": "__tme_sidebar",
+          "size": { "w": 310 },
+          "slot": { "width": 310 },
+          "spacing": 0,
+          "children": [
+            {
+              "type": "VBox",
+              "id": "inspector_header",
+              "size": { "h": 64 },
+              "slot": { "height": 64 },
+              "spacing": 2,
+              "padding": { "left": 14, "top": 12, "right": 14, "bottom": 6 },
+              "children": [
+                { "type": "TextLabel", "id": "lbl_inspector", "style": "__tme_heading", "text": "Inspector", "size": { "h": 24 }, "slot": { "height": 24 } },
+                { "type": "TextLabel", "id": "lbl_inspector_hint", "style": "__tme_muted", "text": "Map and selected tile properties", "size": { "h": 18 }, "slot": { "height": 18 } }
+              ]
+            },
+            {
+              "type": "ScrollView",
+              "id": "props_scroll",
+              "size": { "h": 0 },
+              "slot": { "height": 0 },
+              "verticalScrollBar": true,
+              "horizontalScrollBar": false,
+              "verticalScrollBarVisibility": "auto",
+              "horizontalScrollBarVisibility": "hidden",
+              "content": {
+                "type": "VBox",
+                "id": "props_col",
+                "size": { "w": 292, "h": 1470 },
+                "spacing": 6,
+                "padding": { "left": 14, "top": 4, "right": 14, "bottom": 16 },
+                "children": [
+                  { "type": "TextLabel", "id": "section_import", "style": "__tme_accent", "text": "TILE SHEET IMPORT", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "TextLabel", "id": "lbl_import_hint", "style": "__tme_muted", "text": "Default target is Tiles/<sheet>; edit it only to nest intentionally", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "Panel", "id": "atlas_preview_host", "style": "__tme_input", "size": { "h": 126 }, "slot": { "height": 126 }, "backgroundEnabled": true, "borderEnabled": true, "children": [] },
+                  { "type": "TextLabel", "id": "lbl_import_source", "style": "__tme_label", "text": "No image selected", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "Button", "id": "btn_import_choose", "style": "__tme_command", "text": "Choose PNG Tile Sheet...", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  {
+                    "type": "HBox",
+                    "id": "row_import_tile_size",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 5,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_import_tile_w", "style": "__tme_label", "text": "Tile W", "size": { "w": 46, "h": 30 }, "slot": { "width": 46 } },
+                      { "type": "TextInput", "id": "prop_import_tile_w", "style": "__tme_input", "text": "16", "size": { "w": 62, "h": 30 }, "slot": { "width": 62 } },
+                      { "type": "TextLabel", "id": "lbl_import_tile_h", "style": "__tme_label", "text": "Tile H", "size": { "w": 46, "h": 30 }, "slot": { "width": 46 } },
+                      { "type": "TextInput", "id": "prop_import_tile_h", "style": "__tme_input", "text": "16", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_import_margin",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 5,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_import_margin_x", "style": "__tme_label", "text": "Margin X", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+                      { "type": "TextInput", "id": "prop_import_margin_x", "style": "__tme_input", "text": "0", "size": { "w": 50, "h": 30 }, "slot": { "width": 50 } },
+                      { "type": "TextLabel", "id": "lbl_import_margin_y", "style": "__tme_label", "text": "Y", "size": { "w": 20, "h": 30 }, "slot": { "width": 20 } },
+                      { "type": "TextInput", "id": "prop_import_margin_y", "style": "__tme_input", "text": "0", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_import_spacing",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 5,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_import_spacing_x", "style": "__tme_label", "text": "Spacing X", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+                      { "type": "TextInput", "id": "prop_import_spacing_x", "style": "__tme_input", "text": "0", "size": { "w": 50, "h": 30 }, "slot": { "width": 50 } },
+                      { "type": "TextLabel", "id": "lbl_import_spacing_y", "style": "__tme_label", "text": "Y", "size": { "w": 20, "h": 30 }, "slot": { "width": 20 } },
+                      { "type": "TextInput", "id": "prop_import_spacing_y", "style": "__tme_input", "text": "0", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_import_first",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_import_first", "style": "__tme_label", "text": "First tile ID", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_import_first", "style": "__tme_input", "text": "2", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  { "type": "TextInput", "id": "prop_import_folder", "style": "__tme_input", "text": "Tiles/Imported", "placeholder": "Virtual target folder", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  {
+                    "type": "HBox",
+                    "id": "row_import_actions",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 6,
+                    "children": [
+                      { "type": "Button", "id": "btn_import_skip_empty", "style": "__tme_primary", "text": "Skip Empty: On", "size": { "w": 112, "h": 30 }, "slot": { "width": 112 } },
+                      { "type": "Button", "id": "btn_import_commit", "style": "__tme_primary", "text": "Import 0 Tiles", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  { "type": "TextLabel", "id": "lbl_import_info", "style": "__tme_muted", "text": "No image selected", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "TextLabel", "id": "section_layers", "style": "__tme_accent", "text": "RENDER LAYERS", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "ListView", "id": "layer_list", "style": "__tme_input", "size": { "h": 112 }, "slot": { "height": 112 }, "itemHeight": 24 },
+                  {
+                    "type": "HBox",
+                    "id": "row_layer_actions",
+                    "size": { "h": 28 },
+                    "slot": { "height": 28 },
+                    "spacing": 4,
+                    "children": [
+                      { "type": "Button", "id": "btn_layer_add", "style": "__tme_command", "text": "+", "size": { "w": 42, "h": 28 }, "slot": { "width": 42 } },
+                      { "type": "Button", "id": "btn_layer_remove", "style": "__tme_command", "text": "-", "size": { "w": 42, "h": 28 }, "slot": { "width": 42 } },
+                      { "type": "Button", "id": "btn_layer_up", "style": "__tme_command", "text": "Up", "size": { "w": 48, "h": 28 }, "slot": { "width": 48 } },
+                      { "type": "Button", "id": "btn_layer_down", "style": "__tme_command", "text": "Down", "size": { "w": 54, "h": 28 }, "slot": { "width": 54 } },
+                      { "type": "Button", "id": "btn_layer_visible", "style": "__tme_command", "text": "Eye", "size": { "w": 48, "h": 28 }, "slot": { "width": 48 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_layer_name",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 6,
+                    "children": [
+                      { "type": "TextInput", "id": "prop_layer_name", "style": "__tme_input", "text": "Ground", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } },
+                      { "type": "Button", "id": "btn_layer_rename", "style": "__tme_command", "text": "Rename", "size": { "w": 68, "h": 30 }, "slot": { "width": 68 } }
+                    ]
+                  },
+                  { "type": "TextLabel", "id": "section_terrain", "style": "__tme_accent", "text": "AUTO TILE TERRAIN", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "TextLabel", "id": "lbl_terrain_hint", "style": "__tme_muted", "text": "8-neighbor rules resolve logical terrain to tiles", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "ListView", "id": "terrain_list", "style": "__tme_input", "size": { "h": 66 }, "slot": { "height": 66 }, "itemHeight": 24 },
+                  {
+                    "type": "HBox",
+                    "id": "row_terrain_identity",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 6,
+                    "children": [
+                      { "type": "TextInput", "id": "prop_terrain_id", "style": "__tme_input", "text": "1", "placeholder": "ID", "size": { "w": 62, "h": 30 }, "slot": { "width": 62 } },
+                      { "type": "TextInput", "id": "prop_terrain_name", "style": "__tme_input", "text": "Terrain 1", "placeholder": "Terrain name", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_terrain_fallback",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_terrain_fallback", "style": "__tme_label", "text": "Fallback tile", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_terrain_fallback", "style": "__tme_input", "text": "1", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  { "type": "TextLabel", "id": "lbl_terrain_rules", "style": "__tme_label", "text": "Rules  ·  pattern:tile, pattern:tile", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "TextInput", "id": "prop_terrain_rules", "style": "__tme_input", "text": "", "placeholder": "00000000:10, 1*******:11", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "lbl_terrain_order", "style": "__tme_muted", "text": "Bits: N NE E SE S SW W NW\n1=same  0=different  *=ignore", "size": { "h": 38 }, "slot": { "height": 38 } },
+                  {
+                    "type": "HBox",
+                    "id": "row_terrain_actions",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 4,
+                    "children": [
+                      { "type": "Button", "id": "btn_terrain_new", "style": "__tme_command", "text": "+ New", "size": { "w": 56, "h": 30 }, "slot": { "width": 56 } },
+                      { "type": "Button", "id": "btn_terrain_save", "style": "__tme_command", "text": "Save", "size": { "w": 54, "h": 30 }, "slot": { "width": 54 } },
+                      { "type": "Button", "id": "btn_terrain_delete", "style": "__tme_command", "text": "Delete", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+                      { "type": "Button", "id": "btn_terrain_use", "style": "__tme_primary", "text": "Use Brush", "size": { "w": 78, "h": 30 }, "slot": { "width": 78 } }
+                    ]
+                  },
+                  { "type": "TextLabel", "id": "section_map", "style": "__tme_accent", "text": "MAP", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  {
+                    "type": "HBox",
+                    "id": "row_cols",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_cols", "style": "__tme_label", "text": "Columns", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_cols", "style": "__tme_input", "text": "32", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_rows",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_rows", "style": "__tme_label", "text": "Rows", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_rows", "style": "__tme_input", "text": "18", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_tile_w",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_tile_w", "style": "__tme_label", "text": "Tile width", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_tile_w", "style": "__tme_input", "text": "32", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_tile_h",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_tile_h", "style": "__tme_label", "text": "Tile height", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_tile_h", "style": "__tme_input", "text": "32", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  {
+                    "type": "HBox",
+                    "id": "row_default",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_default", "style": "__tme_label", "text": "Default tile", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_default", "style": "__tme_input", "text": "0", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  { "type": "Button", "id": "btn_apply_map", "style": "__tme_command", "text": "Apply map settings", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "section_tile", "style": "__tme_accent", "text": "SELECTED TILE", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  {
+                    "type": "HBox",
+                    "id": "row_selected",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 8,
+                    "children": [
+                      { "type": "TextLabel", "id": "lbl_selected", "style": "__tme_label", "text": "Tile ID", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+                      { "type": "TextInput", "id": "prop_selected", "style": "__tme_input", "text": "1", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
+                  { "type": "Button", "id": "btn_select_tile", "style": "__tme_command", "text": "Add / select tile ID", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "section_color", "style": "__tme_accent", "text": "TILE RENDER TINT", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "TextLabel", "id": "lbl_color_hint", "style": "__tme_muted", "text": "Multiplies the selected tile in the canvas; white is unchanged", "size": { "h": 34 }, "slot": { "height": 34 } },
+                  { "type": "ColorPicker", "id": "tile_color_picker", "size": { "h": 310 }, "slot": { "height": 310 } },
+                  { "type": "Button", "id": "btn_tint_reset", "style": "__tme_command", "text": "Reset tint to white", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "lbl_collision", "style": "__tme_label", "text": "Collision flags  ·  decimal or 0x", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "TextInput", "id": "prop_collision", "style": "__tme_input", "text": "0", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "Button", "id": "btn_apply_collision", "style": "__tme_command", "text": "Apply collision", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "lbl_animation", "style": "__tme_label", "text": "Animation  ·  tile:ms, tile:ms", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "TextInput", "id": "prop_animation", "style": "__tme_input", "text": "", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "Button", "id": "btn_apply_animation", "style": "__tme_command", "text": "Apply animation", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "section_help", "style": "__tme_accent", "text": "QUICK HELP", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "TextLabel", "id": "lbl_help", "style": "__tme_muted", "text": "Left drag paints continuously\nTerrain (T) resolves 8 neighbors\nSpace + drag pans  ·  Wheel zooms", "size": { "h": 58 }, "slot": { "height": 58 } }
+                ]
+              }
+            }
           ]
         }
       ]
@@ -95,11 +427,14 @@
     {
       "type": "HBox",
       "id": "status_bar",
-      "size": { "h": 28 },
-      "slot": { "height": 28 },
-      "padding": { "left": 8, "top": 4, "right": 8, "bottom": 4 },
+      "style": "__tme_statusbar",
+      "size": { "h": 30 },
+      "slot": { "height": 30 },
+      "spacing": 8,
+      "padding": { "left": 14, "top": 5, "right": 14, "bottom": 5 },
       "children": [
-        { "type": "TextLabel", "id": "lbl_status", "text": "Ready", "size": { "h": 20 } }
+        { "type": "TextLabel", "id": "lbl_status", "style": "__tme_muted", "text": "Ready", "size": { "w": 0, "h": 20 }, "slot": { "width": 0 } },
+        { "type": "TextLabel", "id": "lbl_shortcuts", "style": "__tme_muted", "text": "P/E/F/R/T tools  ·  Space drag  ·  Ctrl+S/Z/Y  ·  Ctrl+Shift+Z  ·  Home", "size": { "w": 580, "h": 20 }, "slot": { "width": 580 } }
       ]
     }
   ]

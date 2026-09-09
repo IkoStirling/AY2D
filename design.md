@@ -1851,6 +1851,272 @@ final theme/iconography, dockable panels, richer property validation, and
 AYEditor embedding. Those additions must reuse `AY2DEditorCore`; they must not
 fork a second tilemap document or undo implementation inside AYEditor.
 
+---
+
+### 13.41 Standalone 2D authoring usability pass (2026-09-08)
+
+`AY2D_Editor` remains a separate executable so the AY2D authoring workflow and
+AYEditor can advance in parallel. This is a development-sequencing decision,
+not a second editor architecture: the shell adopts the same title bar,
+command bar, sidebars, scrollable inspector, canvas header, and status bar
+conventions already exercised by UI Layout Editor. No AYEditor source or
+dependency is introduced by this pass.
+
+The usability pass locks the following behavior:
+
+1. `AY2DEditorCore` adds normalized, bounds-clipped rectangle painting.
+   Rectangle drag is one transaction, so one undo restores the complete
+   region rather than one cell at a time.
+2. Pencil and eraser drags interpolate between sampled cells. Fast pointer
+   motion therefore produces a continuous stroke instead of holes caused by
+   frame/input sampling gaps.
+3. The canvas no longer labels every default/empty cell. Grid lines and
+   non-default tile IDs appear only when the current zoom can support them;
+   map bounds, hover, collision, animation, and rectangle preview use separate
+   visual layers.
+4. The palette uses one procedurally generated placeholder sheet through the
+   AYUI texture backend, with per-cell UVs plus collision/animation badges.
+   This proves the thumbnail path without claiming a real `.ayatlas` mapping.
+5. Tool buttons, grid/collision toggles, selection summary, map dimensions,
+   and zoom readout reflect the active session state.
+
+The pass is covered by document clipping/normalization and gesture-level undo
+tests. Layer authoring and the tile asset hierarchy are completed by §13.42.
+
+---
+
+### 13.42 Layers, virtual tile assets, and shared color authoring (2026-09-08)
+
+The standalone editor now treats the earlier fixed 256-color list as a
+temporary prototype, not the asset model. A new document registers only its
+empty/default tile and first paint tile. Further IDs enter a map-owned virtual
+asset catalog explicitly or while loading existing content.
+
+1. `TilemapDocument::Snapshot` owns an ordered, non-empty list of layers.
+   Painting targets the active layer; all visible layers render in order from
+   background to foreground. Add/remove/rename/reorder/visibility changes use
+   the same undo history as paint operations. Save writes explicit `layers`
+   while retaining the bottom layer in legacy `tiles` for old readers.
+2. `tileAssets.folders` and `tileAssets.entries` persist logical folder paths,
+   display names, IDs, and optional preview colors inside the map document.
+   These paths never create or mirror disk directories. The editor uses an
+   AYUI `TreeView` plus a virtualized `TileView` to browse only the selected
+   folder instead of materializing 256 arbitrary colors.
+3. AYUI owns the reusable `ColorPicker`: HSV saturation/value field, hue and
+   alpha strips, `#RRGGBB[AA]` input, named configurable swatch banks,
+   remember/replace operations, and an eyedropper request callback. Storage is
+   intentionally host-owned through `paletteBanks()` and the palette-change
+   callback; the generic widget does not choose a preferences file format.
+4. AY2D binds the picker to tile preview metadata and fulfills the eyedropper
+   callback by sampling the visible tile under the next canvas click. Real
+   atlas pixels remain deferred until `.ayatlas` texture/UV import lands. The
+   standalone host persists named swatch banks under the user's local app-data
+   directory, so remembered colors survive editor restarts without becoming
+   map content.
+5. Holding Space before a left-button drag enters canvas-pan mode; middle drag
+   remains available. Focus loss clears the Space modifier to prevent a stuck
+   hand tool.
+
+Backward compatibility is covered by legacy `tiles` load fallback; new tests
+cover layer independence/order, undo, virtual-folder normalization, preview
+metadata, and save/load round-trip. The full AY2D suite reports 2374/2374
+checks passing; AYUI reports 5322/5322 including the new color conversion,
+hex-code, swatch-memory, and eyedropper seam tests. Still deferred: real
+`.ayatlas` loading/UV thumbnails, imported atlas slicing, final iconography,
+dockable panels, and the later AYEditor host integration.
+
+---
+
+### 13.43 Rule-based auto tiling (2026-09-08)
+
+The editor core now separates authored terrain intent from resolved runtime
+tiles. Every `TilemapLayer` may carry a parallel `terrainIds` array where zero
+means manual/no terrain. The ordinary `tiles` array remains fully resolved, so
+existing runtime rendering, collision, animation, and legacy readers do not
+need an auto-tiler at frame time.
+
+Each `TerrainDefinition` has a stable non-zero ID, name, fallback tile, and an
+ordered set of `AutoTileRule` entries. Neighbor bits run clockwise as N, NE, E,
+SE, S, SW, W, NW. A rule stores an expected neighbor mask plus a match mask;
+bits outside the match mask are wildcards. The editor text form uses eight
+`0`/`1`/`*` characters followed by an output tile, for example
+`00000000:10, 1*******:11`. Numeric exact masks such as `0xFF:42` are also
+accepted. The matching rule with the greatest number of constrained bits wins;
+declaration order breaks equal-specificity ties.
+
+Terrain painting writes the logical terrain ID and recomputes the edited cell
+plus its eight neighbors. A continuous stroke is still one undo transaction.
+Changing a definition re-resolves every cell using that terrain on every
+layer. Manual pencil, rectangle, fill, or erase operations clear terrain
+provenance for the affected cells and refresh dependent neighbors. Removing a
+terrain definition converts its existing resolved cells to manual tiles rather
+than visually deleting the user's map.
+
+The `.aytilemap.json` authoring payload stores top-level `terrains` definitions
+and optional per-layer `terrainIds`; files without either field continue to
+load as manual tilemaps. Current scope is the general rule engine and editor
+authoring UI. RPG Maker autotile-sheet slicing, Tiled Terrain/Wang Set import,
+and ready-made 16/47-tile templates remain atlas-import work because their
+physical Tile ID mappings require verified source formats.
+
+---
+
+### 13.44 PNG atlas import and real tile presentation (2026-09-08)
+
+The standalone editor now closes the first real-asset loop without moving the
+tool into AYEditor. `TilemapDocument::Snapshot` owns `tileAtlases` separately
+from the logical tile catalog. Each `TileAtlasSource` records the source image,
+image dimensions, grid tile size, X/Y margin, X/Y spacing, and derived row and
+column counts. Each imported `TileAssetEntry` points to an atlas plus an
+explicit top-left-origin pixel rectangle. Explicit rectangles are retained even
+for regular grids so a later free-rectangle slicer does not require a document
+schema replacement.
+
+Import is one `AY2DEditorCore` transaction. Validation rejects zero dimensions,
+out-of-image source rectangles, duplicate atlas IDs, duplicate tile IDs, and
+collisions with the existing logical tile catalog before any state changes.
+Undo removes the source and every imported tile atomically; redo restores both.
+Save/load persists sources under `tileAssets.atlases` and per-entry `atlasId` +
+`sourceRect`. Older documents remain valid because all new fields are optional.
+
+The standalone host decodes PNG once per normalized source path, uploads one UI
+texture per image, and shares it between virtualized asset thumbnails and every
+canvas tile through UV rectangles. Missing source images degrade to the saved
+average preview color rather than preventing the map document from opening.
+GPU texture ownership remains in the host/render backend; `AY2DEditorCore`
+stores paths and pixel metadata only and therefore keeps its AYUI/AYRenderer
+dependency boundary.
+
+There is deliberately no mandatory manual setup and no silent infallible-auto
+claim. A metadata-free bitmap cannot reveal whether its author intended a
+uniform tile grid, multi-cell props, or arbitrary sprite rectangles. The UI
+therefore proposes a conservative common pixel-art grid (16 px when it divides
+both axes), draws the complete slice overlay, and requires an explicit import
+action. Before committing, the user can override tile width/height, X/Y margin,
+X/Y spacing, first tile ID, virtual destination folder, and whether fully
+transparent cells are skipped. Format-authoritative Tiled/TexturePacker
+metadata import, arbitrary rectangle slicing, and multi-cell Stamp authoring
+remain follow-ups layered on the same source/rectangle schema.
+
+Regression coverage includes atomic validation, undo/redo, atlas identity,
+source rectangles, preview metadata, and JSON round-trip. The full AY2D suite
+reports 2400/2400 checks passing after this slice.
+
+---
+
+### 13.45 Source-space atlas selection and sampling hardening (2026-09-08)
+
+The primary tile-selection surface is now the imported source sheet rather
+than a compacted list of non-empty assets. The picker renders the complete
+atlas grid, including cells skipped as transparent during import, and maps an
+imported `TileAssetEntry::sourceRect` back to its original row and column.
+Left-click selects the corresponding Tile ID for painting; a skipped cell is
+visually addressable but does not create or select an ID. Wheel zoom is
+pointer-anchored, middle-button drag pans wide sheets, and Frame restores the
+fit view. This preserves the artist's spatial memory even when meaningful
+tiles are separated by large transparent regions. The existing virtual-folder
+TileView remains a secondary search, organization, and metadata surface.
+
+No new document schema is introduced. The source-space picker derives its
+layout entirely from `TileAtlasSource` and `TileAssetEntry`, so undoing an
+atlas import removes the picker contents in the same transaction and redoing
+it restores the source layout. Redo is exposed through both `Ctrl+Y` and the
+conventional `Ctrl+Shift+Z`; Undo and Redo toolbar buttons reflect
+`TilemapEditorModel::canUndo/canRedo` instead of appearing permanently active.
+
+Atlas sub-rectangles are sampled with each UV edge moved half a source texel
+inward when the source dimension is greater than one pixel. This prevents
+bilinear filtering at an exact cell boundary from pulling the adjacent row or
+column into the rendered tile. Persisted rectangles stay integer and exact;
+the correction is presentation-only. A pixel visible inside the source cell
+after this rule is source content, not a slicing offset, and should be handled
+through verified margin/spacing values or a later arbitrary-rectangle tool.
+
+Verification after this slice: `AY2D_Editor` and `AY2D_Tests` build, the
+public-header bgfx/bx guard passes, and all 2400 AY2D checks pass.
+
+---
+
+### 13.46 Explicit tool state, modal import, and render tint (2026-09-09)
+
+The standalone editor treats silent tool state as an authoring hazard. The
+active tool is now shown both in the title area and as a persistent badge in
+the canvas; Eraser uses a distinct warning color and explicitly says that it
+clears cells. Selecting a concrete tile from either the source sheet or the
+folder browser is interpreted as paint intent, so it automatically leaves
+Eraser and returns to Pencil. Other paint-producing modes remain selected
+because Fill and Rectangle still use the newly selected tile.
+
+Tile-sheet setup is a transient import workflow, not selected-object state.
+Its controls are therefore reparented from the Inspector into a blocking
+modal. The complete slice preview receives the flexible majority of the
+dialog, while numeric grid controls occupy a fixed side column. The permanent
+source-sheet picker is widened and receives most of the asset column's height;
+folders and compact cards remain secondary organization/search surfaces.
+
+The reusable color picker no longer changes thumbnail-label decoration.
+`TileAssetEntry::tintRgba` stores a separate, undoable render-tint value;
+opaque white is the backward-compatible no-op default. Its alpha byte is tint
+strength, not sprite opacity, so the tool cannot accidentally destroy source
+transparency. The editor canvas applies the effective RGB value as a multiply
+tint and exposes an explicit Reset-to-white action. Thumbnail labels use a
+neutral semantic accent, while `previewRgba` remains an internal average/fallback
+color for missing source images. Older documents omit `tintRgba` and load as
+unchanged white.
+
+Virtual-folder selection has subtree semantics: a parent path includes assets
+stored directly in it and in every descendant path, with segment-boundary
+matching so `Tiles/Forest` never captures `Tiles/ForestNight`. Tree counts use
+the same rule. Import destination is not derived from the selected browser
+folder; its stable proposal is `Tiles/<sheet-name>`, and a completed import
+does not move the browser selection. Explicitly typing a deeper destination in
+the modal remains the only way an import creates intentional nesting.
+
+Verification after this slice: `AY2D_Editor` and `AY2D_Tests` build, the
+public-header bgfx/bx guard passes, and JSON layout parsing succeeds. The
+hierarchy rule is covered by boundary, descendant, and sibling-path regression
+checks.
+
+---
+
+### 13.47 Tilemap editor correctness and bounded-authoring contract (2026-09-09)
+
+The editor must never make an in-progress stroke look saved. A gesture mutates
+the document before its history entry is committed, so dirty-state queries also
+observe the live document while a gesture is active. Closing at that point must
+offer the same discard protection as a completed stroke.
+
+History snapshots include the active render-layer identity. Selecting a layer
+updates the current history baseline without creating an undo command; layer
+add/remove/reorder commands then restore both data and editing target on undo
+and redo. Fill with the currently displayed tile is still an edit when it
+removes terrain provenance, and picking from the canvas samples the topmost
+visible tile rather than the active layer hidden underneath it.
+
+Author-controlled allocation is bounded at each expensive expansion point:
+
+- a map contains at most 4,194,304 cells, 64 layers, and 16,777,216 stored
+  layer-cells across all layers;
+- undo snapshots retain at most 128 entries and an estimated 256 MiB;
+- an atlas image contains at most 67,108,864 decoded pixels and one slicing
+  grid contains at most 65,536 cells.
+
+These are editor safety limits, not runtime world limits; larger worlds belong
+in chunked assets rather than one authoring document. Import preview and commit
+share the same grid limit so the UI cannot preview a configuration that the
+document later accepts differently.
+
+Per-tile tint is applied in the same textured draw submission as the atlas
+sample. A separate multiply-colored rectangle is forbidden because transparent
+source pixels would become an opaque colored cell. The existing half-texel UV
+inset remains the sampling rule.
+
+The current `.aytilemap` runtime binary is intentionally single-layer and does
+not carry editor atlas rectangles or per-tile tint. Until that runtime contract
+is versioned, the AYResource converter must reject (with a cook-log warning)
+author JSON containing multiple layers, atlas-backed tile entries, or non-white
+tints. Silent conversion of only the legacy `tiles` field is forbidden.
+
 ### 13.X Future versions (template)
 
 ---

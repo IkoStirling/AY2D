@@ -4,9 +4,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <limits>
 #include <queue>
+#include <set>
 #include <utility>
 
 namespace ayt::ay2d::editor {
@@ -32,6 +34,36 @@ std::string documentName(const std::string& path)
     return name;
 }
 
+uint8_t bitCount(uint8_t value) noexcept
+{
+    uint8_t count = 0u;
+    while (value != 0u) {
+        count = static_cast<uint8_t>(count + (value & 1u));
+        value = static_cast<uint8_t>(value >> 1u);
+    }
+    return count;
+}
+
+bool validAtlasGrid(const TileAtlasSource& source) noexcept
+{
+    if (source.imageWidth == 0u || source.imageHeight == 0u
+        || source.tileWidth == 0u || source.tileHeight == 0u
+        || source.columns == 0u || source.rows == 0u
+        || static_cast<uint64_t>(source.columns) * source.rows
+            > TilemapDocument::kMaxAtlasCells) {
+        return false;
+    }
+    const uint64_t pitchX = static_cast<uint64_t>(source.tileWidth)
+        + source.spacingX;
+    const uint64_t pitchY = static_cast<uint64_t>(source.tileHeight)
+        + source.spacingY;
+    const uint64_t right = static_cast<uint64_t>(source.marginX)
+        + (source.columns - 1u) * pitchX + source.tileWidth;
+    const uint64_t bottom = static_cast<uint64_t>(source.marginY)
+        + (source.rows - 1u) * pitchY + source.tileHeight;
+    return right <= source.imageWidth && bottom <= source.imageHeight;
+}
+
 } // namespace
 
 bool TilemapDocument::validDimensions(uint32_t cols, uint32_t rows,
@@ -40,7 +72,7 @@ bool TilemapDocument::validDimensions(uint32_t cols, uint32_t rows,
 {
     const uint64_t count = static_cast<uint64_t>(cols) * rows;
     return cols > 0u && rows > 0u && tileWidth > 0u && tileHeight > 0u
-        && count <= (std::numeric_limits<uint32_t>::max)();
+        && count <= kMaxMapCells;
 }
 
 size_t TilemapDocument::indexOf(uint32_t col, uint32_t row) const noexcept
@@ -62,7 +94,20 @@ bool TilemapDocument::create(uint32_t cols, uint32_t rows,
     _state.tileWidth = tileWidth;
     _state.tileHeight = tileHeight;
     _state.defaultTileId = defaultTileId;
-    _state.tiles.assign(static_cast<size_t>(cols) * rows, defaultTileId);
+    TilemapLayer base;
+    base.name = "Ground";
+    base.tiles.assign(static_cast<size_t>(cols) * rows, defaultTileId);
+    base.terrainIds.assign(static_cast<size_t>(cols) * rows, 0u);
+    _state.layers.push_back(std::move(base));
+    _state.assetFolders.push_back("Tiles");
+    _state.tileAssets.emplace(defaultTileId, TileAssetEntry{
+        defaultTileId, defaultTileId == 0u ? "Empty" :
+            "Tile " + std::to_string(defaultTileId), "Tiles", 0u});
+    if (defaultTileId != 1u) {
+        _state.tileAssets.emplace(1u, TileAssetEntry{
+            1u, "Tile 1", "Tiles", 0u});
+    }
+    _state.activeLayer = 0u;
     _dirty = true;
     return true;
 }
@@ -80,29 +125,281 @@ bool TilemapDocument::resize(uint32_t cols, uint32_t rows,
     next.tileWidth = tileWidth;
     next.tileHeight = tileHeight;
     next.defaultTileId = defaultTileId;
-    next.tiles.assign(static_cast<size_t>(cols) * rows, defaultTileId);
     const uint32_t copyCols = std::min(cols, _state.cols);
     const uint32_t copyRows = std::min(rows, _state.rows);
-    for (uint32_t row = 0; row < copyRows; ++row) {
-        for (uint32_t col = 0; col < copyCols; ++col) {
-            next.tiles[static_cast<size_t>(row) * cols + col] =
-                _state.tiles[indexOf(col, row)];
+    for (size_t layerIndex = 0u; layerIndex < next.layers.size();
+         ++layerIndex) {
+        std::vector<uint32_t> resized(
+            static_cast<size_t>(cols) * rows, defaultTileId);
+        std::vector<uint32_t> resizedTerrains(
+            static_cast<size_t>(cols) * rows, 0u);
+        const std::vector<uint32_t>& source =
+            _state.layers[layerIndex].tiles;
+        const std::vector<uint32_t>& sourceTerrains =
+            _state.layers[layerIndex].terrainIds;
+        for (uint32_t row = 0; row < copyRows; ++row) {
+            for (uint32_t col = 0; col < copyCols; ++col) {
+                const size_t destination =
+                    static_cast<size_t>(row) * cols + col;
+                const size_t sourceIndex = indexOf(col, row);
+                resized[destination] = source[sourceIndex];
+                if (sourceIndex < sourceTerrains.size()) {
+                    resizedTerrains[destination] = sourceTerrains[sourceIndex];
+                }
+            }
         }
+        next.layers[layerIndex].tiles = std::move(resized);
+        next.layers[layerIndex].terrainIds = std::move(resizedTerrains);
     }
     if (next == _state) {
         return true;
     }
     _state = std::move(next);
+    for (size_t layer = 0u; layer < _state.layers.size(); ++layer) {
+        refreshTerrains(layer);
+    }
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::setActiveLayer(size_t index) noexcept
+{
+    if (index >= _state.layers.size()) {
+        return false;
+    }
+    _state.activeLayer = index;
+    return true;
+}
+
+bool TilemapDocument::addLayer(std::string name)
+{
+    const uint64_t cellsPerLayer = static_cast<uint64_t>(_state.cols)
+        * _state.rows;
+    if (_state.layers.size() >= kMaxLayerCount
+        || cellsPerLayer * (_state.layers.size() + 1u)
+            > kMaxStoredLayerCells) {
+        return false;
+    }
+    if (name.empty()) {
+        name = "Layer " + std::to_string(_state.layers.size() + 1u);
+    }
+    const auto duplicate = std::find_if(
+        _state.layers.begin(), _state.layers.end(),
+        [&name](const TilemapLayer& layer) { return layer.name == name; });
+    if (duplicate != _state.layers.end()) {
+        return false;
+    }
+    TilemapLayer layer;
+    layer.name = std::move(name);
+    layer.tiles.assign(static_cast<size_t>(_state.cols) * _state.rows,
+                       _state.defaultTileId);
+    layer.terrainIds.assign(static_cast<size_t>(_state.cols) * _state.rows,
+                            0u);
+    _state.layers.push_back(std::move(layer));
+    _state.activeLayer = _state.layers.size() - 1u;
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::removeLayer(size_t index)
+{
+    if (_state.layers.size() <= 1u || index >= _state.layers.size()) {
+        return false;
+    }
+    _state.layers.erase(_state.layers.begin()
+        + static_cast<std::ptrdiff_t>(index));
+    if (_state.activeLayer > index) {
+        --_state.activeLayer;
+    } else if (_state.activeLayer >= _state.layers.size()) {
+        _state.activeLayer = _state.layers.size() - 1u;
+    }
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::moveLayer(size_t index, int direction)
+{
+    if (index >= _state.layers.size() || direction == 0) {
+        return false;
+    }
+    const int target = static_cast<int>(index) + (direction < 0 ? -1 : 1);
+    if (target < 0 || target >= static_cast<int>(_state.layers.size())) {
+        return false;
+    }
+    const size_t targetIndex = static_cast<size_t>(target);
+    std::swap(_state.layers[index], _state.layers[targetIndex]);
+    if (_state.activeLayer == index) {
+        _state.activeLayer = targetIndex;
+    } else if (_state.activeLayer == targetIndex) {
+        _state.activeLayer = index;
+    }
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::renameLayer(size_t index, std::string name)
+{
+    if (index >= _state.layers.size() || name.empty()
+        || _state.layers[index].name == name) {
+        return false;
+    }
+    const auto duplicate = std::find_if(
+        _state.layers.begin(), _state.layers.end(),
+        [&name](const TilemapLayer& layer) { return layer.name == name; });
+    if (duplicate != _state.layers.end()) {
+        return false;
+    }
+    _state.layers[index].name = std::move(name);
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::setLayerVisible(size_t index, bool visible)
+{
+    if (index >= _state.layers.size()
+        || _state.layers[index].visible == visible) {
+        return false;
+    }
+    _state.layers[index].visible = visible;
     _dirty = true;
     return true;
 }
 
 uint32_t TilemapDocument::tileAt(uint32_t col, uint32_t row) const noexcept
 {
+    return tileAtLayer(_state.activeLayer, col, row);
+}
+
+uint32_t TilemapDocument::tileAtLayer(size_t layer, uint32_t col,
+                                      uint32_t row) const noexcept
+{
     if (col >= _state.cols || row >= _state.rows) {
         return _state.defaultTileId;
     }
-    return _state.tiles[indexOf(col, row)];
+    if (layer >= _state.layers.size()) {
+        return _state.defaultTileId;
+    }
+    return _state.layers[layer].tiles[indexOf(col, row)];
+}
+
+uint32_t TilemapDocument::terrainAt(uint32_t col, uint32_t row) const noexcept
+{
+    return terrainAtLayer(_state.activeLayer, col, row);
+}
+
+uint32_t TilemapDocument::terrainAtLayer(size_t layer, uint32_t col,
+                                         uint32_t row) const noexcept
+{
+    if (layer >= _state.layers.size() || col >= _state.cols
+        || row >= _state.rows) {
+        return 0u;
+    }
+    const std::vector<uint32_t>& terrainIds = _state.layers[layer].terrainIds;
+    const size_t index = indexOf(col, row);
+    return index < terrainIds.size() ? terrainIds[index] : 0u;
+}
+
+uint8_t TilemapDocument::terrainNeighborMask(
+    size_t layer, uint32_t col, uint32_t row) const noexcept
+{
+    const uint32_t terrainId = terrainAtLayer(layer, col, row);
+    if (terrainId == 0u) return 0u;
+    struct Neighbor {
+        int dx;
+        int dy;
+        uint8_t bit;
+    };
+    constexpr Neighbor neighbors[] = {
+        {0, -1, TerrainNeighbor_North},
+        {1, -1, TerrainNeighbor_NorthEast},
+        {1, 0, TerrainNeighbor_East},
+        {1, 1, TerrainNeighbor_SouthEast},
+        {0, 1, TerrainNeighbor_South},
+        {-1, 1, TerrainNeighbor_SouthWest},
+        {-1, 0, TerrainNeighbor_West},
+        {-1, -1, TerrainNeighbor_NorthWest},
+    };
+    uint8_t result = 0u;
+    for (const Neighbor& neighbor : neighbors) {
+        const int x = static_cast<int>(col) + neighbor.dx;
+        const int y = static_cast<int>(row) + neighbor.dy;
+        if (x >= 0 && y >= 0
+            && x < static_cast<int>(_state.cols)
+            && y < static_cast<int>(_state.rows)
+            && terrainAtLayer(layer, static_cast<uint32_t>(x),
+                              static_cast<uint32_t>(y)) == terrainId) {
+            result = static_cast<uint8_t>(result | neighbor.bit);
+        }
+    }
+    return result;
+}
+
+uint32_t TilemapDocument::resolveTerrainTile(
+    size_t layer, uint32_t col, uint32_t row) const noexcept
+{
+    const uint32_t terrainId = terrainAtLayer(layer, col, row);
+    const TerrainDefinition* definition = terrainDefinition(terrainId);
+    if (definition == nullptr) return _state.defaultTileId;
+    const uint8_t neighbors = terrainNeighborMask(layer, col, row);
+    const AutoTileRule* best = nullptr;
+    uint8_t bestSpecificity = 0u;
+    for (const AutoTileRule& rule : definition->rules) {
+        if ((neighbors & rule.matchMask) != rule.neighborMask) continue;
+        const uint8_t specificity = bitCount(rule.matchMask);
+        if (best == nullptr || specificity > bestSpecificity) {
+            best = &rule;
+            bestSpecificity = specificity;
+        }
+    }
+    return best == nullptr ? definition->fallbackTileId : best->tileId;
+}
+
+uint32_t TilemapDocument::refreshTerrainNeighborhood(
+    size_t layer, uint32_t col, uint32_t row) noexcept
+{
+    if (layer >= _state.layers.size()) return 0u;
+    uint32_t changed = 0u;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            const int x = static_cast<int>(col) + dx;
+            const int y = static_cast<int>(row) + dy;
+            if (x < 0 || y < 0 || x >= static_cast<int>(_state.cols)
+                || y >= static_cast<int>(_state.rows)) continue;
+            const uint32_t cellCol = static_cast<uint32_t>(x);
+            const uint32_t cellRow = static_cast<uint32_t>(y);
+            if (terrainAtLayer(layer, cellCol, cellRow) == 0u) continue;
+            uint32_t& tile = _state.layers[layer].tiles[indexOf(
+                cellCol, cellRow)];
+            const uint32_t resolved = resolveTerrainTile(
+                layer, cellCol, cellRow);
+            if (tile != resolved) {
+                tile = resolved;
+                ++changed;
+            }
+        }
+    }
+    return changed;
+}
+
+uint32_t TilemapDocument::refreshTerrains(size_t layer,
+                                          uint32_t terrainId) noexcept
+{
+    if (layer >= _state.layers.size()) return 0u;
+    uint32_t changed = 0u;
+    for (uint32_t row = 0u; row < _state.rows; ++row) {
+        for (uint32_t col = 0u; col < _state.cols; ++col) {
+            const uint32_t cellTerrain = terrainAtLayer(layer, col, row);
+            if (cellTerrain == 0u
+                || (terrainId != 0u && cellTerrain != terrainId)) continue;
+            uint32_t& tile = _state.layers[layer].tiles[indexOf(col, row)];
+            const uint32_t resolved = resolveTerrainTile(layer, col, row);
+            if (tile != resolved) {
+                tile = resolved;
+                ++changed;
+            }
+        }
+    }
+    return changed;
 }
 
 bool TilemapDocument::paint(uint32_t col, uint32_t row,
@@ -111,13 +408,79 @@ bool TilemapDocument::paint(uint32_t col, uint32_t row,
     if (col >= _state.cols || row >= _state.rows) {
         return false;
     }
-    uint32_t& current = _state.tiles[indexOf(col, row)];
-    if (current == tileId) {
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    const size_t index = indexOf(col, row);
+    uint32_t& current = layer.tiles[index];
+    const bool hadTerrain = index < layer.terrainIds.size()
+        && layer.terrainIds[index] != 0u;
+    if (current == tileId && !hadTerrain) {
         return true;
     }
     current = tileId;
+    if (hadTerrain) {
+        layer.terrainIds[index] = 0u;
+        refreshTerrainNeighborhood(_state.activeLayer, col, row);
+    }
     _dirty = true;
     return true;
+}
+
+bool TilemapDocument::paintTerrain(uint32_t col, uint32_t row,
+                                   uint32_t terrainId) noexcept
+{
+    if (col >= _state.cols || row >= _state.rows
+        || terrainDefinition(terrainId) == nullptr) {
+        return false;
+    }
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    const size_t index = indexOf(col, row);
+    const bool provenanceChanged = layer.terrainIds[index] != terrainId;
+    layer.terrainIds[index] = terrainId;
+    const uint32_t resolvedChanged = refreshTerrainNeighborhood(
+        _state.activeLayer, col, row);
+    if (provenanceChanged || resolvedChanged > 0u) {
+        _dirty = true;
+    }
+    return true;
+}
+
+uint32_t TilemapDocument::paintRect(uint32_t firstCol, uint32_t firstRow,
+                                    uint32_t lastCol, uint32_t lastRow,
+                                    uint32_t tileId) noexcept
+{
+    if (_state.cols == 0u || _state.rows == 0u) {
+        return 0u;
+    }
+    uint32_t minCol = std::min(firstCol, lastCol);
+    uint32_t maxCol = std::max(firstCol, lastCol);
+    uint32_t minRow = std::min(firstRow, lastRow);
+    uint32_t maxRow = std::max(firstRow, lastRow);
+    if (minCol >= _state.cols || minRow >= _state.rows) {
+        return 0u;
+    }
+    maxCol = std::min(maxCol, _state.cols - 1u);
+    maxRow = std::min(maxRow, _state.rows - 1u);
+
+    uint32_t changed = 0u;
+    for (uint32_t row = minRow; row <= maxRow; ++row) {
+        for (uint32_t col = minCol; col <= maxCol; ++col) {
+            TilemapLayer& layer = _state.layers[_state.activeLayer];
+            const size_t index = indexOf(col, row);
+            uint32_t& current = layer.tiles[index];
+            const bool hadTerrain = layer.terrainIds[index] != 0u;
+            if (current == tileId && !hadTerrain) {
+                continue;
+            }
+            current = tileId;
+            layer.terrainIds[index] = 0u;
+            ++changed;
+        }
+    }
+    if (changed > 0u) {
+        changed += refreshTerrains(_state.activeLayer);
+    }
+    _dirty = _dirty || changed > 0u;
+    return changed;
 }
 
 uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
@@ -127,28 +490,89 @@ uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
         return 0u;
     }
     const uint32_t replaced = tileAt(col, row);
-    if (replaced == tileId) {
+    if (replaced == tileId && terrainAt(col, row) == 0u) {
         return 0u;
     }
     std::queue<std::pair<uint32_t, uint32_t>> pending;
+    std::vector<uint8_t> visited(
+        static_cast<size_t>(_state.cols) * _state.rows, 0u);
     pending.push({col, row});
     uint32_t changed = 0u;
+    bool clearedTerrain = false;
     while (!pending.empty()) {
         const auto [x, y] = pending.front();
         pending.pop();
-        if (x >= _state.cols || y >= _state.rows
-            || tileAt(x, y) != replaced) {
+        if (x >= _state.cols || y >= _state.rows) {
             continue;
         }
-        _state.tiles[indexOf(x, y)] = tileId;
-        ++changed;
+        const size_t index = indexOf(x, y);
+        if (visited[index] != 0u) continue;
+        visited[index] = 1u;
+        if (tileAt(x, y) != replaced) continue;
+        TilemapLayer& layer = _state.layers[_state.activeLayer];
+        const bool hadTerrain = layer.terrainIds[index] != 0u;
+        if (layer.tiles[index] != tileId || hadTerrain) {
+            layer.tiles[index] = tileId;
+            layer.terrainIds[index] = 0u;
+            clearedTerrain = clearedTerrain || hadTerrain;
+            ++changed;
+        }
         if (x > 0u) pending.push({x - 1u, y});
         if (x + 1u < _state.cols) pending.push({x + 1u, y});
         if (y > 0u) pending.push({x, y - 1u});
         if (y + 1u < _state.rows) pending.push({x, y + 1u});
     }
+    if (clearedTerrain) changed += refreshTerrains(_state.activeLayer);
     _dirty = _dirty || changed > 0u;
     return changed;
+}
+
+bool TilemapDocument::setTerrainDefinition(TerrainDefinition definition)
+{
+    if (definition.terrainId == 0u) return false;
+    if (definition.name.empty()) {
+        definition.name = "Terrain " + std::to_string(definition.terrainId);
+    }
+    for (AutoTileRule& rule : definition.rules) {
+        rule.neighborMask = static_cast<uint8_t>(
+            rule.neighborMask & rule.matchMask);
+    }
+    const auto found = _state.terrains.find(definition.terrainId);
+    const bool definitionChanged = found == _state.terrains.end()
+        || found->second != definition;
+    bool assetsChanged = ensureTileAsset(definition.fallbackTileId);
+    for (const AutoTileRule& rule : definition.rules) {
+        assetsChanged = ensureTileAsset(rule.tileId) || assetsChanged;
+    }
+    if (!definitionChanged && !assetsChanged) return false;
+    const uint32_t terrainId = definition.terrainId;
+    _state.terrains[terrainId] = std::move(definition);
+    for (size_t layer = 0u; layer < _state.layers.size(); ++layer) {
+        refreshTerrains(layer, terrainId);
+    }
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::removeTerrainDefinition(uint32_t terrainId)
+{
+    if (terrainId == 0u || _state.terrains.erase(terrainId) == 0u) {
+        return false;
+    }
+    for (TilemapLayer& layer : _state.layers) {
+        for (uint32_t& cellTerrain : layer.terrainIds) {
+            if (cellTerrain == terrainId) cellTerrain = 0u;
+        }
+    }
+    _dirty = true;
+    return true;
+}
+
+const TerrainDefinition* TilemapDocument::terrainDefinition(
+    uint32_t terrainId) const noexcept
+{
+    const auto found = _state.terrains.find(terrainId);
+    return found == _state.terrains.end() ? nullptr : &found->second;
 }
 
 bool TilemapDocument::setCollisionFlags(uint32_t tileId, uint32_t flags)
@@ -185,6 +609,221 @@ bool TilemapDocument::setAnimation(
     return true;
 }
 
+std::string TilemapDocument::normalizeAssetFolder(std::string path)
+{
+    std::replace(path.begin(), path.end(), '\\', '/');
+    std::vector<std::string> parts;
+    size_t start = 0u;
+    while (start <= path.size()) {
+        const size_t slash = path.find('/', start);
+        const std::string part = path.substr(
+            start, slash == std::string::npos ? std::string::npos
+                                               : slash - start);
+        if (!part.empty() && part != ".") {
+            if (part == "..") {
+                if (!parts.empty()) {
+                    parts.pop_back();
+                }
+            } else {
+                parts.push_back(part);
+            }
+        }
+        if (slash == std::string::npos) {
+            break;
+        }
+        start = slash + 1u;
+    }
+    if (parts.empty() || parts.front() != "Tiles") {
+        parts.insert(parts.begin(), "Tiles");
+    }
+    std::string normalized;
+    for (const std::string& part : parts) {
+        if (!normalized.empty()) {
+            normalized.push_back('/');
+        }
+        normalized += part;
+    }
+    return normalized;
+}
+
+bool TilemapDocument::assetFolderContains(
+    const std::string& parent, const std::string& candidate) noexcept
+{
+    return candidate == parent
+        || (candidate.size() > parent.size()
+            && candidate.compare(0u, parent.size(), parent) == 0
+            && candidate[parent.size()] == '/');
+}
+
+bool TilemapDocument::addAssetFolder(std::string path)
+{
+    path = normalizeAssetFolder(std::move(path));
+    std::vector<std::string> missing;
+    size_t slash = 0u;
+    while (true) {
+        slash = path.find('/', slash + 1u);
+        const std::string parent = slash == std::string::npos
+            ? path : path.substr(0u, slash);
+        if (std::find(_state.assetFolders.begin(), _state.assetFolders.end(),
+                      parent) == _state.assetFolders.end()) {
+            missing.push_back(parent);
+        }
+        if (slash == std::string::npos) {
+            break;
+        }
+    }
+    if (_state.assetFolders.size() + missing.size() > kMaxAssetFolders) {
+        return false;
+    }
+    _state.assetFolders.insert(_state.assetFolders.end(),
+                               missing.begin(), missing.end());
+    _dirty = _dirty || !missing.empty();
+    return !missing.empty();
+}
+
+bool TilemapDocument::ensureTileAsset(uint32_t tileId, std::string name,
+                                      std::string folder)
+{
+    const auto found = _state.tileAssets.find(tileId);
+    if (found != _state.tileAssets.end()) {
+        return false;
+    }
+    if (_state.tileAssets.size() >= kMaxTileAssets) return false;
+    folder = normalizeAssetFolder(std::move(folder));
+    addAssetFolder(folder);
+    if (std::find(_state.assetFolders.begin(), _state.assetFolders.end(),
+                  folder) == _state.assetFolders.end()) {
+        return false;
+    }
+    if (name.empty()) {
+        name = tileId == _state.defaultTileId
+            ? "Empty" : "Tile " + std::to_string(tileId);
+    }
+    _state.tileAssets.emplace(tileId, TileAssetEntry{
+        tileId, std::move(name), std::move(folder), 0u});
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::moveTileAsset(uint32_t tileId, std::string folder)
+{
+    folder = normalizeAssetFolder(std::move(folder));
+    auto found = _state.tileAssets.find(tileId);
+    if (found == _state.tileAssets.end() || found->second.folder == folder) {
+        return false;
+    }
+    addAssetFolder(folder);
+    if (std::find(_state.assetFolders.begin(), _state.assetFolders.end(),
+                  folder) == _state.assetFolders.end()) {
+        return false;
+    }
+    found->second.folder = std::move(folder);
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::renameTileAsset(uint32_t tileId, std::string name)
+{
+    auto found = _state.tileAssets.find(tileId);
+    if (found == _state.tileAssets.end() || name.empty()
+        || found->second.name == name) {
+        return false;
+    }
+    found->second.name = std::move(name);
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::setTileAssetPreviewColor(uint32_t tileId, uint32_t rgba)
+{
+    auto found = _state.tileAssets.find(tileId);
+    if (found == _state.tileAssets.end() || found->second.previewRgba == rgba) {
+        return false;
+    }
+    found->second.previewRgba = rgba;
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::setTileAssetTint(uint32_t tileId, uint32_t rgba)
+{
+    auto found = _state.tileAssets.find(tileId);
+    if (found == _state.tileAssets.end() || found->second.tintRgba == rgba) {
+        return false;
+    }
+    found->second.tintRgba = rgba;
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::importTileAtlas(TileAtlasSource source,
+                                      std::string folder,
+                                      std::vector<AtlasTileImport> tiles)
+{
+    if (source.atlasId == 0u || source.name.empty()
+        || source.sourcePath.empty() || !validAtlasGrid(source)
+        || tiles.empty()
+        || _state.tileAtlases.size() >= kMaxAtlasSources
+        || tiles.size() > kMaxTileAssets - std::min(
+            _state.tileAssets.size(), kMaxTileAssets)
+        || _state.tileAtlases.contains(source.atlasId)) {
+        return false;
+    }
+    std::set<uint32_t> importedIds;
+    for (const AtlasTileImport& tile : tiles) {
+        const uint64_t right = static_cast<uint64_t>(tile.sourceX)
+            + tile.sourceWidth;
+        const uint64_t bottom = static_cast<uint64_t>(tile.sourceY)
+            + tile.sourceHeight;
+        if (tile.sourceWidth == 0u || tile.sourceHeight == 0u
+            || right > source.imageWidth || bottom > source.imageHeight
+            || _state.tileAssets.contains(tile.tileId)
+            || !importedIds.insert(tile.tileId).second) {
+            return false;
+        }
+    }
+
+    folder = normalizeAssetFolder(std::move(folder));
+    addAssetFolder(folder);
+    if (std::find(_state.assetFolders.begin(), _state.assetFolders.end(),
+                  folder) == _state.assetFolders.end()) {
+        return false;
+    }
+    const uint32_t atlasId = source.atlasId;
+    _state.tileAtlases.emplace(atlasId, std::move(source));
+    for (AtlasTileImport& tile : tiles) {
+        if (tile.name.empty()) {
+            tile.name = "Tile " + std::to_string(tile.tileId);
+        }
+        TileAssetEntry entry;
+        entry.tileId = tile.tileId;
+        entry.name = std::move(tile.name);
+        entry.folder = folder;
+        entry.previewRgba = tile.previewRgba;
+        entry.atlasId = atlasId;
+        entry.sourceX = tile.sourceX;
+        entry.sourceY = tile.sourceY;
+        entry.sourceWidth = tile.sourceWidth;
+        entry.sourceHeight = tile.sourceHeight;
+        _state.tileAssets.emplace(entry.tileId, std::move(entry));
+    }
+    _dirty = true;
+    return true;
+}
+
+const TileAssetEntry* TilemapDocument::tileAsset(uint32_t tileId) const noexcept
+{
+    const auto found = _state.tileAssets.find(tileId);
+    return found == _state.tileAssets.end() ? nullptr : &found->second;
+}
+
+const TileAtlasSource* TilemapDocument::tileAtlas(
+    uint32_t atlasId) const noexcept
+{
+    const auto found = _state.tileAtlases.find(atlasId);
+    return found == _state.tileAtlases.end() ? nullptr : &found->second;
+}
+
 uint32_t TilemapDocument::collisionFlagsFor(uint32_t tileId) const noexcept
 {
     const auto it = _state.collisionFlags.find(tileId);
@@ -194,6 +833,8 @@ uint32_t TilemapDocument::collisionFlagsFor(uint32_t tileId) const noexcept
 void TilemapDocument::restore(const Snapshot& snapshot, bool dirty)
 {
     _state = snapshot;
+    _state.activeLayer = std::min(_state.activeLayer,
+        _state.layers.empty() ? 0u : _state.layers.size() - 1u);
     _dirty = dirty;
 }
 
@@ -221,14 +862,195 @@ bool TilemapDocument::load(const std::string& path, std::string* error)
             setError(error, "Tilemap dimensions are invalid.");
             return false;
         }
-        if (root.contains("tiles")) {
-            const auto& tiles = root.at("tiles");
-            if (!tiles.is_array() || tiles.size() > loaded._state.tiles.size()) {
+        const size_t cellCount = static_cast<size_t>(loaded._state.cols)
+            * loaded._state.rows;
+        auto readCells = [&](const nlohmann::json& values,
+                             std::vector<uint32_t>& destination,
+                             uint32_t fill) {
+            if (!values.is_array() || values.size() > cellCount) {
+                return false;
+            }
+            destination.assign(cellCount, fill);
+            for (size_t i = 0; i < values.size(); ++i) {
+                destination[i] = values[i].get<uint32_t>();
+            }
+            return true;
+        };
+        if (root.contains("layers")) {
+            const auto& layers = root.at("layers");
+            if (!layers.is_array() || layers.empty()) {
+                setError(error, "Tilemap layers must be a non-empty array.");
+                return false;
+            }
+            if (layers.size() > kMaxLayerCount
+                || static_cast<uint64_t>(cellCount) * layers.size()
+                    > kMaxStoredLayerCells) {
+                setError(error, "Tilemap layer storage exceeds the editor budget.");
+                return false;
+            }
+            loaded._state.layers.clear();
+            for (size_t i = 0u; i < layers.size(); ++i) {
+                const auto& layerJson = layers[i];
+                TilemapLayer layer;
+                layer.name = layerJson.value(
+                    "name", "Layer " + std::to_string(i + 1u));
+                layer.visible = layerJson.value("visible", true);
+                if (!readCells(layerJson.value(
+                        "tiles", nlohmann::json::array()), layer.tiles,
+                        loaded._state.defaultTileId)) {
+                    setError(error, "A layer tile array exceeds the grid.");
+                    return false;
+                }
+                if (!readCells(layerJson.value(
+                        "terrainIds", nlohmann::json::array()),
+                        layer.terrainIds, 0u)) {
+                    setError(error, "A layer terrain array exceeds the grid.");
+                    return false;
+                }
+                loaded._state.layers.push_back(std::move(layer));
+            }
+        } else if (root.contains("tiles")) {
+            if (!readCells(root.at("tiles"),
+                           loaded._state.layers.front().tiles,
+                           loaded._state.defaultTileId)) {
                 setError(error, "Tile array exceeds the declared grid.");
                 return false;
             }
-            for (size_t i = 0; i < tiles.size(); ++i) {
-                loaded._state.tiles[i] = tiles[i].get<uint32_t>();
+        }
+        loaded._state.activeLayer = std::min(
+            root.value("editorActiveLayer", size_t{0}),
+            loaded._state.layers.size() - 1u);
+
+        if (root.contains("tileAssets") && root.at("tileAssets").is_object()) {
+            const auto& assetsJson = root.at("tileAssets");
+            const nlohmann::json foldersJson = assetsJson.value(
+                "folders", nlohmann::json::array());
+            const nlohmann::json atlasesJson = assetsJson.value(
+                "atlases", nlohmann::json::array());
+            const nlohmann::json entriesJson = assetsJson.value(
+                "entries", nlohmann::json::array());
+            if (!foldersJson.is_array() || !atlasesJson.is_array()
+                || !entriesJson.is_array()
+                || foldersJson.size() > kMaxAssetFolders
+                || atlasesJson.size() > kMaxAtlasSources
+                || entriesJson.size() > kMaxTileAssets) {
+                setError(error, "Tile asset metadata exceeds the editor budget.");
+                return false;
+            }
+            loaded._state.assetFolders.clear();
+            loaded._state.tileAssets.clear();
+            loaded._state.tileAtlases.clear();
+            for (const auto& folder : foldersJson) {
+                loaded.addAssetFolder(folder.get<std::string>());
+            }
+            for (const auto& atlasJson : atlasesJson) {
+                TileAtlasSource atlas;
+                atlas.atlasId = atlasJson.value("atlasId", 0u);
+                atlas.name = atlasJson.value("name", std::string{});
+                atlas.sourcePath = atlasJson.value(
+                    "sourcePath", std::string{});
+                atlas.imageWidth = atlasJson.value("imageWidth", 0u);
+                atlas.imageHeight = atlasJson.value("imageHeight", 0u);
+                atlas.tileWidth = atlasJson.value("tileWidth", 0u);
+                atlas.tileHeight = atlasJson.value("tileHeight", 0u);
+                atlas.marginX = atlasJson.value("marginX", 0u);
+                atlas.marginY = atlasJson.value("marginY", 0u);
+                atlas.spacingX = atlasJson.value("spacingX", 0u);
+                atlas.spacingY = atlasJson.value("spacingY", 0u);
+                atlas.columns = atlasJson.value("columns", 0u);
+                atlas.rows = atlasJson.value("rows", 0u);
+                if (static_cast<uint64_t>(atlas.columns) * atlas.rows
+                    > kMaxAtlasCells) {
+                    setError(error, "A tile atlas grid exceeds the editor budget.");
+                    return false;
+                }
+                if (atlas.atlasId == 0u || atlas.name.empty()
+                    || atlas.sourcePath.empty() || !validAtlasGrid(atlas)
+                    || loaded._state.tileAtlases.contains(atlas.atlasId)) {
+                    setError(error, "A tile atlas exceeds the editor budget or is invalid.");
+                    return false;
+                }
+                loaded._state.tileAtlases[atlas.atlasId] = std::move(atlas);
+            }
+            for (const auto& entry : entriesJson) {
+                const uint32_t tileId = entry.at("tileId").get<uint32_t>();
+                const std::string folder = loaded.normalizeAssetFolder(
+                    entry.value("folder", std::string("Tiles")));
+                loaded.addAssetFolder(folder);
+                TileAssetEntry asset;
+                asset.tileId = tileId;
+                asset.name = entry.value(
+                    "name", "Tile " + std::to_string(tileId));
+                asset.folder = folder;
+                asset.previewRgba = entry.value("previewRgba", 0u);
+                asset.tintRgba = entry.value("tintRgba", 0xffffffffu);
+                asset.atlasId = entry.value("atlasId", 0u);
+                const auto sourceRect = entry.value(
+                    "sourceRect", nlohmann::json::array());
+                if (sourceRect.is_array() && sourceRect.size() == 4u) {
+                    asset.sourceX = sourceRect[0].get<uint32_t>();
+                    asset.sourceY = sourceRect[1].get<uint32_t>();
+                    asset.sourceWidth = sourceRect[2].get<uint32_t>();
+                    asset.sourceHeight = sourceRect[3].get<uint32_t>();
+                }
+                const TileAtlasSource* atlas = loaded.tileAtlas(asset.atlasId);
+                const uint64_t right = static_cast<uint64_t>(asset.sourceX)
+                    + asset.sourceWidth;
+                const uint64_t bottom = static_cast<uint64_t>(asset.sourceY)
+                    + asset.sourceHeight;
+                if (atlas == nullptr || asset.sourceWidth == 0u
+                    || asset.sourceHeight == 0u
+                    || right > atlas->imageWidth
+                    || bottom > atlas->imageHeight) {
+                    asset.atlasId = 0u;
+                    asset.sourceX = asset.sourceY = 0u;
+                    asset.sourceWidth = asset.sourceHeight = 0u;
+                }
+                loaded._state.tileAssets[tileId] = std::move(asset);
+            }
+        }
+        for (const auto& terrainJson : root.value(
+                 "terrains", nlohmann::json::array())) {
+            TerrainDefinition definition;
+            definition.terrainId = terrainJson.value("terrainId", 0u);
+            if (definition.terrainId == 0u) continue;
+            definition.name = terrainJson.value(
+                "name", "Terrain " + std::to_string(definition.terrainId));
+            definition.fallbackTileId = terrainJson.value(
+                "fallbackTileId", loaded._state.defaultTileId);
+            for (const auto& ruleJson : terrainJson.value(
+                     "rules", nlohmann::json::array())) {
+                AutoTileRule rule;
+                rule.matchMask = static_cast<uint8_t>(
+                    ruleJson.value("matchMask", 0xffu) & 0xffu);
+                rule.neighborMask = static_cast<uint8_t>(
+                    ruleJson.value("neighborMask", 0u) & rule.matchMask);
+                rule.tileId = ruleJson.value(
+                    "tileId", definition.fallbackTileId);
+                definition.rules.push_back(rule);
+            }
+            loaded._state.terrains[definition.terrainId] =
+                std::move(definition);
+        }
+        for (TilemapLayer& layer : loaded._state.layers) {
+            for (uint32_t& terrainId : layer.terrainIds) {
+                if (terrainId != 0u
+                    && !loaded._state.terrains.contains(terrainId)) {
+                    terrainId = 0u;
+                }
+            }
+        }
+        loaded.addAssetFolder("Tiles");
+        for (const TilemapLayer& layer : loaded._state.layers) {
+            for (uint32_t tileId : layer.tiles) {
+                loaded.ensureTileAsset(tileId);
+            }
+        }
+        for (const auto& [terrainId, definition] : loaded._state.terrains) {
+            (void)terrainId;
+            loaded.ensureTileAsset(definition.fallbackTileId);
+            for (const AutoTileRule& rule : definition.rules) {
+                loaded.ensureTileAsset(rule.tileId);
             }
         }
         for (const auto& entry : root.value(
@@ -278,7 +1100,72 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
     root["tileHeight"] = _state.tileHeight;
     root["defaultTileId"] = _state.defaultTileId;
     root["mode"] = "wide32";
-    root["tiles"] = _state.tiles;
+    // Legacy single-layer readers keep seeing the bottom layer. Layer-aware
+    // authoring uses the explicit array below.
+    root["tiles"] = _state.layers.front().tiles;
+    root["layers"] = nlohmann::json::array();
+    for (const TilemapLayer& layer : _state.layers) {
+        nlohmann::json layerJson = {
+            {"name", layer.name},
+            {"visible", layer.visible},
+            {"tiles", layer.tiles}};
+        if (std::any_of(layer.terrainIds.begin(), layer.terrainIds.end(),
+                        [](uint32_t terrainId) { return terrainId != 0u; })) {
+            layerJson["terrainIds"] = layer.terrainIds;
+        }
+        root["layers"].push_back(std::move(layerJson));
+    }
+    root["editorActiveLayer"] = _state.activeLayer;
+    root["tileAssets"] = {
+        {"folders", _state.assetFolders},
+        {"atlases", nlohmann::json::array()},
+        {"entries", nlohmann::json::array()}};
+    for (const auto& [atlasId, atlas] : _state.tileAtlases) {
+        root["tileAssets"]["atlases"].push_back({
+            {"atlasId", atlasId},
+            {"name", atlas.name},
+            {"sourcePath", atlas.sourcePath},
+            {"imageWidth", atlas.imageWidth},
+            {"imageHeight", atlas.imageHeight},
+            {"tileWidth", atlas.tileWidth},
+            {"tileHeight", atlas.tileHeight},
+            {"marginX", atlas.marginX},
+            {"marginY", atlas.marginY},
+            {"spacingX", atlas.spacingX},
+            {"spacingY", atlas.spacingY},
+            {"columns", atlas.columns},
+            {"rows", atlas.rows}});
+    }
+    for (const auto& [tileId, entry] : _state.tileAssets) {
+        nlohmann::json assetJson = {
+            {"tileId", tileId},
+            {"name", entry.name},
+            {"folder", entry.folder},
+            {"previewRgba", entry.previewRgba},
+            {"tintRgba", entry.tintRgba}};
+        if (entry.atlasId != 0u) {
+            assetJson["atlasId"] = entry.atlasId;
+            assetJson["sourceRect"] = {
+                entry.sourceX, entry.sourceY,
+                entry.sourceWidth, entry.sourceHeight};
+        }
+        root["tileAssets"]["entries"].push_back(std::move(assetJson));
+    }
+    root["terrains"] = nlohmann::json::array();
+    for (const auto& [terrainId, definition] : _state.terrains) {
+        nlohmann::json terrainJson = {
+            {"terrainId", terrainId},
+            {"name", definition.name},
+            {"fallbackTileId", definition.fallbackTileId},
+            {"rules", nlohmann::json::array()}};
+        for (const AutoTileRule& rule : definition.rules) {
+            terrainJson["rules"].push_back({
+                {"matchMask", rule.matchMask},
+                {"neighborMask", rule.neighborMask},
+                {"tileId", rule.tileId}});
+        }
+        root["terrains"].push_back(std::move(terrainJson));
+    }
     root["collisionFlags"] = nlohmann::json::array();
     for (const auto& [tileId, flags] : _state.collisionFlags) {
         root["collisionFlags"].push_back(

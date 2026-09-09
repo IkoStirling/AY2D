@@ -1,18 +1,35 @@
 #include "TilemapEditorSession.h"
 
+#include "TileAtlasImportPreview.h"
+#include "TileAtlasPicker.h"
 #include "TilemapCanvas.h"
+#include "TilemapVisuals.h"
 
 #include <AYUI/Button.h>
+#include <AYUI/Box.h>
+#include <AYUI/ColorPicker.h>
+#include <AYUI/ListView.h>
+#include <AYUI/Menu.h>
+#include <AYUI/MenuBar.h>
+#include <AYUI/MenuItem.h>
+#include <AYUI/Modal.h>
 #include <AYUI/Panel.h>
+#include <AYUI/Style.h>
 #include <AYUI/TextInput.h>
 #include <AYUI/TextLabel.h>
 #include <AYUI/TileView.h>
+#include <AYUI/TreeView.h>
 #include <AYUI/UIKeyCode.h>
 #include <AYUI/Widget.h>
 
 #include <algorithm>
+#include <cmath>
+#include <codecvt>
 #include <filesystem>
+#include <locale>
+#include <limits>
 #include <sstream>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -22,6 +39,142 @@ namespace {
 std::wstring widenAscii(const std::string& text)
 {
     return {text.begin(), text.end()};
+}
+
+std::string utf8(const std::wstring& text)
+{
+    try {
+        return std::wstring_convert<std::codecvt_utf8<wchar_t>>{}.to_bytes(text);
+    } catch (...) {
+        std::string fallback;
+        fallback.reserve(text.size());
+        for (wchar_t character : text) {
+            fallback.push_back(character >= 0 && character <= 0x7f
+                ? static_cast<char>(character) : '?');
+        }
+        return fallback;
+    }
+}
+
+std::wstring wideUtf8(const std::string& text)
+{
+    try {
+        return std::wstring_convert<std::codecvt_utf8<wchar_t>>{}.from_bytes(text);
+    } catch (...) {
+        return widenAscii(text);
+    }
+}
+
+void installTilemapEditorStyles()
+{
+    ayt::ui::StyleSheet* sheet =
+        ayt::ui::StyleManager::get().getStyleSheet();
+    if (sheet == nullptr) {
+        return;
+    }
+
+    auto surface = [](const ayt::math::FVector4& background,
+                      const ayt::math::FVector4& border,
+                      float borderWidth = 0.0f,
+                      float radius = 0.0f) {
+        ayt::ui::WidgetStyle style = ayt::ui::StyleBuilder::makeDefault();
+        style.backgroundColor = background;
+        style.borderColor = border;
+        style.border.color = border;
+        style.border.width = borderWidth;
+        style.border.cornerRadius = radius;
+        return style;
+    };
+    auto textStyle = [](int size, const ayt::math::FVector4& color,
+                        bool bold) {
+        ayt::ui::WidgetStyle style =
+            ayt::ui::StyleBuilder::makeTextLabel();
+        style.textColor = color;
+        style.font.color = color;
+        style.font.fontSize = size;
+        style.font.bold = bold;
+        return style;
+    };
+
+    sheet->setStyle("__tme_root", surface(
+        {0.055f, 0.061f, 0.075f, 1.0f},
+        {0.055f, 0.061f, 0.075f, 1.0f}));
+    sheet->setStyle("__tme_titlebar", surface(
+        {0.082f, 0.090f, 0.108f, 1.0f},
+        {0.16f, 0.18f, 0.22f, 1.0f}));
+    sheet->setStyle("__tme_commandbar", surface(
+        {0.070f, 0.077f, 0.093f, 1.0f},
+        {0.15f, 0.17f, 0.20f, 1.0f}));
+    sheet->setStyle("__tme_sidebar", surface(
+        {0.073f, 0.080f, 0.096f, 1.0f},
+        {0.15f, 0.17f, 0.20f, 1.0f}, 1.0f));
+    sheet->setStyle("__tme_canvas", surface(
+        {0.095f, 0.104f, 0.123f, 1.0f},
+        {0.20f, 0.23f, 0.28f, 1.0f}, 1.0f, 5.0f));
+    sheet->setStyle("__tme_statusbar", surface(
+        {0.060f, 0.067f, 0.080f, 1.0f},
+        {0.14f, 0.16f, 0.19f, 1.0f}));
+
+    ayt::ui::WidgetStyle command = ayt::ui::StyleBuilder::makeButton();
+    command.backgroundColor = {0.14f, 0.15f, 0.18f, 1.0f};
+    command.borderColor = {0.24f, 0.27f, 0.32f, 1.0f};
+    command.border.color = command.borderColor;
+    command.border.width = 1.0f;
+    command.border.cornerRadius = 5.0f;
+    command.textColor = {0.84f, 0.87f, 0.92f, 1.0f};
+    command.font.color = command.textColor;
+    command.font.fontSize = 12;
+    command.backgroundStates.enabled = true;
+    command.backgroundStates.normal = command.backgroundColor;
+    command.backgroundStates.hovered = {0.19f, 0.21f, 0.25f, 1.0f};
+    command.backgroundStates.pressed = {0.20f, 0.39f, 0.62f, 1.0f};
+    command.backgroundStates.disabled = {0.10f, 0.11f, 0.13f, 1.0f};
+    command.backgroundTransition.enabled = true;
+    command.backgroundTransition.durationMs = 90.0f;
+    sheet->setStyle("__tme_command", command);
+    sheet->setStyle("color_picker_button", command);
+
+    ayt::ui::WidgetStyle primary = command;
+    primary.backgroundColor = {0.16f, 0.36f, 0.60f, 1.0f};
+    primary.backgroundStates.normal = primary.backgroundColor;
+    primary.backgroundStates.hovered = {0.19f, 0.43f, 0.70f, 1.0f};
+    primary.backgroundStates.pressed = {0.13f, 0.31f, 0.52f, 1.0f};
+    primary.borderColor = {0.33f, 0.58f, 0.86f, 1.0f};
+    primary.border.color = primary.borderColor;
+    sheet->setStyle("__tme_primary", primary);
+
+    ayt::ui::WidgetStyle menuAnchor = command;
+    menuAnchor.backgroundColor = {0.082f, 0.090f, 0.108f, 1.0f};
+    menuAnchor.backgroundStates.normal = menuAnchor.backgroundColor;
+    menuAnchor.backgroundStates.hovered = {0.16f, 0.18f, 0.22f, 1.0f};
+    menuAnchor.border.width = 0.0f;
+    sheet->setStyle("__tme_menu_anchor", menuAnchor);
+
+    ayt::ui::WidgetStyle input = surface(
+        {0.045f, 0.050f, 0.062f, 1.0f},
+        {0.22f, 0.25f, 0.30f, 1.0f}, 1.0f, 4.0f);
+    input.textColor = {0.86f, 0.89f, 0.94f, 1.0f};
+    input.font.color = input.textColor;
+    input.font.fontSize = 12;
+    sheet->setStyle("__tme_input", input);
+    sheet->setStyle("color_picker_input", input);
+    sheet->setStyle("color_picker_palette", input);
+
+    sheet->setStyle("__tme_heading", textStyle(
+        13, {0.92f, 0.94f, 0.98f, 1.0f}, true));
+    sheet->setStyle("__tme_title", textStyle(
+        16, {0.94f, 0.96f, 1.0f, 1.0f}, true));
+    sheet->setStyle("__tme_label", textStyle(
+        12, {0.70f, 0.74f, 0.80f, 1.0f}, false));
+    sheet->setStyle("__tme_muted", textStyle(
+        11, {0.52f, 0.57f, 0.65f, 1.0f}, false));
+    sheet->setStyle("__tme_accent", textStyle(
+        11, {0.40f, 0.68f, 0.98f, 1.0f}, true));
+    sheet->setStyle("__tme_mode", textStyle(
+        13, {0.38f, 0.76f, 1.0f, 1.0f}, true));
+    sheet->setStyle("__tme_mode_danger", textStyle(
+        13, {1.0f, 0.56f, 0.27f, 1.0f}, true));
+    ayt::ui::StyleManager::get().invalidateResolveCache();
 }
 
 } // namespace
@@ -34,6 +187,7 @@ TilemapEditorSession::~TilemapEditorSession()
 bool TilemapEditorSession::attach(ayt::ui::UIManager& ui)
 {
     detach();
+    installTilemapEditorStyles();
     _ui = &ui;
     auto* host = dynamic_cast<ayt::ui::Panel*>(ui.findById("canvas_host"));
     if (host == nullptr) {
@@ -42,39 +196,217 @@ bool TilemapEditorSession::attach(ayt::ui::UIManager& ui)
     }
     _canvas = new TilemapCanvas(_model);
     host->addChild(_canvas);
+    _canvas->setAtlasTextures(&_atlasTextures);
+    if (auto* previewHost = dynamic_cast<ayt::ui::Panel*>(
+            ui.findById("atlas_preview_host"))) {
+        _atlasImportPreview = new TileAtlasImportPreview();
+        previewHost->addChild(_atlasImportPreview);
+    }
+    if (auto* pickerHost = dynamic_cast<ayt::ui::Panel*>(
+            ui.findById("atlas_picker_host"))) {
+        _atlasPicker = new TileAtlasPicker();
+        pickerHost->addChild(_atlasPicker);
+        _atlasPicker->setOnTileSelected(
+            [this](uint32_t tileId) { selectTile(tileId); });
+        _atlasPicker->setOnStatus(
+            [this](const std::wstring& text) { setStatus(text); });
+    }
     _canvas->setOnEdited([this]() { syncAll(); });
     _canvas->setOnHoverChanged([this](TileCell cell) {
         if (cell.x < 0 || cell.y < 0
             || static_cast<uint32_t>(cell.x) >= _model.document().cols()
             || static_cast<uint32_t>(cell.y) >= _model.document().rows()) {
-            setStatus(L"Ready — LMB paint | RMB pick | MMB pan | Wheel zoom");
+            setStatus(L"Ready — LMB paint | Space+drag pan | Wheel zoom");
             return;
         }
         std::wostringstream out;
         out << L"Cell " << cell.x << L", " << cell.y << L"  Tile "
             << _model.document().tileAt(static_cast<uint32_t>(cell.x),
                                         static_cast<uint32_t>(cell.y));
+        const uint32_t terrainId = _model.document().terrainAt(
+            static_cast<uint32_t>(cell.x), static_cast<uint32_t>(cell.y));
+        if (terrainId != 0u) out << L"  Terrain " << terrainId;
         setStatus(out.str());
     });
     _canvas->setOnTilePicked([this](uint32_t tileId) { selectTile(tileId); });
+    _canvas->setOnColorSampled([this](const ayt::math::FVector4& color) {
+        if (_colorPicker != nullptr) {
+            _colorPicker->sampleColor(color);
+            setStatus(L"Color sampled from the canvas");
+        }
+    });
+    _canvas->setOnViewChanged([this](float zoomPercent) {
+        if (_ui == nullptr) {
+            return;
+        }
+        if (auto* label = dynamic_cast<ayt::ui::TextLabel*>(
+                _ui->findById("lbl_zoom"))) {
+            label->setText(std::to_wstring(
+                static_cast<int>(std::round(zoomPercent))) + L"%");
+        }
+    });
     wireChrome();
+    prepareAtlasImportModal();
     syncAll();
     _canvas->frameDocument();
-    setStatus(L"Ready — LMB paint | RMB pick | MMB pan | Wheel zoom");
+    setStatus(L"Ready — paint a tile or choose a tool");
     return true;
 }
 
 void TilemapEditorSession::detach()
 {
+    if (_colorPicker != nullptr) {
+        _colorPalettes = _colorPicker->paletteBanks();
+        _colorPicker->setOnPaletteChanged({});
+        _colorPicker->setOnColorInteractionStarted({});
+        _colorPicker->setOnColorChanged({});
+        _colorPicker->setOnColorCommitted({});
+        _colorPicker->setOnEyedropperRequested({});
+    }
     if (_canvas != nullptr) {
         ayt::ui::destroyWidgetTree(_canvas);
     }
+    if (_atlasImportModal != nullptr) {
+        ayt::ui::destroyWidgetTree(_atlasImportModal);
+    } else if (_atlasImportPreview != nullptr) {
+        ayt::ui::destroyWidgetTree(_atlasImportPreview);
+    }
+    if (_atlasPicker != nullptr) {
+        ayt::ui::destroyWidgetTree(_atlasPicker);
+    }
     _canvas = nullptr;
+    _atlasImportPreview = nullptr;
+    _atlasPicker = nullptr;
+    _atlasImportModal = nullptr;
     _status = nullptr;
     _palette = nullptr;
+    _assetTree = nullptr;
+    _layerList = nullptr;
+    _terrainList = nullptr;
+    _colorPicker = nullptr;
     _ui = nullptr;
     _deferred = DeferredAction::None;
     _ctrlDown = false;
+    _shiftDown = false;
+    _spaceDown = false;
+    _updatingAssetBrowser = false;
+    _updatingLayers = false;
+    _updatingTerrains = false;
+    _colorEditActive = false;
+}
+
+void TilemapEditorSession::prepareAtlasImportModal()
+{
+    if (_ui == nullptr || _atlasImportModal != nullptr) {
+        return;
+    }
+
+    auto find = [this](const char* id) -> ayt::ui::Widget* {
+        return _ui->findById(id);
+    };
+    ayt::ui::Widget* title = find("section_import");
+    ayt::ui::Widget* hint = find("lbl_import_hint");
+    ayt::ui::Widget* preview = find("atlas_preview_host");
+    ayt::ui::Widget* source = find("lbl_import_source");
+    ayt::ui::Widget* choose = find("btn_import_choose");
+    ayt::ui::Widget* tileSize = find("row_import_tile_size");
+    ayt::ui::Widget* margin = find("row_import_margin");
+    ayt::ui::Widget* spacing = find("row_import_spacing");
+    ayt::ui::Widget* first = find("row_import_first");
+    ayt::ui::Widget* folder = find("prop_import_folder");
+    ayt::ui::Widget* actions = find("row_import_actions");
+    ayt::ui::Widget* info = find("lbl_import_info");
+    ayt::ui::Widget* required[] = {
+        title, hint, preview, source, choose, tileSize, margin, spacing,
+        first, folder, actions, info};
+    if (std::any_of(std::begin(required), std::end(required),
+                    [](const ayt::ui::Widget* widget) {
+                        return widget == nullptr;
+                    })) {
+        setStatus(L"Tile-sheet import dialog could not be constructed");
+        return;
+    }
+
+    auto detachFromBox = [](ayt::ui::Widget* widget) {
+        if (auto* box = dynamic_cast<ayt::ui::BoxBase*>(
+                widget->getParent())) {
+            box->removeWidget(widget);
+        } else {
+            widget->detachFromParent();
+        }
+    };
+    for (ayt::ui::Widget* widget : required) {
+        detachFromBox(widget);
+    }
+
+    auto* content = new ayt::ui::VBox();
+    content->setStyleId("__tme_sidebar");
+    content->setSpacing(10.0f);
+    content->setPadding(16.0f, 14.0f, 16.0f, 16.0f);
+
+    auto* header = new ayt::ui::HBox();
+    header->setSpacing(8.0f);
+    header->addWidget(title, 0.0f);
+    auto* close = new ayt::ui::Button();
+    close->setText(L"Close");
+    close->setStyleId("__tme_command");
+    close->setOnClicked([this]() {
+        if (_atlasImportModal != nullptr) {
+            _atlasImportModal->closeModal();
+        }
+    });
+    header->addWidget(close, 72.0f);
+    content->addWidget(header, 32.0f);
+
+    auto* body = new ayt::ui::HBox();
+    body->setSpacing(14.0f);
+    auto* previewColumn = new ayt::ui::VBox();
+    previewColumn->setSpacing(8.0f);
+    auto* previewTitle = new ayt::ui::TextLabel();
+    previewTitle->setText(L"Slice preview — verify every grid edge before importing");
+    previewTitle->setStyleId("__tme_label");
+    previewColumn->addWidget(previewTitle, 24.0f);
+    previewColumn->addWidget(preview, 0.0f);
+    body->addWidget(previewColumn, 0.0f);
+
+    auto* controls = new ayt::ui::VBox();
+    controls->setSpacing(7.0f);
+    controls->addWidget(hint, 36.0f);
+    controls->addWidget(source, 28.0f);
+    controls->addWidget(choose, 32.0f);
+    controls->addWidget(tileSize, 32.0f);
+    controls->addWidget(margin, 32.0f);
+    controls->addWidget(spacing, 32.0f);
+    controls->addWidget(first, 32.0f);
+    controls->addWidget(folder, 32.0f);
+    controls->addWidget(info, 42.0f);
+    controls->addWidget(actions, 32.0f);
+    body->addWidget(controls, 330.0f);
+    content->addWidget(body, 0.0f);
+
+    _atlasImportModal = new ayt::ui::Modal();
+    _atlasImportModal->setDismissOnDimmerClick(false);
+    _atlasImportModal->setContentOwned(content);
+}
+
+void TilemapEditorSession::openAtlasImportDialog()
+{
+    if (_ui == nullptr || _atlasImportModal == nullptr) {
+        setStatus(L"Tile-sheet import dialog is unavailable");
+        return;
+    }
+    const ayt::math::FVector2 viewport = _ui->getClientSize();
+    const ayt::math::FVector2 size{
+        std::max(620.0f, std::min(1120.0f, viewport.x - 64.0f)),
+        std::max(480.0f, std::min(720.0f, viewport.y - 64.0f))};
+    _atlasImportModal->setSize(size);
+    _atlasImportModal->setLayoutPositionManaged(false);
+    _atlasImportModal->setPosition({
+        std::max(0.0f, (viewport.x - size.x) * 0.5f),
+        std::max(0.0f, (viewport.y - size.y) * 0.5f)});
+    _atlasImportModal->openModal();
+    _atlasImportModal->performLayout();
+    setStatus(L"Tile-sheet import — choose an image and verify the grid");
 }
 
 void TilemapEditorSession::wireChrome()
@@ -84,6 +416,43 @@ void TilemapEditorSession::wireChrome()
             button->setOnClicked(std::move(callback));
         }
     };
+    auto bindMenuItem = [this](const wchar_t* menuTitle,
+                               const wchar_t* itemText,
+                               std::function<void()> callback) {
+        auto* bar = dynamic_cast<ayt::ui::MenuBar*>(
+            _ui->findById("tilemap_menubar"));
+        if (bar == nullptr) {
+            return;
+        }
+        for (size_t menuIndex = 0; menuIndex < bar->getMenuCount();
+             ++menuIndex) {
+            if (bar->getMenuTitle(menuIndex) != menuTitle) {
+                continue;
+            }
+            ayt::ui::Menu* menu = bar->getMenu(menuIndex);
+            if (menu == nullptr) {
+                return;
+            }
+            for (size_t itemIndex = 0; itemIndex < menu->getItemCount();
+                 ++itemIndex) {
+                ayt::ui::MenuItem* item = menu->getItem(itemIndex);
+                if (item != nullptr && item->getText() == itemText) {
+                    item->setOnActivate(std::move(callback));
+                    return;
+                }
+            }
+        }
+    };
+    if (auto* bar = dynamic_cast<ayt::ui::MenuBar*>(
+            _ui->findById("tilemap_menubar"))) {
+        for (ayt::ui::Widget* child : bar->getChildren()) {
+            if (auto* anchor = dynamic_cast<ayt::ui::Button*>(child)) {
+                anchor->setStyleId("__tme_menu_anchor");
+                anchor->setPadding(10.0f, 4.0f, 10.0f, 4.0f);
+            }
+        }
+    }
+
     bind("btn_new", [this]() { newFromFields(); });
     bind("btn_open", [this]() { _deferred = DeferredAction::Open; });
     bind("btn_save", [this]() { _deferred = DeferredAction::Save; });
@@ -92,43 +461,285 @@ void TilemapEditorSession::wireChrome()
         if (_model.undo()) syncAll();
     });
     bind("btn_redo", [this]() {
-        if (_model.redo()) syncAll();
+        if (_model.redo()) {
+            syncAll();
+            setStatus(L"Redid last change");
+        } else {
+            setStatus(L"Nothing to redo");
+        }
     });
     bind("btn_pencil", [this]() { setTool(PaintTool::Pencil); });
     bind("btn_eraser", [this]() { setTool(PaintTool::Eraser); });
     bind("btn_fill", [this]() { setTool(PaintTool::FloodFill); });
+    bind("btn_rectangle", [this]() { setTool(PaintTool::Rectangle); });
+    bind("btn_terrain", [this]() {
+        if (_model.document().terrainDefinition(
+                _model.selectedTerrainId()) == nullptr) {
+            setStatus(L"Create or select a terrain rule first");
+            return;
+        }
+        setTool(PaintTool::Terrain);
+    });
     bind("btn_frame", [this]() { _canvas->frameDocument(); });
     bind("btn_grid", [this]() {
         _canvas->setShowGrid(!_canvas->showGrid());
+        syncViewButtons();
         setStatus(_canvas->showGrid() ? L"Grid shown" : L"Grid hidden");
     });
     bind("btn_collision_view", [this]() {
         _canvas->setShowCollision(!_canvas->showCollision());
+        syncViewButtons();
         setStatus(_canvas->showCollision()
             ? L"Collision overlay shown" : L"Collision overlay hidden");
     });
     bind("btn_apply_map", [this]() { applyMapSettings(); });
     bind("btn_select_tile", [this]() {
-        selectTile(readUInt("prop_selected", _model.selectedTileId()));
+        const uint32_t tileId = readUInt(
+            "prop_selected", _model.selectedTileId());
+        _model.ensureTileAsset(tileId, {}, _currentAssetFolder);
+        selectTile(tileId);
+        syncAll();
     });
     bind("btn_apply_collision", [this]() { applyCollision(); });
     bind("btn_apply_animation", [this]() { applyAnimation(); });
+    bind("btn_terrain_new", [this]() { beginNewTerrain(); });
+    bind("btn_terrain_save", [this]() { applyTerrainDefinition(); });
+    bind("btn_terrain_delete", [this]() { removeTerrainDefinition(); });
+    bind("btn_terrain_use", [this]() {
+        if (_model.document().terrainDefinition(
+                _model.selectedTerrainId()) != nullptr) {
+            setTool(PaintTool::Terrain);
+        } else {
+            setStatus(L"Create or select a terrain rule first");
+        }
+    });
+    bind("btn_layer_add", [this]() { addLayer(); });
+    bind("btn_layer_remove", [this]() {
+        if (_model.removeLayer(_model.document().activeLayerIndex())) {
+            syncAll();
+            setStatus(L"Layer removed");
+        } else {
+            setStatus(L"A tilemap must keep at least one layer");
+        }
+    });
+    bind("btn_layer_up", [this]() {
+        if (_model.moveLayer(_model.document().activeLayerIndex(), 1)) {
+            syncAll();
+            setStatus(L"Layer moved toward the foreground");
+        }
+    });
+    bind("btn_layer_down", [this]() {
+        if (_model.moveLayer(_model.document().activeLayerIndex(), -1)) {
+            syncAll();
+            setStatus(L"Layer moved toward the background");
+        }
+    });
+    bind("btn_layer_visible", [this]() {
+        const size_t index = _model.document().activeLayerIndex();
+        if (_model.document().layerCount() > index
+            && _model.setLayerVisible(
+                index, !_model.document().layers()[index].visible)) {
+            syncAll();
+        }
+    });
+    bind("btn_layer_rename", [this]() { renameLayer(); });
+    bind("btn_asset_add_folder", [this]() { addAssetFolder(); });
+    bind("btn_asset_move_here", [this]() {
+        moveSelectedTileToCurrentFolder();
+    });
+    bind("btn_import_sheet", [this]() {
+        openAtlasImportDialog();
+    });
+    bind("btn_atlas_frame", [this]() {
+        if (_atlasPicker != nullptr) _atlasPicker->frameAtlas();
+    });
+    bind("btn_import_choose", [this]() {
+        _deferred = DeferredAction::ChooseAtlas;
+    });
+    bind("btn_import_skip_empty", [this]() {
+        _skipEmptyAtlasCells = !_skipEmptyAtlasCells;
+        if (auto* button = dynamic_cast<ayt::ui::Button*>(
+                _ui->findById("btn_import_skip_empty"))) {
+            button->setText(_skipEmptyAtlasCells
+                ? L"Skip Empty: On" : L"Skip Empty: Off");
+            button->setStyleId(_skipEmptyAtlasCells
+                ? "__tme_primary" : "__tme_command");
+        }
+        updateAtlasImportPreview();
+    });
+    bind("btn_import_commit", [this]() { commitAtlasImport(); });
+    bind("btn_tint_reset", [this]() {
+        if (_model.setTileAssetTint(
+                _model.selectedTileId(), 0xffffffffu)) {
+            syncAll();
+            setStatus(L"Tile render tint reset to unchanged");
+        }
+    });
+
+    bindMenuItem(L"File", L"New", [this]() { newFromFields(); });
+    bindMenuItem(L"File", L"Open", [this]() {
+        _deferred = DeferredAction::Open;
+    });
+    bindMenuItem(L"File", L"Save", [this]() {
+        _deferred = DeferredAction::Save;
+    });
+    bindMenuItem(L"File", L"Save As", [this]() {
+        _deferred = DeferredAction::SaveAs;
+    });
+    bindMenuItem(L"Edit", L"Undo", [this]() {
+        if (_model.undo()) syncAll();
+    });
+    bindMenuItem(L"Edit", L"Redo", [this]() {
+        if (_model.redo()) {
+            syncAll();
+            setStatus(L"Redid last change");
+        } else {
+            setStatus(L"Nothing to redo");
+        }
+    });
+    bindMenuItem(L"View", L"Frame Map", [this]() {
+        _canvas->frameDocument();
+    });
+    bindMenuItem(L"View", L"Toggle Grid", [this]() {
+        _canvas->setShowGrid(!_canvas->showGrid());
+        syncViewButtons();
+    });
+    bindMenuItem(L"View", L"Toggle Collision", [this]() {
+        _canvas->setShowCollision(!_canvas->showCollision());
+        syncViewButtons();
+    });
 
     _status = dynamic_cast<ayt::ui::TextLabel*>(_ui->findById("lbl_status"));
+    _assetTree = dynamic_cast<ayt::ui::TreeView*>(
+        _ui->findById("tree_tile_assets"));
     _palette = dynamic_cast<ayt::ui::TileView*>(_ui->findById("tile_palette"));
-    if (_palette != nullptr) {
-        std::vector<std::wstring> items;
-        items.reserve(256u);
-        for (uint32_t i = 0; i < 256u; ++i) {
-            items.push_back(L"Tile " + std::to_wstring(i));
+    _layerList = dynamic_cast<ayt::ui::ListView*>(
+        _ui->findById("layer_list"));
+    _terrainList = dynamic_cast<ayt::ui::ListView*>(
+        _ui->findById("terrain_list"));
+    _colorPicker = dynamic_cast<ayt::ui::ColorPicker*>(
+        _ui->findById("tile_color_picker"));
+
+    if (_assetTree != nullptr) {
+        _assetTree->setItemHeight(22.0f);
+        _assetTree->setOnSelectionChanged([this](int index) {
+            if (_updatingAssetBrowser || index < 0
+                || index >= static_cast<int>(_assetFolderFlatPaths.size())) {
+                return;
+            }
+            _currentAssetFolder = _assetFolderFlatPaths[index];
+            refreshAssetList();
+        });
+        _assetTree->setOnExpandToggled([this](int index, bool expanded) {
+            if (index < 0
+                || index >= static_cast<int>(_assetFolderFlatPaths.size())) {
+                return;
+            }
+            const std::string path = _assetFolderFlatPaths[index];
+            for (size_t i = 0u; i < _assetFolderSourcePaths.size(); ++i) {
+                if (_assetFolderSourcePaths[i] == path) {
+                    _assetFolderExpanded[i] = expanded;
+                    break;
+                }
+            }
+            rebuildAssetFolderMapping();
+        });
+    }
+    if (auto* search = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("asset_search"))) {
+        search->setOnTextChanged(
+            [this](const std::wstring&) { refreshAssetList(); });
+    }
+    constexpr const char* importGridFields[] = {
+        "prop_import_tile_w", "prop_import_tile_h",
+        "prop_import_margin_x", "prop_import_margin_y",
+        "prop_import_spacing_x", "prop_import_spacing_y"};
+    for (const char* id : importGridFields) {
+        if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+                _ui->findById(id))) {
+            input->setOnTextChanged(
+                [this](const std::wstring&) { updateAtlasImportPreview(); });
         }
-        _palette->setTileSize({72.0f, 58.0f});
-        _palette->setLabelHeight(24.0f);
-        _palette->setItems(items);
-        _palette->setSelectedIndex(static_cast<int>(_model.selectedTileId()));
+    }
+    if (_palette != nullptr) {
+        _palette->setTileSize({96.0f, 92.0f});
+        _palette->setTileSpacing(6.0f);
+        _palette->setContentPadding(4.0f);
+        _palette->setLabelHeight(28.0f);
+        _palette->setInfoStripHeight(14.0f);
+        _palette->setThumbnailAspectRatio(1.0f);
         _palette->setOnSelectionChanged([this](int index) {
-            if (index >= 0) {
-                selectTile(static_cast<uint32_t>(index));
+            if (!_updatingAssetBrowser && index >= 0
+                && index < static_cast<int>(_visibleTileIds.size())) {
+                selectTile(_visibleTileIds[index]);
+            }
+        });
+    }
+    if (_layerList != nullptr) {
+        _layerList->setItemHeight(24.0f);
+        _layerList->setOnSelectionChanged([this](int index) {
+            if (_updatingLayers || index < 0) {
+                return;
+            }
+            if (_model.setActiveLayer(static_cast<size_t>(index))) {
+                syncLayers();
+                syncCanvasHeader();
+                if (_canvas != nullptr) _canvas->markDirty();
+            }
+        });
+    }
+    if (_terrainList != nullptr) {
+        _terrainList->setItemHeight(24.0f);
+        _terrainList->setOnSelectionChanged([this](int index) {
+            if (_updatingTerrains || index < 0
+                || index >= static_cast<int>(_visibleTerrainIds.size())) {
+                return;
+            }
+            _model.setSelectedTerrainId(_visibleTerrainIds[index]);
+            syncTerrains();
+            syncCanvasHeader();
+        });
+    }
+    if (_colorPicker != nullptr) {
+        if (!_colorPalettes.empty()) {
+            _colorPicker->setPaletteBanks(_colorPalettes);
+        }
+        _colorPicker->setOnPaletteChanged(
+            [this](const std::vector<ayt::ui::ColorPaletteBank>& palettes) {
+                _colorPalettes = palettes;
+                if (_paletteUpdater) {
+                    _paletteUpdater(_colorPalettes);
+                }
+            });
+        _colorPicker->setOnColorInteractionStarted([this]() {
+            if (!_colorEditActive) {
+                _model.beginGesture();
+                _colorEditActive = true;
+            }
+        });
+        _colorPicker->setOnColorChanged(
+            [this](const ayt::math::FVector4& color) {
+                if (!_colorEditActive) {
+                    _model.beginGesture();
+                    _colorEditActive = true;
+                }
+                _model.document().setTileAssetTint(
+                    _model.selectedTileId(), packPreviewColor(color));
+                refreshPalettePresentation();
+                if (_canvas != nullptr) _canvas->markDirty();
+            });
+        _colorPicker->setOnColorCommitted(
+            [this](const ayt::math::FVector4&) {
+                if (_colorEditActive) {
+                    _model.endGesture();
+                    _colorEditActive = false;
+                    syncAll();
+                }
+            });
+        _colorPicker->setOnEyedropperRequested([this]() {
+            if (_canvas != nullptr) {
+                _canvas->beginColorSample();
+                setStatus(L"Eyedropper: click a tile on the canvas");
             }
         });
     }
@@ -149,6 +760,8 @@ void TilemapEditorSession::pumpDeferred()
     } else if (action == DeferredAction::SaveAs && _savePicker) {
         const std::string path = _savePicker();
         if (!path.empty()) saveAs(path);
+    } else if (action == DeferredAction::ChooseAtlas) {
+        chooseAtlasSource();
     }
 }
 
@@ -249,32 +862,276 @@ void TilemapEditorSession::applyAnimation()
     setStatus(L"Animation updated for tile " + std::to_wstring(tileId));
 }
 
+bool TilemapEditorSession::parseTerrainRules(
+    const std::wstring& text, std::vector<AutoTileRule>& rules) const
+{
+    rules.clear();
+    const auto trim = [](std::wstring value) {
+        const size_t first = value.find_first_not_of(L" \t\r\n");
+        if (first == std::wstring::npos) return std::wstring{};
+        const size_t last = value.find_last_not_of(L" \t\r\n");
+        return value.substr(first, last - first + 1u);
+    };
+    size_t start = 0u;
+    while (start <= text.size()) {
+        const size_t end = text.find_first_of(L",;\n", start);
+        std::wstring token = trim(text.substr(start,
+            end == std::wstring::npos ? std::wstring::npos : end - start));
+        if (!token.empty()) {
+            size_t separator = token.find(L':');
+            if (separator == std::wstring::npos) separator = token.find(L'=');
+            if (separator == std::wstring::npos) return false;
+            const std::wstring matcher = trim(token.substr(0u, separator));
+            const std::wstring output = trim(token.substr(separator + 1u));
+            if (matcher.empty() || output.empty()) return false;
+
+            AutoTileRule rule;
+            const bool pattern = matcher.size() == 8u
+                && std::all_of(matcher.begin(), matcher.end(),
+                    [](wchar_t character) {
+                        return character == L'0' || character == L'1'
+                            || character == L'*' || character == L'?';
+                    });
+            if (pattern) {
+                rule.matchMask = 0u;
+                rule.neighborMask = 0u;
+                for (size_t bit = 0u; bit < matcher.size(); ++bit) {
+                    if (matcher[bit] == L'*' || matcher[bit] == L'?') continue;
+                    rule.matchMask = static_cast<uint8_t>(
+                        rule.matchMask | (1u << bit));
+                    if (matcher[bit] == L'1') {
+                        rule.neighborMask = static_cast<uint8_t>(
+                            rule.neighborMask | (1u << bit));
+                    }
+                }
+            } else {
+                try {
+                    size_t read = 0u;
+                    const unsigned long mask = std::stoul(matcher, &read, 0);
+                    if (read != matcher.size() || mask > 0xffu) return false;
+                    rule.matchMask = 0xffu;
+                    rule.neighborMask = static_cast<uint8_t>(mask);
+                } catch (...) {
+                    return false;
+                }
+            }
+            try {
+                size_t read = 0u;
+                const unsigned long tileId = std::stoul(output, &read, 0);
+                if (read != output.size()
+                    || tileId > (std::numeric_limits<uint32_t>::max)()) {
+                    return false;
+                }
+                rule.tileId = static_cast<uint32_t>(tileId);
+            } catch (...) {
+                return false;
+            }
+            rules.push_back(rule);
+        }
+        if (end == std::wstring::npos) break;
+        start = end + 1u;
+    }
+    return true;
+}
+
+std::wstring TilemapEditorSession::terrainRulesText(
+    const TerrainDefinition& terrain) const
+{
+    std::wostringstream text;
+    for (size_t ruleIndex = 0u; ruleIndex < terrain.rules.size();
+         ++ruleIndex) {
+        if (ruleIndex > 0u) text << L", ";
+        const AutoTileRule& rule = terrain.rules[ruleIndex];
+        for (size_t bit = 0u; bit < 8u; ++bit) {
+            const uint8_t bitValue = static_cast<uint8_t>(1u << bit);
+            text << ((rule.matchMask & bitValue) == 0u ? L'*'
+                : (rule.neighborMask & bitValue) != 0u ? L'1' : L'0');
+        }
+        text << L":" << rule.tileId;
+    }
+    return text.str();
+}
+
+void TilemapEditorSession::syncTerrains()
+{
+    if (_terrainList == nullptr || _ui == nullptr) return;
+    _visibleTerrainIds.clear();
+    std::vector<std::wstring> items;
+    for (const auto& [terrainId, terrain] : _model.document().terrains()) {
+        _visibleTerrainIds.push_back(terrainId);
+        items.push_back(wideUtf8(terrain.name) + L"  ·  ID "
+                        + std::to_wstring(terrainId));
+    }
+    uint32_t selectedId = _model.selectedTerrainId();
+    if (_model.document().terrainDefinition(selectedId) == nullptr) {
+        selectedId = _visibleTerrainIds.empty() ? 0u : _visibleTerrainIds[0];
+        _model.setSelectedTerrainId(selectedId);
+    }
+    if (selectedId == 0u && _model.tool() == PaintTool::Terrain) {
+        _model.setTool(PaintTool::Pencil);
+    }
+    _updatingTerrains = true;
+    _terrainList->setItems(items);
+    const auto selected = std::find(_visibleTerrainIds.begin(),
+                                    _visibleTerrainIds.end(), selectedId);
+    _terrainList->setSelectedIndex(selected == _visibleTerrainIds.end()
+        ? -1 : static_cast<int>(std::distance(
+            _visibleTerrainIds.begin(), selected)));
+    _updatingTerrains = false;
+
+    auto setText = [this](const char* id, const std::wstring& value) {
+        if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+                _ui->findById(id))) input->setText(value);
+    };
+    const TerrainDefinition* terrain =
+        _model.document().terrainDefinition(selectedId);
+    if (terrain == nullptr) {
+        uint32_t nextId = 1u;
+        while (_model.document().terrainDefinition(nextId) != nullptr) ++nextId;
+        writeUInt("prop_terrain_id", nextId);
+        setText("prop_terrain_name", L"Terrain " + std::to_wstring(nextId));
+        writeUInt("prop_terrain_fallback", _model.selectedTileId());
+        setText("prop_terrain_rules", L"");
+        return;
+    }
+    writeUInt("prop_terrain_id", terrain->terrainId);
+    setText("prop_terrain_name", wideUtf8(terrain->name));
+    writeUInt("prop_terrain_fallback", terrain->fallbackTileId);
+    setText("prop_terrain_rules", terrainRulesText(*terrain));
+}
+
+void TilemapEditorSession::beginNewTerrain()
+{
+    uint32_t nextId = 1u;
+    while (_model.document().terrainDefinition(nextId) != nullptr) ++nextId;
+    _model.setSelectedTerrainId(0u);
+    if (_model.tool() == PaintTool::Terrain) {
+        _model.setTool(PaintTool::Pencil);
+        syncToolButtons();
+        syncCanvasHeader();
+        if (_canvas != nullptr) _canvas->markDirty();
+    }
+    _updatingTerrains = true;
+    if (_terrainList != nullptr) _terrainList->setSelectedIndex(-1);
+    _updatingTerrains = false;
+    writeUInt("prop_terrain_id", nextId);
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_terrain_name"))) {
+        input->setText(L"Terrain " + std::to_wstring(nextId));
+    }
+    writeUInt("prop_terrain_fallback", _model.selectedTileId());
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_terrain_rules"))) input->setText(L"");
+    setStatus(L"New terrain: enter rules, then save");
+}
+
+void TilemapEditorSession::applyTerrainDefinition()
+{
+    const uint32_t terrainId = readUInt("prop_terrain_id", 0u);
+    if (terrainId == 0u) {
+        setStatus(L"Terrain ID 0 is reserved for no terrain");
+        return;
+    }
+    TerrainDefinition definition;
+    definition.terrainId = terrainId;
+    definition.fallbackTileId = readUInt(
+        "prop_terrain_fallback", _model.selectedTileId());
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_terrain_name"))) {
+        definition.name = utf8(input->getText());
+    }
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_terrain_rules"))) {
+        if (!parseTerrainRules(input->getText(), definition.rules)) {
+            setStatus(L"Rule format: 8-bit pattern:tile, e.g. 1*0*****:12");
+            return;
+        }
+    }
+    const bool changed = _model.setTerrainDefinition(std::move(definition));
+    _model.setSelectedTerrainId(terrainId);
+    syncAll();
+    setTool(PaintTool::Terrain);
+    setStatus(changed ? L"Terrain saved; auto terrain brush active"
+                      : L"Terrain unchanged; auto terrain brush active");
+}
+
+void TilemapEditorSession::removeTerrainDefinition()
+{
+    const uint32_t terrainId = _model.selectedTerrainId();
+    if (_model.removeTerrainDefinition(terrainId)) {
+        syncAll();
+        setStatus(L"Terrain rule removed; resolved tiles kept as manual tiles");
+    } else {
+        setStatus(L"Select a terrain rule to remove");
+    }
+}
+
 void TilemapEditorSession::setTool(PaintTool tool)
 {
+    if (tool == PaintTool::Terrain
+        && _model.document().terrainDefinition(
+            _model.selectedTerrainId()) == nullptr) {
+        setStatus(L"Create or select a terrain rule first");
+        return;
+    }
     _model.setTool(tool);
+    syncToolButtons();
+    syncCanvasHeader();
+    if (_canvas != nullptr) _canvas->markDirty();
     switch (tool) {
     case PaintTool::Pencil: setStatus(L"Tool: Pencil (P)"); break;
     case PaintTool::Eraser: setStatus(L"Tool: Eraser (E)"); break;
     case PaintTool::FloodFill: setStatus(L"Tool: Flood fill (F)"); break;
+    case PaintTool::Rectangle: setStatus(L"Tool: Rectangle (R)"); break;
+    case PaintTool::Terrain: setStatus(L"Tool: Auto terrain (T)"); break;
     }
 }
 
 void TilemapEditorSession::selectTile(uint32_t tileId)
 {
+    const bool leftEraser = _model.tool() == PaintTool::Eraser;
     _model.setSelectedTileId(tileId);
-    if (_palette != nullptr && tileId < _palette->getItemCount()) {
-        _palette->setSelectedIndex(static_cast<int>(tileId));
+    if (leftEraser) {
+        _model.setTool(PaintTool::Pencil);
+        syncToolButtons();
+    }
+    if (_palette != nullptr) {
+        const auto found = std::find(
+            _visibleTileIds.begin(), _visibleTileIds.end(), tileId);
+        if (found != _visibleTileIds.end()) {
+            _updatingAssetBrowser = true;
+            _palette->setSelectedIndex(static_cast<int>(std::distance(
+                _visibleTileIds.begin(), found)));
+            _updatingAssetBrowser = false;
+        }
     }
     writeUInt("prop_selected", tileId);
     syncMetadataFields();
-    setStatus(L"Selected tile " + std::to_wstring(tileId));
+    syncCanvasHeader();
+    refreshPalettePresentation();
+    syncAtlasPicker();
+    syncColorPicker();
+    if (_canvas != nullptr) {
+        _canvas->markDirty();
+    }
+    setStatus(L"Selected tile " + std::to_wstring(tileId)
+        + (leftEraser ? L" — switched from Eraser to Pencil" : L""));
 }
 
 void TilemapEditorSession::syncAll()
 {
+    syncAtlasTextures();
     syncMapFields();
     writeUInt("prop_selected", _model.selectedTileId());
     syncMetadataFields();
+    syncTerrains();
+    syncToolButtons();
+    syncViewButtons();
+    syncCanvasHeader();
+    syncLayers();
+    refreshAssetBrowser();
+    syncColorPicker();
+    refreshPalettePresentation();
     refreshTitle();
     if (_canvas != nullptr) _canvas->markDirty();
 }
@@ -295,6 +1152,262 @@ void TilemapEditorSession::syncMetadataFields()
     if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
             _ui->findById("prop_animation"))) {
         input->setText(animationText(_model.selectedTileId()));
+    }
+}
+
+void TilemapEditorSession::syncToolButtons()
+{
+    if (_ui == nullptr) {
+        return;
+    }
+    struct ToolButton {
+        const char* id;
+        PaintTool tool;
+    };
+    constexpr ToolButton buttons[] = {
+        {"btn_pencil", PaintTool::Pencil},
+        {"btn_eraser", PaintTool::Eraser},
+        {"btn_fill", PaintTool::FloodFill},
+        {"btn_rectangle", PaintTool::Rectangle},
+        {"btn_terrain", PaintTool::Terrain},
+    };
+    for (const ToolButton& entry : buttons) {
+        if (auto* button = dynamic_cast<ayt::ui::Button*>(
+                _ui->findById(entry.id))) {
+            button->setStyleId(
+                entry.tool == _model.tool()
+                    ? "__tme_primary" : "__tme_command");
+        }
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_undo"))) {
+        button->setEnabled(_model.canUndo());
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_redo"))) {
+        button->setEnabled(_model.canRedo());
+    }
+}
+
+void TilemapEditorSession::syncViewButtons()
+{
+    if (_ui == nullptr || _canvas == nullptr) {
+        return;
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_grid"))) {
+        button->setStyleId(
+            _canvas->showGrid() ? "__tme_primary" : "__tme_command");
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_collision_view"))) {
+        button->setStyleId(
+            _canvas->showCollision() ? "__tme_primary" : "__tme_command");
+    }
+}
+
+void TilemapEditorSession::syncCanvasHeader()
+{
+    if (_ui == nullptr) {
+        return;
+    }
+    if (auto* label = dynamic_cast<ayt::ui::TextLabel*>(
+            _ui->findById("lbl_canvas_meta"))) {
+        std::wostringstream text;
+        text << _model.document().cols() << L" × "
+             << _model.document().rows() << L" cells  ·  "
+             << _model.document().tileWidth() << L" × "
+             << _model.document().tileHeight() << L" px";
+        label->setText(text.str());
+    }
+    if (auto* label = dynamic_cast<ayt::ui::TextLabel*>(
+            _ui->findById("lbl_selected_summary"))) {
+        switch (_model.tool()) {
+        case PaintTool::Pencil:
+            label->setText(L"MODE: PENCIL  ·  Tile "
+                + std::to_wstring(_model.selectedTileId()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::Eraser:
+            label->setText(L"MODE: ERASER  ·  CLEARS CELLS");
+            label->setStyleId("__tme_mode_danger");
+            break;
+        case PaintTool::FloodFill:
+            label->setText(L"MODE: FILL  ·  Tile "
+                + std::to_wstring(_model.selectedTileId()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::Rectangle:
+            label->setText(L"MODE: RECTANGLE  ·  Tile "
+                + std::to_wstring(_model.selectedTileId()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::Terrain:
+            label->setText(L"MODE: TERRAIN  ·  Terrain "
+                + std::to_wstring(_model.selectedTerrainId()));
+            label->setStyleId("__tme_mode");
+            break;
+        }
+    }
+}
+
+void TilemapEditorSession::refreshPalettePresentation()
+{
+    if (_palette == nullptr) {
+        return;
+    }
+    _palette->setCellBinder([this](
+        ayt::ui::TileCell& cell, int index, const std::wstring&) {
+        if (index < 0) {
+            return;
+        }
+        if (index >= static_cast<int>(_visibleTileIds.size())) {
+            return;
+        }
+        const uint32_t tileId = _visibleTileIds[index];
+        const TileAssetEntry* asset = _model.document().tileAsset(tileId);
+        cell.setText(asset == nullptr
+            ? L"Tile " + std::to_wstring(tileId)
+            : wideUtf8(asset->name));
+        cell.setSecondaryText(
+            L"ID " + std::to_wstring(tileId));
+        const ayt::math::FVector4 accent =
+            asset != nullptr && asset->atlasId != 0u
+            ? ayt::math::FVector4{0.30f, 0.58f, 0.88f, 1.0f}
+            : placeholderTileColor(tileId);
+        cell.setAccentColor(accent);
+        cell.setInfoStrip(asset != nullptr && asset->atlasId != 0u
+                              ? L"Image" : L"Tile", accent,
+                          {1.0f, 1.0f, 1.0f, 1.0f});
+
+        bool hasImportedThumbnail = false;
+        if (asset != nullptr && asset->atlasId != 0u) {
+            const TileAtlasSource* atlas =
+                _model.document().tileAtlas(asset->atlasId);
+            const auto texture = _atlasTextures.find(asset->atlasId);
+            if (atlas != nullptr && atlas->imageWidth != 0u
+                && atlas->imageHeight != 0u
+                && texture != _atlasTextures.end()
+                && texture->second.isValid()) {
+                cell.setThumbnail(texture->second);
+                cell.setThumbnailUV(atlasTileUv(*asset, *atlas));
+                hasImportedThumbnail = true;
+            }
+        }
+        if (!hasImportedThumbnail && _paletteTexture.isValid()) {
+            constexpr float grid = 16.0f;
+            constexpr float inset = 0.10f;
+            const uint32_t previewIndex = tileId % 256u;
+            const float col = static_cast<float>(previewIndex % 16u);
+            const float row = static_cast<float>(previewIndex / 16u);
+            cell.setThumbnail(_paletteTexture);
+            cell.setThumbnailUV({
+                (col + inset) / grid, (row + inset) / grid,
+                (col + 1.0f - inset) / grid,
+                (row + 1.0f - inset) / grid});
+        } else if (!hasImportedThumbnail) {
+            cell.clearThumbnail();
+        }
+
+        std::wstring badge;
+        if (_model.document().collisionFlagsFor(tileId) != 0u) {
+            badge = L"C";
+        }
+        if (_model.document().animations().contains(tileId)) {
+            badge += badge.empty() ? L"A" : L"+A";
+        }
+        cell.setBadgeText(badge);
+        cell.setCornerMarkerVisible(
+            _model.document().animations().contains(tileId));
+        cell.setCornerMarkerColor({1.0f, 0.68f, 0.18f, 1.0f});
+    });
+}
+
+void TilemapEditorSession::syncLayers()
+{
+    if (_layerList == nullptr) {
+        return;
+    }
+    std::vector<std::wstring> items;
+    items.reserve(_model.document().layerCount());
+    for (size_t i = 0u; i < _model.document().layerCount(); ++i) {
+        const TilemapLayer& layer = _model.document().layers()[i];
+        std::wostringstream label;
+        label << (layer.visible ? L"[on]  " : L"[off] ")
+              << (i + 1u) << L"  " << wideUtf8(layer.name);
+        items.push_back(label.str());
+    }
+    _updatingLayers = true;
+    _layerList->setItems(items);
+    _layerList->setSelectedIndex(static_cast<int>(
+        _model.document().activeLayerIndex()));
+    _updatingLayers = false;
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_layer_name"))) {
+        input->setText(wideUtf8(_model.document().layers()[
+            _model.document().activeLayerIndex()].name));
+    }
+}
+
+void TilemapEditorSession::addLayer()
+{
+    std::string name;
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_layer_name"))) {
+        name = utf8(input->getText());
+    }
+    if (_model.addLayer(std::move(name))) {
+        syncAll();
+        setStatus(L"Layer added");
+    } else {
+        setStatus(L"Layer name must be unique");
+    }
+}
+
+void TilemapEditorSession::renameLayer()
+{
+    auto* input = dynamic_cast<ayt::ui::TextInput*>(
+        _ui->findById("prop_layer_name"));
+    if (input != nullptr && _model.renameLayer(
+            _model.document().activeLayerIndex(), utf8(input->getText()))) {
+        syncAll();
+        setStatus(L"Layer renamed");
+    } else {
+        setStatus(L"Layer name must be non-empty and unique");
+    }
+}
+
+void TilemapEditorSession::addAssetFolder()
+{
+    auto* input = dynamic_cast<ayt::ui::TextInput*>(
+        _ui->findById("prop_asset_folder"));
+    if (input == nullptr || input->getText().empty()) {
+        setStatus(L"Enter a folder name");
+        return;
+    }
+    std::string requested = utf8(input->getText());
+    if (requested.rfind("Tiles", 0u) != 0u) {
+        requested = _currentAssetFolder + "/" + requested;
+    }
+    requested = TilemapDocument::normalizeAssetFolder(std::move(requested));
+    if (_model.addAssetFolder(requested)) {
+        _currentAssetFolder = requested;
+        input->setText(L"");
+        syncAll();
+        setStatus(L"Virtual tile folder added");
+    } else {
+        setStatus(L"That virtual folder already exists");
+    }
+}
+
+void TilemapEditorSession::moveSelectedTileToCurrentFolder()
+{
+    const uint32_t tileId = _model.selectedTileId();
+    if (_model.moveTileAsset(tileId, _currentAssetFolder)) {
+        syncAll();
+        setStatus(L"Tile moved to " + wideUtf8(_currentAssetFolder));
+    } else {
+        setStatus(L"Tile is already in this folder");
     }
 }
 
@@ -338,17 +1451,46 @@ bool TilemapEditorSession::onKeyDown(int keyCode)
         _ctrlDown = true;
         return false;
     }
+    if (keyCode == ayt::ui::UIKey_Shift) {
+        _shiftDown = true;
+        return false;
+    }
     if (_ctrlDown && keyCode == ayt::ui::UIKey_S) {
         _deferred = DeferredAction::Save;
         return true;
     }
     if (focusedTextInput()) return false;
+    if (keyCode == ayt::ui::UIKey_Space) {
+        _spaceDown = true;
+        if (_canvas != nullptr) _canvas->setSpacePan(true);
+        setStatus(L"Pan mode — drag the canvas");
+        return true;
+    }
+    if (_ctrlDown && _shiftDown && keyCode == ayt::ui::UIKey_Z) {
+        if (_model.redo()) {
+            syncAll();
+            setStatus(L"Redid last change");
+        } else {
+            setStatus(L"Nothing to redo");
+        }
+        return true;
+    }
     if (_ctrlDown && keyCode == ayt::ui::UIKey_Z) {
-        if (_model.undo()) syncAll();
+        if (_model.undo()) {
+            syncAll();
+            setStatus(L"Undid last change");
+        } else {
+            setStatus(L"Nothing to undo");
+        }
         return true;
     }
     if (_ctrlDown && keyCode == ayt::ui::UIKey_Y) {
-        if (_model.redo()) syncAll();
+        if (_model.redo()) {
+            syncAll();
+            setStatus(L"Redid last change");
+        } else {
+            setStatus(L"Nothing to redo");
+        }
         return true;
     }
     if (keyCode == ayt::ui::UIKey_P) {
@@ -363,6 +1505,19 @@ bool TilemapEditorSession::onKeyDown(int keyCode)
         setTool(PaintTool::FloodFill);
         return true;
     }
+    if (keyCode == ayt::ui::UIKey_R) {
+        setTool(PaintTool::Rectangle);
+        return true;
+    }
+    if (keyCode == ayt::ui::UIKey_T) {
+        if (_model.document().terrainDefinition(
+                _model.selectedTerrainId()) != nullptr) {
+            setTool(PaintTool::Terrain);
+        } else {
+            setStatus(L"Create or select a terrain rule first");
+        }
+        return true;
+    }
     if (keyCode == ayt::ui::UIKey_Home) {
         _canvas->frameDocument();
         return true;
@@ -373,6 +1528,11 @@ bool TilemapEditorSession::onKeyDown(int keyCode)
 void TilemapEditorSession::onKeyUp(int keyCode)
 {
     if (keyCode == ayt::ui::UIKey_Control) _ctrlDown = false;
+    if (keyCode == ayt::ui::UIKey_Shift) _shiftDown = false;
+    if (keyCode == ayt::ui::UIKey_Space) {
+        _spaceDown = false;
+        if (_canvas != nullptr) _canvas->setSpacePan(false);
+    }
 }
 
 uint32_t TilemapEditorSession::readUInt(const char* id,

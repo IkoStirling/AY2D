@@ -1,5 +1,7 @@
 #include "TilemapCanvas.h"
 
+#include "TilemapVisuals.h"
+
 #include <AYUI/IRenderBackend.h>
 
 #include <algorithm>
@@ -18,6 +20,19 @@ ayt::math::FRectangle normalizedRect(ayt::math::FVector2 a,
         offset.y + std::min(a.y, b.y),
         offset.x + std::max(a.x, b.x),
         offset.y + std::max(a.y, b.y)};
+}
+
+ayt::math::FRectangle insetRect(const ayt::math::FRectangle& rect,
+                                float inset)
+{
+    return {rect.minX + inset, rect.minY + inset,
+            rect.maxX - inset, rect.maxY - inset};
+}
+
+ayt::math::FVector4 withAlpha(ayt::math::FVector4 color, float alpha)
+{
+    color.w = alpha;
+    return color;
 }
 
 } // namespace
@@ -45,6 +60,7 @@ void TilemapCanvas::frameDocument()
     _viewport.setGrid(static_cast<float>(doc.tileWidth()),
                       static_cast<float>(doc.tileHeight()));
     _cameraInitialized = true;
+    notifyViewChanged();
     markDirty();
 }
 
@@ -68,6 +84,58 @@ bool TilemapCanvas::isInDocument(TileCell cell) const noexcept
         && static_cast<uint32_t>(cell.y) < _model.document().rows();
 }
 
+uint32_t TilemapCanvas::visibleTileAt(TileCell cell) const noexcept
+{
+    if (!isInDocument(cell)) {
+        return _model.document().defaultTileId();
+    }
+    const TilemapDocument& document = _model.document();
+    uint32_t result = document.defaultTileId();
+    for (size_t layer = 0u; layer < document.layerCount(); ++layer) {
+        if (!document.layers()[layer].visible) {
+            continue;
+        }
+        const uint32_t candidate = document.tileAtLayer(
+            layer, static_cast<uint32_t>(cell.x),
+            static_cast<uint32_t>(cell.y));
+        if (candidate != document.defaultTileId()) {
+            result = candidate;
+        }
+    }
+    return result;
+}
+
+bool TilemapCanvas::tileTextureVisual(
+    uint32_t tileId, ayt::ui::ImageTextureHandle& texture,
+    ayt::math::FRectangle& uv) const noexcept
+{
+    if (_atlasTextures == nullptr) return false;
+    const TilemapDocument& document = _model.document();
+    const TileAssetEntry* asset = document.tileAsset(tileId);
+    if (asset == nullptr || asset->atlasId == 0u) return false;
+    const TileAtlasSource* atlas = document.tileAtlas(asset->atlasId);
+    const auto found = _atlasTextures->find(asset->atlasId);
+    if (atlas == nullptr || atlas->imageWidth == 0u
+        || atlas->imageHeight == 0u || found == _atlasTextures->end()
+        || !found->second.isValid()) {
+        return false;
+    }
+    texture = found->second;
+    uv = atlasTileUv(*asset, *atlas);
+    return true;
+}
+
+TileCell TilemapCanvas::clampToDocument(TileCell cell) const noexcept
+{
+    const TilemapDocument& doc = _model.document();
+    if (doc.cols() == 0u || doc.rows() == 0u) {
+        return {-1, -1};
+    }
+    cell.x = std::clamp(cell.x, 0, static_cast<int>(doc.cols()) - 1);
+    cell.y = std::clamp(cell.y, 0, static_cast<int>(doc.rows()) - 1);
+    return cell;
+}
+
 void TilemapCanvas::applyCell(TileCell cell)
 {
     if (!isInDocument(cell) || cell == _lastPainted) {
@@ -77,6 +145,51 @@ void TilemapCanvas::applyCell(TileCell cell)
                    static_cast<uint32_t>(cell.y));
     _lastPainted = cell;
     markDirty();
+}
+
+void TilemapCanvas::applyStrokeSegment(TileCell from, TileCell to)
+{
+    if (!isInDocument(to)) {
+        return;
+    }
+    if (!isInDocument(from)) {
+        applyCell(to);
+        return;
+    }
+
+    int x = from.x;
+    int y = from.y;
+    const int dx = std::abs(to.x - from.x);
+    const int sx = from.x < to.x ? 1 : -1;
+    const int dy = -std::abs(to.y - from.y);
+    const int sy = from.y < to.y ? 1 : -1;
+    int error = dx + dy;
+    while (true) {
+        applyCell({x, y});
+        if (x == to.x && y == to.y) {
+            break;
+        }
+        const int doubled = error * 2;
+        if (doubled >= dy) {
+            error += dy;
+            x += sx;
+        }
+        if (doubled <= dx) {
+            error += dx;
+            y += sy;
+        }
+    }
+}
+
+void TilemapCanvas::notifyViewChanged()
+{
+    if (!_onViewChanged) {
+        return;
+    }
+    const float canvasHeight = std::max(1.0f, getSize().y);
+    const float zoomPercent =
+        canvasHeight / _viewport.verticalWorldSize() * 100.0f;
+    _onViewChanged(zoomPercent);
 }
 
 void TilemapCanvas::updateHover(ayt::math::FVector2 worldPoint)
@@ -96,13 +209,23 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
 {
     _lastPointer = event.mousePos;
     updateHover(event.mousePos);
-    if (event.mouseButton == 2) {
+    if (_colorSampling && event.mouseButton == 0 && isInDocument(_hover)) {
+        _colorSampling = false;
+        if (_onColorSampled) {
+            _onColorSampled(tileAuthoredTint(
+                _model.document(), visibleTileAt(_hover)));
+        }
+        markDirty();
+        return true;
+    }
+    if (event.mouseButton == 2
+        || (event.mouseButton == 0 && _spacePan)) {
         _panning = true;
+        _panButton = event.mouseButton;
         return true;
     }
     if (event.mouseButton == 1 && isInDocument(_hover)) {
-        const uint32_t picked = _model.document().tileAt(
-            static_cast<uint32_t>(_hover.x), static_cast<uint32_t>(_hover.y));
+        const uint32_t picked = visibleTileAt(_hover);
         _model.setSelectedTileId(picked);
         if (_onTilePicked) {
             _onTilePicked(picked);
@@ -124,6 +247,13 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
         return true;
     }
     _model.beginGesture();
+    if (_model.tool() == PaintTool::Rectangle) {
+        _rectangleDrawing = true;
+        _rectangleStart = _hover;
+        _rectangleCurrent = _hover;
+        markDirty();
+        return true;
+    }
     _drawing = true;
     applyCell(_hover);
     return true;
@@ -136,13 +266,19 @@ bool TilemapCanvas::onMouseMove(const ayt::ui::UIMouseEvent& event)
                             event.mousePos.y - _lastPointer.y);
         _lastPointer = event.mousePos;
         updateHover(event.mousePos);
+        notifyViewChanged();
         markDirty();
         return true;
     }
     updateHover(event.mousePos);
     _lastPointer = event.mousePos;
+    if (_rectangleDrawing) {
+        _rectangleCurrent = clampToDocument(_hover);
+        markDirty();
+        return true;
+    }
     if (_drawing) {
-        applyCell(_hover);
+        applyStrokeSegment(_lastPainted, _hover);
         return true;
     }
     return isInDocument(_hover);
@@ -150,8 +286,9 @@ bool TilemapCanvas::onMouseMove(const ayt::ui::UIMouseEvent& event)
 
 bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
 {
-    if (event.mouseButton == 2 && _panning) {
+    if (event.mouseButton == _panButton && _panning) {
         _panning = false;
+        _panButton = -1;
         return true;
     }
     if (event.mouseButton == 0 && _drawing) {
@@ -163,6 +300,23 @@ bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
         }
         return true;
     }
+    if (event.mouseButton == 0 && _rectangleDrawing) {
+        _rectangleDrawing = false;
+        const TileCell end = clampToDocument(_rectangleCurrent);
+        _model.applyRectangle(
+            static_cast<uint32_t>(_rectangleStart.x),
+            static_cast<uint32_t>(_rectangleStart.y),
+            static_cast<uint32_t>(end.x),
+            static_cast<uint32_t>(end.y));
+        const bool changed = _model.endGesture();
+        _rectangleStart = {-1, -1};
+        _rectangleCurrent = {-1, -1};
+        if (changed && _onEdited) {
+            _onEdited();
+        }
+        markDirty();
+        return true;
+    }
     return false;
 }
 
@@ -171,13 +325,14 @@ bool TilemapCanvas::onMouseWheel(const ayt::ui::UIMouseWheelEvent& event)
     const float steps = -event.deltaY / 40.0f;
     _viewport.zoomAt(std::pow(1.1f, steps), localPoint(event.mousePos));
     updateHover(event.mousePos);
+    notifyViewChanged();
     markDirty();
     return true;
 }
 
 void TilemapCanvas::onMouseLeave()
 {
-    if (_drawing || _panning) {
+    if (_drawing || _panning || _rectangleDrawing) {
         return;
     }
     _hover = {-1, -1};
@@ -189,8 +344,12 @@ void TilemapCanvas::onMouseLeave()
 
 ayt::ui::UiCursorHint TilemapCanvas::getCursorHint() const
 {
-    return _panning ? ayt::ui::UiCursorHint::Move
-                    : ayt::ui::UiCursorHint::Default;
+    if (_panning) {
+        return ayt::ui::UiCursorHint::Move;
+    }
+    return (_spacePan || _colorSampling)
+        ? ayt::ui::UiCursorHint::Hand
+        : ayt::ui::UiCursorHint::Default;
 }
 
 void TilemapCanvas::tick(float dt)
@@ -213,30 +372,65 @@ void TilemapCanvas::tick(float dt)
             static_cast<uint32_t>(std::max(1.0f, getSize().y)));
         if (!_cameraInitialized) {
             frameDocument();
+        } else {
+            notifyViewChanged();
         }
     }
-}
-
-ayt::math::FVector4 TilemapCanvas::tileColor(uint32_t tileId)
-{
-    if (tileId == 0u) {
-        return {0.16f, 0.17f, 0.19f, 1.0f};
-    }
-    uint32_t hash = tileId * 2654435761u;
-    const float r = 0.28f + static_cast<float>(hash & 0xffu) / 255.0f * 0.48f;
-    const float g = 0.28f + static_cast<float>((hash >> 8u) & 0xffu) / 255.0f * 0.48f;
-    const float b = 0.28f + static_cast<float>((hash >> 16u) & 0xffu) / 255.0f * 0.48f;
-    return {r, g, b, 1.0f};
 }
 
 void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
 {
     const ayt::math::FRectangle bounds = getWorldBounds();
-    renderer.drawRect(bounds, {0.095f, 0.10f, 0.115f, 1.0f});
+    renderer.drawGradientRect(
+        bounds,
+        {0.055f, 0.061f, 0.075f, 1.0f},
+        {0.078f, 0.086f, 0.102f, 1.0f});
     renderer.pushClip(bounds);
+
+    const auto drawToolMode = [&]() {
+        std::wstring text;
+        ayt::math::FVector4 border{0.30f, 0.62f, 0.92f, 1.0f};
+        switch (_model.tool()) {
+        case PaintTool::Pencil:
+            text = L"PENCIL  ·  paints Tile "
+                + std::to_wstring(_model.selectedTileId());
+            break;
+        case PaintTool::Eraser:
+            text = L"ERASER  ·  clears cells";
+            border = {1.0f, 0.53f, 0.23f, 1.0f};
+            break;
+        case PaintTool::FloodFill:
+            text = L"FILL  ·  paints Tile "
+                + std::to_wstring(_model.selectedTileId());
+            break;
+        case PaintTool::Rectangle:
+            text = L"RECTANGLE  ·  paints Tile "
+                + std::to_wstring(_model.selectedTileId());
+            break;
+        case PaintTool::Terrain:
+            text = L"TERRAIN  ·  rule "
+                + std::to_wstring(_model.selectedTerrainId());
+            break;
+        }
+        const float width = _model.tool() == PaintTool::Eraser
+            ? 194.0f : 224.0f;
+        const ayt::math::FRectangle badge{
+            bounds.minX + 12.0f, bounds.minY + 12.0f,
+            bounds.minX + 12.0f + width, bounds.minY + 42.0f};
+        renderer.drawRoundedRect(
+            badge, {0.035f, 0.041f, 0.052f, 0.94f}, 5.0f);
+        renderer.drawBorderRect(badge, border, 1.0f);
+        ayt::ui::IRenderBackend::TextStyle style;
+        style.color = border;
+        style.bold = true;
+        style.align = ayt::ui::IRenderBackend::TextStyle::Align::Center;
+        style.valign = ayt::ui::IRenderBackend::TextStyle::VAlign::Middle;
+        renderer.drawText(badge, text, 12, style);
+    };
 
     const TilemapDocument& doc = _model.document();
     if (doc.cols() == 0u || doc.rows() == 0u) {
+        drawToolMode();
         renderer.popClip();
         return;
     }
@@ -249,6 +443,11 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
         {static_cast<float>(doc.cols()) * tw, 0.0f});
     const ayt::math::FRectangle mapRect = normalizedRect(
         mapTopLeft, mapBottomRight, offset);
+    renderer.drawRoundedRect(
+        {mapRect.minX + 7.0f, mapRect.minY + 9.0f,
+         mapRect.maxX + 7.0f, mapRect.maxY + 9.0f},
+        {0.015f, 0.018f, 0.024f, 0.55f}, 5.0f);
+    renderer.drawRect(mapRect, {0.105f, 0.115f, 0.135f, 1.0f});
 
     const float cellWidthPx = std::abs(
         _viewport.worldToScreen({tw, 0.0f}).x
@@ -258,10 +457,18 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
         - _viewport.worldToScreen({0.0f, 0.0f}).y);
 
     if (cellWidthPx < 3.0f || cellHeightPx < 3.0f) {
-        renderer.drawRect(mapRect, {0.18f, 0.20f, 0.23f, 1.0f});
-        renderer.drawBorderRect(mapRect, {0.35f, 0.58f, 0.88f, 1.0f}, 1.0f);
-        renderer.drawText(mapRect, L"Tilemap overview — zoom in to edit", 14,
-                          ayt::math::FVector4{0.82f, 0.84f, 0.88f, 1.0f});
+        renderer.drawBorderRect(
+            mapRect, {0.30f, 0.50f, 0.76f, 1.0f}, 1.0f);
+        ayt::ui::IRenderBackend::TextStyle overviewStyle;
+        overviewStyle.color = {0.72f, 0.76f, 0.82f, 1.0f};
+        overviewStyle.align =
+            ayt::ui::IRenderBackend::TextStyle::Align::Center;
+        overviewStyle.valign =
+            ayt::ui::IRenderBackend::TextStyle::VAlign::Middle;
+        renderer.drawText(
+            mapRect, L"Tilemap overview — zoom in to edit", 13,
+            overviewStyle);
+        drawToolMode();
         renderer.popClip();
         return;
     }
@@ -285,44 +492,130 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
                 {static_cast<float>(col + 1) * tw,
                  static_cast<float>(row) * th});
             ayt::math::FRectangle cell = normalizedRect(a, b, offset);
-            const uint32_t tileId = doc.tileAt(static_cast<uint32_t>(col),
-                                               static_cast<uint32_t>(row));
-            renderer.drawRect(cell, tileColor(tileId));
-            if (_showGrid) {
-                renderer.drawBorderRect(cell, {0.06f, 0.07f, 0.08f, 0.72f}, 1.0f);
+            uint32_t tileId = doc.defaultTileId();
+            bool texturedTile = false;
+            const ayt::math::FVector4 background = ((row + col) & 1) == 0
+                ? ayt::math::FVector4{0.105f, 0.115f, 0.135f, 1.0f}
+                : ayt::math::FVector4{0.112f, 0.122f, 0.143f, 1.0f};
+            const float inset = cellWidthPx >= 8.0f
+                && cellHeightPx >= 8.0f ? 0.6f : 0.0f;
+            renderer.drawRoundedRect(insetRect(cell, inset), background,
+                                     inset > 0.0f ? 1.5f : 0.0f);
+            for (size_t layer = 0u; layer < doc.layerCount(); ++layer) {
+                if (!doc.layers()[layer].visible) {
+                    continue;
+                }
+                const uint32_t layerTile = doc.tileAtLayer(
+                    layer, static_cast<uint32_t>(col),
+                    static_cast<uint32_t>(row));
+                if (layerTile == doc.defaultTileId()) {
+                    continue;
+                }
+                tileId = layerTile;
+                ayt::ui::ImageTextureHandle texture;
+                ayt::math::FRectangle uv;
+                if (tileTextureVisual(layerTile, texture, uv)) {
+                    renderer.addTexturedQuad(
+                        insetRect(cell, inset), texture.handle, uv,
+                        tileRenderTint(doc, layerTile));
+                    texturedTile = true;
+                } else {
+                    renderer.drawRoundedRect(
+                        insetRect(cell, inset),
+                        tilePreviewColor(doc, layerTile),
+                        inset > 0.0f ? 1.5f : 0.0f);
+                    texturedTile = false;
+                }
+            }
+            const bool isDefault = tileId == doc.defaultTileId();
+            if (_showGrid && cellWidthPx >= 9.0f && cellHeightPx >= 9.0f) {
+                renderer.drawBorderRect(
+                    cell, {0.035f, 0.040f, 0.050f, 0.52f}, 1.0f);
             }
             if (_showCollision && doc.collisionFlagsFor(tileId) != 0u) {
-                const float marker = std::min(8.0f, cell.height() * 0.28f);
-                renderer.drawRect({cell.minX + 2.0f, cell.minY + 2.0f,
-                                   cell.minX + 2.0f + marker,
-                                   cell.minY + 2.0f + marker},
-                                  {0.95f, 0.25f, 0.22f, 0.95f});
+                const float marker = std::min(9.0f, cell.height() * 0.30f);
+                renderer.drawRoundedRect(
+                    {cell.minX + 3.0f, cell.minY + 3.0f,
+                     cell.minX + 3.0f + marker,
+                     cell.minY + 3.0f + marker},
+                    {0.96f, 0.27f, 0.25f, 0.96f}, 2.0f);
             }
             if (doc.animations().contains(tileId)) {
-                const float marker = std::min(8.0f, cell.height() * 0.28f);
-                renderer.drawRect({cell.maxX - marker - 2.0f, cell.minY + 2.0f,
-                                   cell.maxX - 2.0f, cell.minY + 2.0f + marker},
-                                  {1.0f, 0.68f, 0.18f, 0.95f});
+                const float marker = std::min(9.0f, cell.height() * 0.30f);
+                renderer.drawRoundedRect(
+                    {cell.maxX - marker - 3.0f, cell.minY + 3.0f,
+                     cell.maxX - 3.0f, cell.minY + 3.0f + marker},
+                    {1.0f, 0.68f, 0.18f, 0.96f}, 2.0f);
             }
-            if (cellWidthPx >= 26.0f && cellHeightPx >= 20.0f) {
-                renderer.drawText(cell, std::to_wstring(tileId), 12,
-                                  ayt::math::FVector4{
-                                      0.96f, 0.96f, 0.98f, 0.95f});
+            if (doc.terrainAt(static_cast<uint32_t>(col),
+                              static_cast<uint32_t>(row)) != 0u
+                && cellWidthPx >= 14.0f && cellHeightPx >= 14.0f) {
+                const float marker = std::min(7.0f, cell.height() * 0.22f);
+                renderer.drawRoundedRect(
+                    {cell.minX + 3.0f, cell.maxY - marker - 3.0f,
+                     cell.minX + marker + 3.0f, cell.maxY - 3.0f},
+                    {0.20f, 0.86f, 0.70f, 0.96f}, marker * 0.5f);
+            }
+            if (!isDefault && !texturedTile && cellWidthPx >= 46.0f
+                && cellHeightPx >= 34.0f) {
+                ayt::ui::IRenderBackend::TextStyle idStyle;
+                idStyle.color = {0.98f, 0.98f, 1.0f, 0.88f};
+                idStyle.align =
+                    ayt::ui::IRenderBackend::TextStyle::Align::Center;
+                idStyle.valign =
+                    ayt::ui::IRenderBackend::TextStyle::VAlign::Middle;
+                renderer.drawText(cell, std::to_wstring(tileId), 12, idStyle);
             }
         }
     }
-    renderer.drawBorderRect(mapRect, {0.42f, 0.66f, 0.96f, 1.0f}, 2.0f);
+    renderer.drawBorderRect(
+        mapRect, {0.31f, 0.52f, 0.79f, 0.92f}, 1.0f);
 
-    if (isInDocument(_hover)) {
+    if (_rectangleDrawing && isInDocument(_rectangleStart)
+        && isInDocument(_rectangleCurrent)) {
+        const int minX = std::min(_rectangleStart.x, _rectangleCurrent.x);
+        const int maxX = std::max(_rectangleStart.x, _rectangleCurrent.x);
+        const int minY = std::min(_rectangleStart.y, _rectangleCurrent.y);
+        const int maxY = std::max(_rectangleStart.y, _rectangleCurrent.y);
+        const ayt::math::FVector2 a = _viewport.worldToScreen(
+            {static_cast<float>(minX) * tw,
+             static_cast<float>(maxY + 1) * th});
+        const ayt::math::FVector2 b = _viewport.worldToScreen(
+            {static_cast<float>(maxX + 1) * tw,
+             static_cast<float>(minY) * th});
+        const ayt::math::FRectangle preview = normalizedRect(a, b, offset);
+        const ayt::math::FVector4 color =
+            tilePreviewColor(doc, _model.selectedTileId());
+        renderer.drawRect(preview, withAlpha(color, 0.24f));
+        renderer.drawBorderRect(
+            preview, {0.48f, 0.76f, 1.0f, 1.0f}, 2.0f);
+    } else if (isInDocument(_hover)) {
         const ayt::math::FVector2 a = _viewport.worldToScreen(
             {static_cast<float>(_hover.x) * tw,
              static_cast<float>(_hover.y + 1) * th});
         const ayt::math::FVector2 b = _viewport.worldToScreen(
             {static_cast<float>(_hover.x + 1) * tw,
              static_cast<float>(_hover.y) * th});
-        renderer.drawBorderRect(normalizedRect(a, b, offset),
-                                {1.0f, 0.84f, 0.24f, 1.0f}, 2.0f);
+        const ayt::math::FRectangle hoverRect = normalizedRect(a, b, offset);
+        ayt::math::FVector4 previewColor =
+            tilePreviewColor(doc, _model.selectedTileId());
+        if (_model.tool() == PaintTool::Eraser) {
+            previewColor = {0.92f, 0.33f, 0.30f, 1.0f};
+        } else if (_model.tool() == PaintTool::Terrain) {
+            const TerrainDefinition* terrain = doc.terrainDefinition(
+                _model.selectedTerrainId());
+            if (terrain != nullptr) {
+                previewColor = tilePreviewColor(
+                    doc, terrain->fallbackTileId);
+            }
+        }
+        if (_model.tool() != PaintTool::FloodFill) {
+            renderer.drawRect(hoverRect, withAlpha(previewColor, 0.18f));
+        }
+        renderer.drawBorderRect(
+            hoverRect, {0.56f, 0.80f, 1.0f, 1.0f}, 2.0f);
     }
+    drawToolMode();
     renderer.popClip();
 }
 

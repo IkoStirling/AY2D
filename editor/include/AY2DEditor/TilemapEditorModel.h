@@ -14,6 +14,8 @@ enum class PaintTool : uint8_t {
     Pencil,
     Eraser,
     FloodFill,
+    Rectangle,
+    Terrain,
 };
 
 // Reusable state/command layer for the standalone tool and the later AYEditor
@@ -21,6 +23,7 @@ enum class PaintTool : uint8_t {
 class TilemapEditorModel {
 public:
     static constexpr size_t kMaxHistoryEntries = 128u;
+    static constexpr size_t kMaxHistoryBytes = 256u * 1024u * 1024u;
 
     TilemapEditorModel();
 
@@ -36,9 +39,17 @@ public:
     [[nodiscard]] uint32_t selectedTileId() const noexcept {
         return _selectedTileId;
     }
+    void setSelectedTerrainId(uint32_t terrainId) noexcept {
+        _selectedTerrainId = terrainId;
+    }
+    [[nodiscard]] uint32_t selectedTerrainId() const noexcept {
+        return _selectedTerrainId;
+    }
 
     void beginGesture();
     bool applyAt(uint32_t col, uint32_t row);
+    bool applyRectangle(uint32_t firstCol, uint32_t firstRow,
+                        uint32_t lastCol, uint32_t lastRow);
     bool endGesture();
     void cancelGesture();
 
@@ -47,6 +58,23 @@ public:
                    uint32_t defaultTileId);
     bool setCollisionFlags(uint32_t tileId, uint32_t flags);
     bool setAnimation(uint32_t tileId, std::vector<TileAnimationFrame> frames);
+    bool setActiveLayer(size_t index) noexcept;
+    bool addLayer(std::string name);
+    bool removeLayer(size_t index);
+    bool moveLayer(size_t index, int direction);
+    bool renameLayer(size_t index, std::string name);
+    bool setLayerVisible(size_t index, bool visible);
+    bool addAssetFolder(std::string path);
+    bool ensureTileAsset(uint32_t tileId, std::string name = {},
+                         std::string folder = "Tiles");
+    bool moveTileAsset(uint32_t tileId, std::string folder);
+    bool renameTileAsset(uint32_t tileId, std::string name);
+    bool setTileAssetPreviewColor(uint32_t tileId, uint32_t rgba);
+    bool setTileAssetTint(uint32_t tileId, uint32_t rgba);
+    bool importTileAtlas(TileAtlasSource source, std::string folder,
+                         std::vector<AtlasTileImport> tiles);
+    bool setTerrainDefinition(TerrainDefinition definition);
+    bool removeTerrainDefinition(uint32_t terrainId);
 
     bool undo();
     bool redo();
@@ -55,7 +83,8 @@ public:
         return _cursor + 1u < _history.size();
     }
     [[nodiscard]] bool dirty() const noexcept {
-        return _savedCursor == kUnsaved || _cursor != _savedCursor;
+        return _savedCursor == kUnsaved || _cursor != _savedCursor
+            || (_gestureActive && _document.dirty());
     }
 
     [[nodiscard]] TilemapDocument& document() noexcept { return _document; }
@@ -68,11 +97,15 @@ private:
 
     void resetHistory(bool saved);
     bool commitSnapshot(const TilemapDocument::Snapshot& before);
+    void pruneHistory();
+    [[nodiscard]] static size_t snapshotByteSize(
+        const TilemapDocument::Snapshot& snapshot) noexcept;
     void syncDirtyFlag();
 
     TilemapDocument _document;
     PaintTool _tool = PaintTool::Pencil;
     uint32_t _selectedTileId = 1u;
+    uint32_t _selectedTerrainId = 0u;
     std::vector<TilemapDocument::Snapshot> _history;
     size_t _cursor = 0u;
     size_t _savedCursor = kUnsaved;
