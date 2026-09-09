@@ -1,14 +1,239 @@
 #include <AY2DEditor/TilemapDocument.h>
+#include <AY2DEditor/TileAtlasImportModel.h>
 #include <AY2DEditor/TilemapEditorModel.h>
 #include <AY2DEditor/Viewport2DModel.h>
 #include <AYTest.h>
 
 #include <cstdio>
+#include <limits>
 #include <string>
+#include <vector>
 
 using namespace ayt::ay2d::editor;
 
 TEST_SUITE(TilemapEditorCoreTests)
+
+TEST_CASE(AtlasTileSizeSuggestionPrefersCommonGridThenDocumentSize)
+{
+    CHECK_INT_EQ(suggestAtlasTileSize(272u, 128u, 32u), 16u);
+    CHECK_INT_EQ(suggestAtlasTileSize(30u, 18u, 6u), 6u);
+    CHECK_INT_EQ(suggestAtlasTileSize(7u, 5u, 16u), 5u);
+}
+
+TEST_CASE(AtlasImportPlanKeepsSourcePositionsWhenSkippingTransparentCells)
+{
+    TileAtlasImportRequest request;
+    request.atlasId = 7u;
+    request.name = "forest";
+    request.sourcePath = "forest.png";
+    request.imageWidth = 4u;
+    request.imageHeight = 2u;
+    request.tileWidth = 2u;
+    request.tileHeight = 2u;
+    request.firstTileId = 20u;
+    request.folder = "Tiles/Forest";
+    request.skipTransparent = true;
+    std::vector<uint8_t> pixels(4u * 2u * 4u, 0u);
+    for (uint32_t y = 0u; y < 2u; ++y) {
+        for (uint32_t x = 2u; x < 4u; ++x) {
+            const size_t index = (static_cast<size_t>(y) * 4u + x) * 4u;
+            pixels[index + 0u] = 10u;
+            pixels[index + 1u] = 20u;
+            pixels[index + 2u] = 30u;
+            pixels[index + 3u] = 255u;
+        }
+    }
+
+    const TileAtlasImportPlan plan = planTileAtlasImport(request, pixels);
+    CHECK_TRUE(static_cast<bool>(plan));
+    CHECK_INT_EQ(plan.source.columns, 2u);
+    CHECK_INT_EQ(plan.source.rows, 1u);
+    CHECK_INT_EQ(static_cast<uint32_t>(plan.tiles.size()), 1u);
+    CHECK_INT_EQ(plan.tiles[0].tileId, 20u);
+    CHECK_INT_EQ(plan.tiles[0].sourceX, 2u);
+    CHECK_INT_EQ(plan.tiles[0].sourceY, 0u);
+    CHECK_INT_EQ(plan.tiles[0].previewRgba, 0x1e140affu);
+}
+
+TEST_CASE(AtlasImportPlanUsesExactMarginAndSpacingCoordinates)
+{
+    TileAtlasImportRequest request;
+    request.atlasId = 1u;
+    request.name = "spaced";
+    request.sourcePath = "spaced.png";
+    request.imageWidth = 8u;
+    request.imageHeight = 4u;
+    request.tileWidth = 2u;
+    request.tileHeight = 2u;
+    request.marginX = 1u;
+    request.marginY = 1u;
+    request.spacingX = 1u;
+    request.firstTileId = 5u;
+    request.skipTransparent = false;
+    std::vector<uint8_t> pixels(8u * 4u * 4u, 0u);
+
+    const TileAtlasImportPlan plan = planTileAtlasImport(request, pixels);
+    CHECK_TRUE(static_cast<bool>(plan));
+    CHECK_INT_EQ(plan.source.columns, 2u);
+    CHECK_INT_EQ(plan.source.rows, 1u);
+    CHECK_INT_EQ(plan.tiles[0].sourceX, 1u);
+    CHECK_INT_EQ(plan.tiles[1].sourceX, 4u);
+    CHECK_INT_EQ(plan.tiles[0].sourceY, 1u);
+    CHECK_INT_EQ(plan.tiles[1].tileId, 6u);
+}
+
+TEST_CASE(AtlasImportPlanRejectsPixelMismatchAndIdOverflow)
+{
+    TileAtlasImportRequest request;
+    request.atlasId = 1u;
+    request.name = "bad";
+    request.sourcePath = "bad.png";
+    request.imageWidth = 2u;
+    request.imageHeight = 1u;
+    request.tileWidth = 1u;
+    request.tileHeight = 1u;
+    request.firstTileId = (std::numeric_limits<uint32_t>::max)();
+    request.skipTransparent = false;
+
+    CHECK_FALSE(static_cast<bool>(planTileAtlasImport(request, {})));
+    std::vector<uint8_t> pixels(2u * 1u * 4u, 255u);
+    const TileAtlasImportPlan overflow = planTileAtlasImport(request, pixels);
+    CHECK_FALSE(static_cast<bool>(overflow));
+    CHECK_FALSE(overflow.error.empty());
+}
+
+TEST_CASE(AtlasMetadataRecognizesTiledJsonAndTsx)
+{
+    const auto json = parseTileAtlasMetadata(R"json({
+        "type":"tileset", "image":"sheet.png",
+        "imagewidth":35, "imageheight":18,
+        "tilewidth":16, "tileheight":16,
+        "margin":1, "spacing":1, "columns":2, "tilecount":2,
+        "tiles":[{"id":1,"class":"Cliff"}]
+    })json", ".json", 35u, 18u);
+    CHECK_TRUE(static_cast<bool>(json));
+    CHECK_TRUE(json.metadata.format == TileAtlasMetadataFormat::TiledJson);
+    CHECK_TRUE(json.metadata.layout == TileAtlasLayout::Grid);
+    CHECK_INT_EQ(static_cast<uint32_t>(json.metadata.regions.size()), 2u);
+    CHECK_INT_EQ(json.metadata.regions[1].sourceX, 18u);
+    CHECK_TRUE(json.metadata.regions[1].name == "Cliff");
+
+    const auto tsx = parseTileAtlasMetadata(R"xml(
+        <tileset tilewidth="8" tileheight="8" tilecount="2" columns="2">
+          <image source="tiles&amp;props.png" width="16" height="8"/>
+        </tileset>)xml", ".tsx", 16u, 8u);
+    CHECK_TRUE(static_cast<bool>(tsx));
+    CHECK_TRUE(tsx.metadata.format == TileAtlasMetadataFormat::TiledTsx);
+    CHECK_TRUE(tsx.metadata.imagePath == "tiles&props.png");
+    CHECK_INT_EQ(tsx.metadata.regions[1].sourceX, 8u);
+}
+
+TEST_CASE(AtlasMetadataRecognizesOnlySafeTexturePackerFrames)
+{
+    const auto metadata = parseTileAtlasMetadata(R"json({
+        "frames": {
+          "tree": {"frame":{"x":1,"y":2,"w":7,"h":9},
+                   "rotated":false,"trimmed":false},
+          "rock": {"frame":{"x":12,"y":3,"w":4,"h":5},
+                   "rotated":false,"trimmed":false}
+        },
+        "meta":{"image":"sheet.png","size":{"w":32,"h":16}}
+    })json", ".json", 32u, 16u);
+    CHECK_TRUE(static_cast<bool>(metadata));
+    CHECK_TRUE(metadata.metadata.format
+        == TileAtlasMetadataFormat::TexturePackerJson);
+    CHECK_TRUE(metadata.metadata.layout == TileAtlasLayout::Regions);
+    CHECK_INT_EQ(static_cast<uint32_t>(metadata.metadata.regions.size()), 2u);
+
+    const auto rotated = parseTileAtlasMetadata(R"json({
+        "frames":{"bad":{"frame":{"x":0,"y":0,"w":4,"h":4},
+                               "rotated":true}},
+        "meta":{"image":"sheet.png","size":{"w":8,"h":8}}
+    })json", ".json", 8u, 8u);
+    CHECK_TRUE(rotated.recognized);
+    CHECK_FALSE(static_cast<bool>(rotated));
+    CHECK_FALSE(rotated.error.empty());
+
+    const auto unrelated = parseTileAtlasMetadata(
+        R"json({"settings":{"image":"sheet.png"}})json",
+        ".json", 8u, 8u);
+    CHECK_FALSE(unrelated.recognized);
+}
+
+TEST_CASE(ExplicitAtlasRegionsUseExactPixelsAndRegionLayout)
+{
+    const char* path = "ay2d_editor_regions.aytilemap.json";
+    TileAtlasImportRequest request;
+    request.atlasId = 9u;
+    request.name = "props";
+    request.sourcePath = "props.png";
+    request.imageWidth = 8u;
+    request.imageHeight = 8u;
+    request.firstTileId = 40u;
+    request.skipTransparent = false;
+    std::vector<uint8_t> pixels(8u * 8u * 4u, 255u);
+    const TileAtlasImportPlan plan = planTileAtlasRegionImport(request, {
+        {"Tree", 1u, 1u, 3u, 6u},
+        {"Rock", 5u, 2u, 2u, 2u}}, pixels);
+    CHECK_TRUE(static_cast<bool>(plan));
+    CHECK_TRUE(plan.source.layout == TileAtlasLayout::Regions);
+    CHECK_INT_EQ(plan.source.columns, 0u);
+    CHECK_INT_EQ(plan.tiles[0].sourceWidth, 3u);
+    CHECK_INT_EQ(plan.tiles[1].sourceX, 5u);
+    CHECK_TRUE(plan.tiles[1].name == "Rock");
+
+    TilemapDocument document;
+    CHECK_TRUE(document.create(2u, 1u, 16u, 16u, 0u));
+    CHECK_TRUE(document.importTileAtlas(
+        plan.source, plan.folder, plan.tiles));
+    CHECK_TRUE(document.tileAtlas(9u)->layout
+        == TileAtlasLayout::Regions);
+    CHECK_TRUE(document.save(path));
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_NOT_NULL(loaded.tileAtlas(9u));
+    CHECK_TRUE(loaded.tileAtlas(9u)->layout == TileAtlasLayout::Regions);
+    CHECK_INT_EQ(loaded.tileAsset(41u)->sourceHeight, 2u);
+    std::remove(path);
+}
+
+TEST_CASE(TileStampIsValidatedPersistedAndPaintedAsOneGesture)
+{
+    const char* path = "ay2d_editor_stamp.aytilemap.json";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(4u, 2u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(2u, "Rock"));
+    TileStampDefinition stamp;
+    stamp.stampId = 3u;
+    stamp.name = "Pair";
+    stamp.cells = {{0, 0, 1u}, {1, 0, 2u}};
+    CHECK_TRUE(model.setTileStamp(stamp));
+    TileStampDefinition invalid = stamp;
+    invalid.stampId = 4u;
+    invalid.cells.push_back({0, 0, 99u});
+    CHECK_FALSE(model.setTileStamp(invalid));
+    CHECK_NULL(model.document().tileStamp(4u));
+    CHECK_TRUE(model.setSelectedStampId(3u));
+    model.setTool(PaintTool::Stamp);
+    CHECK_TRUE(model.applyAt(2u, 1u));
+    CHECK_INT_EQ(model.document().tileAt(2u, 1u), 1u);
+    CHECK_INT_EQ(model.document().tileAt(3u, 1u), 2u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAt(2u, 1u), 0u);
+    CHECK_INT_EQ(model.document().tileAt(3u, 1u), 0u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileAt(3u, 1u), 2u);
+    CHECK_TRUE(model.applyAt(3u, 0u));
+    CHECK_INT_EQ(model.document().tileAt(3u, 0u), 1u);
+    CHECK_TRUE(model.save(path));
+
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_NOT_NULL(loaded.tileStamp(3u));
+    CHECK_INT_EQ(static_cast<uint32_t>(loaded.tileStamp(3u)->cells.size()), 2u);
+    CHECK_INT_EQ(loaded.tileStamp(3u)->cells[1].offsetCol, 1);
+    std::remove(path);
+}
 
 TEST_CASE(ViewportRoundTripPanAndAnchorZoom)
 {

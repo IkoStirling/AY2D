@@ -47,7 +47,7 @@ void TileAtlasPicker::clearAtlas()
     _source = {};
     _cells.clear();
     _selectedTileId = 0u;
-    _hoverColumn = _hoverRow = -1;
+    _hoverColumn = _hoverRow = _hoverCellIndex = -1;
     frameAtlas();
 }
 
@@ -102,6 +102,19 @@ ayt::math::FRectangle TileAtlasPicker::gridCellRect(
         image.minY + static_cast<float>(y + _source.tileHeight) * scaleY};
 }
 
+ayt::math::FRectangle TileAtlasPicker::sourceCellRect(
+    const Cell& cell) const noexcept
+{
+    const ayt::math::FRectangle image = imageRect();
+    const float scaleX = image.width() / static_cast<float>(_source.imageWidth);
+    const float scaleY = image.height() / static_cast<float>(_source.imageHeight);
+    return {
+        image.minX + static_cast<float>(cell.sourceX) * scaleX,
+        image.minY + static_cast<float>(cell.sourceY) * scaleY,
+        image.minX + static_cast<float>(cell.sourceX + cell.sourceWidth) * scaleX,
+        image.minY + static_cast<float>(cell.sourceY + cell.sourceHeight) * scaleY};
+}
+
 const TileAtlasPicker::Cell* TileAtlasPicker::importedCell(
     uint32_t sourceX, uint32_t sourceY) const noexcept
 {
@@ -115,9 +128,7 @@ const TileAtlasPicker::Cell* TileAtlasPicker::importedCell(
 TileAtlasPicker::GridCell TileAtlasPicker::hitGrid(
     ayt::math::FVector2 worldPoint) const noexcept
 {
-    if (!_texture.isValid() || _source.tileWidth == 0u
-        || _source.tileHeight == 0u || _source.columns == 0u
-        || _source.rows == 0u || !contains(imageRect(), worldPoint)) {
+    if (!_texture.isValid() || !contains(imageRect(), worldPoint)) {
         return {};
     }
     const ayt::math::FRectangle image = imageRect();
@@ -125,6 +136,19 @@ TileAtlasPicker::GridCell TileAtlasPicker::hitGrid(
         * static_cast<float>(_source.imageWidth) / image.width();
     const float sourceY = (worldPoint.y - image.minY)
         * static_cast<float>(_source.imageHeight) / image.height();
+    if (_source.layout == TileAtlasLayout::Regions) {
+        for (size_t index = _cells.size(); index > 0u; --index) {
+            const Cell& cell = _cells[index - 1u];
+            if (sourceX >= cell.sourceX && sourceY >= cell.sourceY
+                && sourceX < cell.sourceX + cell.sourceWidth
+                && sourceY < cell.sourceY + cell.sourceHeight) {
+                return {-1, -1, static_cast<int>(index - 1u), &cell};
+            }
+        }
+        return {};
+    }
+    if (_source.tileWidth == 0u || _source.tileHeight == 0u
+        || _source.columns == 0u || _source.rows == 0u) return {};
     if (sourceX < static_cast<float>(_source.marginX)
         || sourceY < static_cast<float>(_source.marginY)) {
         return {};
@@ -144,19 +168,23 @@ TileAtlasPicker::GridCell TileAtlasPicker::hitGrid(
     }
     const uint32_t cellX = _source.marginX + column * pitchX;
     const uint32_t cellY = _source.marginY + row * pitchY;
-    return {static_cast<int>(column), static_cast<int>(row),
+    return {static_cast<int>(column), static_cast<int>(row), -1,
             importedCell(cellX, cellY)};
 }
 
 void TileAtlasPicker::updateHover(ayt::math::FVector2 worldPoint)
 {
     const GridCell hit = hitGrid(worldPoint);
-    if (_hoverColumn == hit.column && _hoverRow == hit.row) return;
+    if (_hoverColumn == hit.column && _hoverRow == hit.row
+        && _hoverCellIndex == hit.cellIndex) return;
     _hoverColumn = hit.column;
     _hoverRow = hit.row;
+    _hoverCellIndex = hit.cellIndex;
     if (_onStatus && hit.valid()) {
-        std::wstring status = L"Atlas cell " + std::to_wstring(hit.column)
-            + L", " + std::to_wstring(hit.row);
+        std::wstring status = hit.column >= 0
+            ? L"Atlas cell " + std::to_wstring(hit.column)
+                + L", " + std::to_wstring(hit.row)
+            : L"Atlas region";
         status += hit.imported != nullptr
             ? L"  ·  Tile " + std::to_wstring(hit.imported->tileId)
             : L"  ·  empty / skipped";
@@ -177,7 +205,7 @@ bool TileAtlasPicker::onMouseMove(const ayt::ui::UIMouseEvent& event)
     }
     _lastPointer = event.mousePos;
     updateHover(event.mousePos);
-    return _hoverColumn >= 0;
+    return _hoverColumn >= 0 || _hoverCellIndex >= 0;
 }
 
 bool TileAtlasPicker::onMouseButtonDown(
@@ -240,7 +268,7 @@ bool TileAtlasPicker::onMouseWheel(
 void TileAtlasPicker::onMouseLeave()
 {
     if (_panning) return;
-    _hoverColumn = _hoverRow = -1;
+    _hoverColumn = _hoverRow = _hoverCellIndex = -1;
     markDirty();
 }
 
@@ -288,7 +316,8 @@ void TileAtlasPicker::onRender(ayt::ui::IRenderBackend& renderer)
     const float cellHeight = image.height()
         * static_cast<float>(_source.tileHeight)
         / static_cast<float>(_source.imageHeight);
-    if (cellWidth >= 5.0f && cellHeight >= 5.0f) {
+    if (_source.layout == TileAtlasLayout::Grid
+        && cellWidth >= 5.0f && cellHeight >= 5.0f) {
         const ayt::math::FVector4 grid{0.28f, 0.72f, 0.96f, 0.48f};
         for (uint32_t row = 0u; row < _source.rows; ++row) {
             for (uint32_t column = 0u; column < _source.columns; ++column) {
@@ -297,16 +326,26 @@ void TileAtlasPicker::onRender(ayt::ui::IRenderBackend& renderer)
                     grid, 1.0f);
             }
         }
+    } else if (_source.layout == TileAtlasLayout::Regions) {
+        for (const Cell& cell : _cells) {
+            renderer.drawBorderRect(sourceCellRect(cell),
+                {0.28f, 0.72f, 0.96f, 0.68f}, 1.0f);
+        }
     }
 
     const auto selected = std::find_if(_cells.begin(), _cells.end(),
         [this](const Cell& cell) { return cell.tileId == _selectedTileId; });
     if (selected != _cells.end()) {
-        const int column = static_cast<int>((selected->sourceX - _source.marginX)
-            / (_source.tileWidth + _source.spacingX));
-        const int row = static_cast<int>((selected->sourceY - _source.marginY)
-            / (_source.tileHeight + _source.spacingY));
-        const ayt::math::FRectangle selectedRect = gridCellRect(column, row);
+        ayt::math::FRectangle selectedRect = sourceCellRect(*selected);
+        if (_source.layout == TileAtlasLayout::Grid) {
+            const int column = static_cast<int>(
+                (selected->sourceX - _source.marginX)
+                / (_source.tileWidth + _source.spacingX));
+            const int row = static_cast<int>(
+                (selected->sourceY - _source.marginY)
+                / (_source.tileHeight + _source.spacingY));
+            selectedRect = gridCellRect(column, row);
+        }
         renderer.drawRect(selectedRect, {0.18f, 0.52f, 0.94f, 0.24f});
         renderer.drawBorderRect(selectedRect,
                                 {0.38f, 0.78f, 1.0f, 1.0f}, 2.0f);
@@ -314,6 +353,12 @@ void TileAtlasPicker::onRender(ayt::ui::IRenderBackend& renderer)
     if (_hoverColumn >= 0 && _hoverRow >= 0) {
         const ayt::math::FRectangle hover = gridCellRect(
             _hoverColumn, _hoverRow);
+        renderer.drawRect(hover, {1.0f, 1.0f, 1.0f, 0.12f});
+        renderer.drawBorderRect(hover, {1.0f, 1.0f, 1.0f, 0.90f}, 1.0f);
+    } else if (_hoverCellIndex >= 0
+               && _hoverCellIndex < static_cast<int>(_cells.size())) {
+        const ayt::math::FRectangle hover = sourceCellRect(
+            _cells[static_cast<size_t>(_hoverCellIndex)]);
         renderer.drawRect(hover, {1.0f, 1.0f, 1.0f, 0.12f});
         renderer.drawBorderRect(hover, {1.0f, 1.0f, 1.0f, 0.90f}, 1.0f);
     }

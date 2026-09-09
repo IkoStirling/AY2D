@@ -2117,6 +2117,87 @@ is versioned, the AYResource converter must reject (with a cook-log warning)
 author JSON containing multiple layers, atlas-backed tile entries, or non-white
 tints. Silent conversion of only the legacy `tiles` field is forbidden.
 
+### 13.48 Shared tile-atlas import planning (2026-09-09)
+
+PNG decoding and GPU texture ownership are host responsibilities, but turning
+decoded pixels plus user-confirmed grid settings into authoring records is AY2D
+editor-domain logic. `AY2DEditorCore::TileAtlasImportModel` is therefore the
+single UI-independent planner used by the standalone tool and AYEditor. It
+accepts immutable BGRA8 pixels, atlas identity/path, tile width/height,
+symmetric margins, per-axis spacing, first Tile ID, destination virtual folder,
+and the skip-transparent choice; it returns either one validated atomic plan or
+an explicit error.
+
+Preview and commit must consume the same plan. Grid dimensions use integer
+source coordinates and the exact `margin + index * (tile + spacing)` formula;
+transparent cells may be omitted from the imported Tile sequence but retain
+their original source position. Imported Tile IDs are dense from `firstTileId`
+while source row/column names remain spatial. The planner enforces the existing
+64-megapixel image and 65,536-cell grid budgets, detects ID overflow, and derives
+the alpha-weighted preview color without resizing or sampling across cell
+boundaries. Duplicate atlas/Tile IDs remain a `TilemapEditorModel` atomic-import
+validation concern because only the document owns that state.
+
+No AYUI, native dialog, renderer, GPU handle, or image codec type may enter the
+planner's public surface. Presentation-only half-texel UV inset remains outside
+the persisted plan.
+
+Verification after this slice: the full `AY2D_Editor` executable links, the
+AY2D public-header bgfx/bx guard passes, and all 2,454 AY2D checks pass,
+including shared-plan source-position, exact margin/spacing, pixel-buffer, and
+ID-overflow regressions.
+
+### 13.49 Metadata, free regions, and reusable brush Stamps (2026-09-09)
+
+The next atlas-authoring layer distinguishes three explicit sources of truth.
+A regular grid remains an editable proposal for a PNG with no companion data.
+Recognized Tiled JSON/TSJ/TSX tilesets and unrotated TexturePacker JSON frames are
+format-authoritative metadata. A user-dragged source-pixel rectangle is an
+explicit free-region decision. Detection must require the format's structural
+signature and, when metadata names an image, the named image must match the
+chosen bitmap; unrelated sibling JSON must never silently change slicing.
+
+`TileAtlasSource` therefore records whether its presentation layout is a
+regular grid or an arbitrary region set. Grid sources keep their exact margin,
+spacing, row, and column values. Region sources use the already-persisted
+per-Tile `sourceRect` as their authority and do not invent synthetic cells.
+Both planners receive original BGRA8 pixels, enforce the existing image,
+region-count, rectangle-bound, and Tile-ID budgets, derive preview colors from
+the exact rectangle, and return one atomic import plan. Rotated TexturePacker
+frames are rejected because the current source rectangle/render contract has
+no rotation bit; accepting them as ordinary rectangles would corrupt output.
+
+The import dialog exposes the active mode rather than silently replacing user
+settings. Metadata discovery selects Metadata mode and reports the companion
+file. Grid and Free Regions remain explicit alternatives. In Free Regions,
+left-drag on the large source preview creates an integer source rectangle;
+local undo/clear edits the pending rectangle list without touching the map.
+Imported arbitrary regions remain directly selectable on the Source Sheet.
+
+A multi-cell Stamp is authoring data rather than a new runtime Tile. A
+`TileStampDefinition` has a stable non-zero ID, a name, and bounded cells of
+`{offsetCol, offsetRow, tileId}` relative to its top-left anchor. Stamps are
+stored in `.aytilemap.json`, validated against existing Tile assets, and edited
+through `TilemapEditorModel` so create/remove and painting participate in the
+same history. Stamp painting is a distinct visible tool; one gesture applies
+all in-bounds cells atomically and leaves out-of-map cells untouched. The
+Source Sheet creates a Stamp by selecting a rectangle on a regular-grid atlas;
+transparent/skipped cells become holes, preserving the source layout.
+
+`AY2DEditorCore` continues to own parsing, planning, Stamp validation,
+serialization, and painting. Directory discovery, text-file reads, image
+decoding, source interaction, and rendering stay in the host. The initial
+metadata subset intentionally excludes Tiled image collections, Wang sets,
+TexturePacker rotation reconstruction, and trimmed-sprite pivot restoration;
+unsupported variants return an actionable error instead of a partial import.
+
+Verification after this slice: `AY2D_Editor`, `AY2D_Tests`, and
+`AYEditor_UnitTests` all link; all 2,507 AY2D checks and the focused 158-check
+AYEditor project-workflow suite pass. The broad AYEditor suite currently
+reports 2,216/2,218 because an unrelated Content Browser double-click case
+expects `Crate.aymesh` after folder activation and fails its two adjacent list
+assertions; the Tilemap workspace case is green.
+
 ### 13.X Future versions (template)
 
 ---

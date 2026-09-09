@@ -3,6 +3,7 @@ set(AY2D_EDITOR_CORE AY2DEditorCore)
 find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(${AY2D_EDITOR_CORE} STATIC
+    src/TileAtlasImportModel.cpp
     src/TilemapDocument.cpp
     src/TilemapEditorModel.cpp
     src/Viewport2DModel.cpp

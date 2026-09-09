@@ -16,6 +16,7 @@ enum class PaintTool : uint8_t {
     FloodFill,
     Rectangle,
     Terrain,
+    Stamp,
 };
 
 // Reusable state/command layer for the standalone tool and the later AYEditor
@@ -35,7 +36,10 @@ public:
 
     void setTool(PaintTool tool) noexcept { _tool = tool; }
     [[nodiscard]] PaintTool tool() const noexcept { return _tool; }
-    void setSelectedTileId(uint32_t tileId) noexcept { _selectedTileId = tileId; }
+    void setSelectedTileId(uint32_t tileId) noexcept {
+        _selectedTileId = tileId;
+        _selectedStampId = 0u;
+    }
     [[nodiscard]] uint32_t selectedTileId() const noexcept {
         return _selectedTileId;
     }
@@ -44,6 +48,10 @@ public:
     }
     [[nodiscard]] uint32_t selectedTerrainId() const noexcept {
         return _selectedTerrainId;
+    }
+    bool setSelectedStampId(uint32_t stampId) noexcept;
+    [[nodiscard]] uint32_t selectedStampId() const noexcept {
+        return _selectedStampId;
     }
 
     void beginGesture();
@@ -73,6 +81,8 @@ public:
     bool setTileAssetTint(uint32_t tileId, uint32_t rgba);
     bool importTileAtlas(TileAtlasSource source, std::string folder,
                          std::vector<AtlasTileImport> tiles);
+    bool setTileStamp(TileStampDefinition definition);
+    bool removeTileStamp(uint32_t stampId);
     bool setTerrainDefinition(TerrainDefinition definition);
     bool removeTerrainDefinition(uint32_t terrainId);
 
@@ -106,6 +116,7 @@ private:
     PaintTool _tool = PaintTool::Pencil;
     uint32_t _selectedTileId = 1u;
     uint32_t _selectedTerrainId = 0u;
+    uint32_t _selectedStampId = 0u;
     std::vector<TilemapDocument::Snapshot> _history;
     size_t _cursor = 0u;
     size_t _savedCursor = kUnsaved;

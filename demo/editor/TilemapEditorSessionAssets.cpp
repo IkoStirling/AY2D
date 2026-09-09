@@ -4,6 +4,7 @@
 #include "TileAtlasPicker.h"
 #include "TilemapVisuals.h"
 
+#include <AY2DEditor/TileAtlasImportModel.h>
 #include <AYUI/Button.h>
 #include <AYUI/ColorPicker.h>
 #include <AYUI/Modal.h>
@@ -55,76 +56,6 @@ std::wstring lowerText(std::wstring text)
     std::transform(text.begin(), text.end(), text.begin(),
         [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
     return text;
-}
-
-bool atlasCellHasPixels(const AtlasImageData& image,
-                        uint32_t x, uint32_t y,
-                        uint32_t width, uint32_t height)
-{
-    if (image.bgraPixels.size()
-        != static_cast<size_t>(image.width) * image.height * 4u) {
-        return true;
-    }
-    for (uint32_t row = y; row < y + height; ++row) {
-        for (uint32_t col = x; col < x + width; ++col) {
-            const size_t pixel = (static_cast<size_t>(row) * image.width
-                                  + col) * 4u;
-            if (image.bgraPixels[pixel + 3u] != 0u) return true;
-        }
-    }
-    return false;
-}
-
-uint32_t atlasCellAverageColor(const AtlasImageData& image,
-                               uint32_t x, uint32_t y,
-                               uint32_t width, uint32_t height)
-{
-    if (image.bgraPixels.size()
-        != static_cast<size_t>(image.width) * image.height * 4u) {
-        return 0u;
-    }
-    uint64_t red = 0u;
-    uint64_t green = 0u;
-    uint64_t blue = 0u;
-    uint64_t weight = 0u;
-    for (uint32_t row = y; row < y + height; ++row) {
-        for (uint32_t col = x; col < x + width; ++col) {
-            const size_t pixel = (static_cast<size_t>(row) * image.width
-                                  + col) * 4u;
-            const uint32_t alpha = image.bgraPixels[pixel + 3u];
-            red += static_cast<uint64_t>(image.bgraPixels[pixel + 2u])
-                * alpha;
-            green += static_cast<uint64_t>(image.bgraPixels[pixel + 1u])
-                * alpha;
-            blue += static_cast<uint64_t>(image.bgraPixels[pixel + 0u])
-                * alpha;
-            weight += alpha;
-        }
-    }
-    if (weight == 0u) return 0u;
-    const uint32_t r = static_cast<uint32_t>(red / weight);
-    const uint32_t g = static_cast<uint32_t>(green / weight);
-    const uint32_t b = static_cast<uint32_t>(blue / weight);
-    return (r << 24u) | (g << 16u) | (b << 8u) | 0xffu;
-}
-
-uint32_t suggestedTileSize(uint32_t width, uint32_t height,
-                           uint32_t preferred)
-{
-    // Pixel-art sheets most commonly use a 16px base grid. It is only a
-    // proposal: the import fields remain editable before any data changes.
-    constexpr uint32_t candidates[] = {16u, 32u, 24u, 48u, 64u, 8u};
-    for (uint32_t candidate : candidates) {
-        if (width >= candidate && height >= candidate
-            && width % candidate == 0u && height % candidate == 0u) {
-            return candidate;
-        }
-    }
-    if (preferred != 0u && width % preferred == 0u
-        && height % preferred == 0u) {
-        return preferred;
-    }
-    return std::max(1u, std::min({width, height, 16u}));
 }
 
 std::string pathPartUtf8(const std::filesystem::path& path)
@@ -364,7 +295,7 @@ void TilemapEditorSession::chooseAtlasSource()
     }
     _pendingAtlasPath = path;
     _pendingAtlasImage = std::move(image);
-    const uint32_t suggested = suggestedTileSize(
+    const uint32_t suggested = suggestAtlasTileSize(
         _pendingAtlasImage.width, _pendingAtlasImage.height,
         _model.document().tileWidth());
     writeUInt("prop_import_tile_w", suggested);
@@ -426,81 +357,58 @@ void TilemapEditorSession::updateAtlasImportPreview()
         return;
     }
 
-    const uint32_t tileWidth = readUInt("prop_import_tile_w", 0u);
-    const uint32_t tileHeight = readUInt("prop_import_tile_h", 0u);
-    const uint32_t marginX = readUInt("prop_import_margin_x", 0u);
-    const uint32_t marginY = readUInt("prop_import_margin_y", 0u);
-    const uint32_t spacingX = readUInt("prop_import_spacing_x", 0u);
-    const uint32_t spacingY = readUInt("prop_import_spacing_y", 0u);
-    const uint64_t horizontalMargins = static_cast<uint64_t>(marginX) * 2u;
-    const uint64_t verticalMargins = static_cast<uint64_t>(marginY) * 2u;
-    if (tileWidth == 0u || tileHeight == 0u
-        || horizontalMargins >= _pendingAtlasImage.width
-        || verticalMargins >= _pendingAtlasImage.height
-        || tileWidth > _pendingAtlasImage.width - horizontalMargins
-        || tileHeight > _pendingAtlasImage.height - verticalMargins) {
-        _pendingAtlasColumns = _pendingAtlasRows = 0u;
-        _pendingAtlasCellIndices.clear();
-        if (_atlasImportPreview != nullptr) {
-            _atlasImportPreview->setPreview(
-                _pendingAtlasImage.texture, _pendingAtlasImage.width,
-                _pendingAtlasImage.height,
-                0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
-        }
-        setInfo(L"Grid does not fit inside the image");
-        return;
+    std::string stem = pathPartUtf8(
+        std::filesystem::u8path(_pendingAtlasPath).stem());
+    if (stem.empty()) stem = "Imported";
+    TileAtlasImportRequest request;
+    request.atlasId = 1u;
+    request.name = stem;
+    request.sourcePath = _pendingAtlasPath;
+    request.imageWidth = _pendingAtlasImage.width;
+    request.imageHeight = _pendingAtlasImage.height;
+    request.tileWidth = readUInt("prop_import_tile_w", 0u);
+    request.tileHeight = readUInt("prop_import_tile_h", 0u);
+    request.marginX = readUInt("prop_import_margin_x", 0u);
+    request.marginY = readUInt("prop_import_margin_y", 0u);
+    request.spacingX = readUInt("prop_import_spacing_x", 0u);
+    request.spacingY = readUInt("prop_import_spacing_y", 0u);
+    request.firstTileId = readUInt("prop_import_first", 0u);
+    request.skipTransparent = _skipEmptyAtlasCells;
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_import_folder"))) {
+        request.folder = toUtf8(input->getText());
     }
-    const uint64_t pitchX = static_cast<uint64_t>(tileWidth) + spacingX;
-    const uint64_t pitchY = static_cast<uint64_t>(tileHeight) + spacingY;
-    const uint64_t usableWidth = _pendingAtlasImage.width - horizontalMargins;
-    const uint64_t usableHeight = _pendingAtlasImage.height - verticalMargins;
-    _pendingAtlasColumns = static_cast<uint32_t>(
-        1u + (usableWidth - tileWidth) / pitchX);
-    _pendingAtlasRows = static_cast<uint32_t>(
-        1u + (usableHeight - tileHeight) / pitchY);
+    const TileAtlasImportPlan plan = planTileAtlasImport(
+        request, _pendingAtlasImage.bgraPixels);
+    _pendingAtlasColumns = plan.source.columns;
+    _pendingAtlasRows = plan.source.rows;
     _pendingAtlasCellIndices.clear();
-    const uint64_t total = static_cast<uint64_t>(_pendingAtlasColumns)
-        * _pendingAtlasRows;
-    if (total > TilemapDocument::kMaxAtlasCells) {
-        _pendingAtlasColumns = _pendingAtlasRows = 0u;
-        _pendingAtlasCellIndices.clear();
-        if (_atlasImportPreview != nullptr) {
-            _atlasImportPreview->setPreview(
-                _pendingAtlasImage.texture, _pendingAtlasImage.width,
-                _pendingAtlasImage.height,
-                0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
-        }
-        setInfo(L"Grid contains too many cells");
-        if (auto* button = dynamic_cast<ayt::ui::Button*>(
-                _ui->findById("btn_import_commit"))) {
-            button->setText(L"Import 0 Tiles");
-        }
-        return;
-    }
-    for (uint32_t index = 0u; index < static_cast<uint32_t>(total); ++index) {
-        const uint32_t col = index % _pendingAtlasColumns;
-        const uint32_t row = index / _pendingAtlasColumns;
-        const uint32_t x = static_cast<uint32_t>(
-            static_cast<uint64_t>(marginX) + col * pitchX);
-        const uint32_t y = static_cast<uint32_t>(
-            static_cast<uint64_t>(marginY) + row * pitchY);
-        if (!_skipEmptyAtlasCells || atlasCellHasPixels(
-                _pendingAtlasImage, x, y, tileWidth, tileHeight)) {
-            _pendingAtlasCellIndices.push_back(index);
-        }
+    for (const AtlasTileImport& tile : plan.tiles) {
+        const uint32_t column = (tile.sourceX - request.marginX)
+            / (request.tileWidth + request.spacingX);
+        const uint32_t row = (tile.sourceY - request.marginY)
+            / (request.tileHeight + request.spacingY);
+        _pendingAtlasCellIndices.push_back(
+            row * _pendingAtlasColumns + column);
     }
     if (_atlasImportPreview != nullptr) {
         _atlasImportPreview->setPreview(
             _pendingAtlasImage.texture, _pendingAtlasImage.width,
-            _pendingAtlasImage.height, tileWidth, tileHeight,
-            marginX, marginY, spacingX, spacingY,
+            _pendingAtlasImage.height, request.tileWidth, request.tileHeight,
+            request.marginX, request.marginY,
+            request.spacingX, request.spacingY,
             _pendingAtlasColumns, _pendingAtlasRows);
     }
-    std::wostringstream info;
-    info << _pendingAtlasColumns << L" × " << _pendingAtlasRows
-         << L" grid  ·  " << _pendingAtlasCellIndices.size()
-         << (_skipEmptyAtlasCells ? L" non-empty tiles" : L" tiles");
-    setInfo(info.str());
+    if (!plan && plan.source.columns == 0u) {
+        setInfo(fromUtf8(plan.error));
+    } else {
+        std::wostringstream info;
+        info << _pendingAtlasColumns << L" × " << _pendingAtlasRows
+             << L" grid  ·  " << plan.tiles.size()
+             << (_skipEmptyAtlasCells ? L" non-empty tiles" : L" tiles");
+        if (!plan.error.empty()) info << L"  ·  " << fromUtf8(plan.error);
+        setInfo(info.str());
+    }
     if (auto* button = dynamic_cast<ayt::ui::Button*>(
             _ui->findById("btn_import_commit"))) {
         button->setText(L"Import "
@@ -540,12 +448,6 @@ void TilemapEditorSession::commitAtlasImport()
         }
         atlasId = highest + 1u;
     }
-    const uint32_t tileWidth = readUInt("prop_import_tile_w", 0u);
-    const uint32_t tileHeight = readUInt("prop_import_tile_h", 0u);
-    const uint32_t marginX = readUInt("prop_import_margin_x", 0u);
-    const uint32_t marginY = readUInt("prop_import_margin_y", 0u);
-    const uint32_t spacingX = readUInt("prop_import_spacing_x", 0u);
-    const uint32_t spacingY = readUInt("prop_import_spacing_y", 0u);
     std::string stem = pathPartUtf8(
         std::filesystem::u8path(_pendingAtlasPath).stem());
     if (stem.empty()) stem = "Imported";
@@ -554,47 +456,32 @@ void TilemapEditorSession::commitAtlasImport()
             _ui->findById("prop_import_folder"))) {
         folder = toUtf8(input->getText());
     }
-    folder = TilemapDocument::normalizeAssetFolder(std::move(folder));
-
-    TileAtlasSource source;
-    source.atlasId = atlasId;
-    source.name = stem;
-    source.sourcePath = _pendingAtlasPath;
-    source.imageWidth = _pendingAtlasImage.width;
-    source.imageHeight = _pendingAtlasImage.height;
-    source.tileWidth = tileWidth;
-    source.tileHeight = tileHeight;
-    source.marginX = marginX;
-    source.marginY = marginY;
-    source.spacingX = spacingX;
-    source.spacingY = spacingY;
-    source.columns = _pendingAtlasColumns;
-    source.rows = _pendingAtlasRows;
-
-    std::vector<AtlasTileImport> tiles;
-    tiles.reserve(_pendingAtlasCellIndices.size());
-    for (size_t offset = 0u; offset < _pendingAtlasCellIndices.size(); ++offset) {
-        const uint32_t sourceIndex = _pendingAtlasCellIndices[offset];
-        const uint32_t col = sourceIndex % _pendingAtlasColumns;
-        const uint32_t row = sourceIndex / _pendingAtlasColumns;
-        const uint32_t x = marginX + col * (tileWidth + spacingX);
-        const uint32_t y = marginY + row * (tileHeight + spacingY);
-        AtlasTileImport tile;
-        tile.tileId = firstTileId + static_cast<uint32_t>(offset);
-        std::ostringstream name;
-        name << stem << " r" << row << " c" << col;
-        tile.name = name.str();
-        tile.sourceX = x;
-        tile.sourceY = y;
-        tile.sourceWidth = tileWidth;
-        tile.sourceHeight = tileHeight;
-        tile.previewRgba = atlasCellAverageColor(
-            _pendingAtlasImage, x, y, tileWidth, tileHeight);
-        tiles.push_back(std::move(tile));
+    TileAtlasImportRequest request;
+    request.atlasId = atlasId;
+    request.name = stem;
+    request.sourcePath = _pendingAtlasPath;
+    request.imageWidth = _pendingAtlasImage.width;
+    request.imageHeight = _pendingAtlasImage.height;
+    request.tileWidth = readUInt("prop_import_tile_w", 0u);
+    request.tileHeight = readUInt("prop_import_tile_h", 0u);
+    request.marginX = readUInt("prop_import_margin_x", 0u);
+    request.marginY = readUInt("prop_import_margin_y", 0u);
+    request.spacingX = readUInt("prop_import_spacing_x", 0u);
+    request.spacingY = readUInt("prop_import_spacing_y", 0u);
+    request.firstTileId = firstTileId;
+    request.folder = std::move(folder);
+    request.skipTransparent = _skipEmptyAtlasCells;
+    TileAtlasImportPlan plan = planTileAtlasImport(
+        request, _pendingAtlasImage.bgraPixels);
+    if (!plan) {
+        setStatus(fromUtf8(plan.error));
+        return;
     }
-    const uint32_t firstImportedId = tiles.front().tileId;
-    const size_t importedCount = tiles.size();
-    if (!_model.importTileAtlas(source, folder, std::move(tiles))) {
+    const uint32_t firstImportedId = plan.tiles.front().tileId;
+    const size_t importedCount = plan.tiles.size();
+    const std::string importedFolder = plan.folder;
+    if (!_model.importTileAtlas(
+            plan.source, plan.folder, std::move(plan.tiles))) {
         setStatus(L"Tile-sheet import was rejected; check grid and ID range");
         return;
     }
@@ -608,7 +495,7 @@ void TilemapEditorSession::commitAtlasImport()
         writeUInt("prop_import_first", static_cast<uint32_t>(nextId));
     }
     setStatus(L"Imported " + std::to_wstring(importedCount)
-              + L" real tile images into " + fromUtf8(folder)
+              + L" real tile images into " + fromUtf8(importedFolder)
               + L"; browser stayed at " + fromUtf8(_currentAssetFolder));
     if (_atlasImportModal != nullptr) {
         _atlasImportModal->closeModal();

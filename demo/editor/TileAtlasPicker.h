@@ -54,16 +54,19 @@ private:
     struct GridCell {
         int column = -1;
         int row = -1;
+        int cellIndex = -1;
         const Cell* imported = nullptr;
 
         [[nodiscard]] bool valid() const noexcept {
-            return column >= 0 && row >= 0;
+            return (column >= 0 && row >= 0) || cellIndex >= 0;
         }
     };
 
     [[nodiscard]] ayt::math::FRectangle imageRect() const noexcept;
     [[nodiscard]] ayt::math::FRectangle gridCellRect(
         int column, int row) const noexcept;
+    [[nodiscard]] ayt::math::FRectangle sourceCellRect(
+        const Cell& cell) const noexcept;
     [[nodiscard]] GridCell hitGrid(
         ayt::math::FVector2 worldPoint) const noexcept;
     [[nodiscard]] const Cell* importedCell(
@@ -80,6 +83,7 @@ private:
     bool _panning = false;
     int _hoverColumn = -1;
     int _hoverRow = -1;
+    int _hoverCellIndex = -1;
     std::function<void(uint32_t)> _onTileSelected;
     std::function<void(const std::wstring&)> _onStatus;
 };

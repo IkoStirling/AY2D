@@ -411,6 +411,10 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             text = L"TERRAIN  ·  rule "
                 + std::to_wstring(_model.selectedTerrainId());
             break;
+        case PaintTool::Stamp:
+            text = L"STAMP  ·  pattern "
+                + std::to_wstring(_model.selectedStampId());
+            break;
         }
         const float width = _model.tool() == PaintTool::Eraser
             ? 194.0f : 224.0f;

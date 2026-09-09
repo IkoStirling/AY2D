@@ -44,15 +44,21 @@ uint8_t bitCount(uint8_t value) noexcept
     return count;
 }
 
-bool validAtlasGrid(const TileAtlasSource& source) noexcept
+bool validAtlasSource(const TileAtlasSource& source) noexcept
 {
-    if (source.imageWidth == 0u || source.imageHeight == 0u
-        || source.tileWidth == 0u || source.tileHeight == 0u
-        || source.columns == 0u || source.rows == 0u
-        || static_cast<uint64_t>(source.columns) * source.rows
-            > TilemapDocument::kMaxAtlasCells) {
+    if (source.imageWidth == 0u || source.imageHeight == 0u) {
         return false;
     }
+    if (source.layout == TileAtlasLayout::Regions) {
+        return source.tileWidth == 0u && source.tileHeight == 0u
+            && source.marginX == 0u && source.marginY == 0u
+            && source.spacingX == 0u && source.spacingY == 0u
+            && source.columns == 0u && source.rows == 0u;
+    }
+    if (source.tileWidth == 0u || source.tileHeight == 0u
+        || source.columns == 0u || source.rows == 0u
+        || static_cast<uint64_t>(source.columns) * source.rows
+            > TilemapDocument::kMaxAtlasCells) return false;
     const uint64_t pitchX = static_cast<uint64_t>(source.tileWidth)
         + source.spacingX;
     const uint64_t pitchY = static_cast<uint64_t>(source.tileHeight)
@@ -761,7 +767,7 @@ bool TilemapDocument::importTileAtlas(TileAtlasSource source,
                                       std::vector<AtlasTileImport> tiles)
 {
     if (source.atlasId == 0u || source.name.empty()
-        || source.sourcePath.empty() || !validAtlasGrid(source)
+        || source.sourcePath.empty() || !validAtlasSource(source)
         || tiles.empty()
         || _state.tileAtlases.size() >= kMaxAtlasSources
         || tiles.size() > kMaxTileAssets - std::min(
@@ -822,6 +828,47 @@ const TileAtlasSource* TilemapDocument::tileAtlas(
 {
     const auto found = _state.tileAtlases.find(atlasId);
     return found == _state.tileAtlases.end() ? nullptr : &found->second;
+}
+
+bool TilemapDocument::setTileStamp(TileStampDefinition definition)
+{
+    if (definition.stampId == 0u || definition.name.empty()
+        || definition.cells.empty()
+        || definition.cells.size() > kMaxStampCells) return false;
+    const bool replacing = _state.tileStamps.contains(definition.stampId);
+    if (!replacing && _state.tileStamps.size() >= kMaxTileStamps) return false;
+    std::set<std::pair<int32_t, int32_t>> offsets;
+    for (const TileStampCell& cell : definition.cells) {
+        if (cell.offsetCol < -kMaxStampOffset
+            || cell.offsetCol > kMaxStampOffset
+            || cell.offsetRow < -kMaxStampOffset
+            || cell.offsetRow > kMaxStampOffset
+            || !_state.tileAssets.contains(cell.tileId)
+            || !offsets.emplace(cell.offsetCol, cell.offsetRow).second) {
+            return false;
+        }
+    }
+    const auto found = _state.tileStamps.find(definition.stampId);
+    if (found != _state.tileStamps.end() && found->second == definition) {
+        return false;
+    }
+    _state.tileStamps[definition.stampId] = std::move(definition);
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::removeTileStamp(uint32_t stampId)
+{
+    if (_state.tileStamps.erase(stampId) == 0u) return false;
+    _dirty = true;
+    return true;
+}
+
+const TileStampDefinition* TilemapDocument::tileStamp(
+    uint32_t stampId) const noexcept
+{
+    const auto found = _state.tileStamps.find(stampId);
+    return found == _state.tileStamps.end() ? nullptr : &found->second;
 }
 
 uint32_t TilemapDocument::collisionFlagsFor(uint32_t tileId) const noexcept
@@ -929,11 +976,14 @@ bool TilemapDocument::load(const std::string& path, std::string* error)
                 "atlases", nlohmann::json::array());
             const nlohmann::json entriesJson = assetsJson.value(
                 "entries", nlohmann::json::array());
+            const nlohmann::json stampsJson = assetsJson.value(
+                "stamps", nlohmann::json::array());
             if (!foldersJson.is_array() || !atlasesJson.is_array()
-                || !entriesJson.is_array()
+                || !entriesJson.is_array() || !stampsJson.is_array()
                 || foldersJson.size() > kMaxAssetFolders
                 || atlasesJson.size() > kMaxAtlasSources
-                || entriesJson.size() > kMaxTileAssets) {
+                || entriesJson.size() > kMaxTileAssets
+                || stampsJson.size() > kMaxTileStamps) {
                 setError(error, "Tile asset metadata exceeds the editor budget.");
                 return false;
             }
@@ -959,13 +1009,16 @@ bool TilemapDocument::load(const std::string& path, std::string* error)
                 atlas.spacingY = atlasJson.value("spacingY", 0u);
                 atlas.columns = atlasJson.value("columns", 0u);
                 atlas.rows = atlasJson.value("rows", 0u);
+                atlas.layout = atlasJson.value("layout", std::string("grid"))
+                    == "regions" ? TileAtlasLayout::Regions
+                                  : TileAtlasLayout::Grid;
                 if (static_cast<uint64_t>(atlas.columns) * atlas.rows
                     > kMaxAtlasCells) {
                     setError(error, "A tile atlas grid exceeds the editor budget.");
                     return false;
                 }
                 if (atlas.atlasId == 0u || atlas.name.empty()
-                    || atlas.sourcePath.empty() || !validAtlasGrid(atlas)
+                    || atlas.sourcePath.empty() || !validAtlasSource(atlas)
                     || loaded._state.tileAtlases.contains(atlas.atlasId)) {
                     setError(error, "A tile atlas exceeds the editor budget or is invalid.");
                     return false;
@@ -1007,6 +1060,27 @@ bool TilemapDocument::load(const std::string& path, std::string* error)
                     asset.sourceWidth = asset.sourceHeight = 0u;
                 }
                 loaded._state.tileAssets[tileId] = std::move(asset);
+            }
+            for (const auto& stampJson : stampsJson) {
+                TileStampDefinition stamp;
+                stamp.stampId = stampJson.value("stampId", 0u);
+                stamp.name = stampJson.value("name", std::string{});
+                const nlohmann::json cellsJson = stampJson.value(
+                    "cells", nlohmann::json::array());
+                if (!cellsJson.is_array() || cellsJson.size() > kMaxStampCells) {
+                    setError(error, "A tile Stamp exceeds the editor budget.");
+                    return false;
+                }
+                for (const auto& cellJson : cellsJson) {
+                    stamp.cells.push_back({
+                        cellJson.value("offsetCol", 0),
+                        cellJson.value("offsetRow", 0),
+                        cellJson.value("tileId", 0u)});
+                }
+                if (!loaded.setTileStamp(std::move(stamp))) {
+                    setError(error, "A tile Stamp is invalid.");
+                    return false;
+                }
             }
         }
         for (const auto& terrainJson : root.value(
@@ -1119,7 +1193,8 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
     root["tileAssets"] = {
         {"folders", _state.assetFolders},
         {"atlases", nlohmann::json::array()},
-        {"entries", nlohmann::json::array()}};
+        {"entries", nlohmann::json::array()},
+        {"stamps", nlohmann::json::array()}};
     for (const auto& [atlasId, atlas] : _state.tileAtlases) {
         root["tileAssets"]["atlases"].push_back({
             {"atlasId", atlasId},
@@ -1134,7 +1209,9 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
             {"spacingX", atlas.spacingX},
             {"spacingY", atlas.spacingY},
             {"columns", atlas.columns},
-            {"rows", atlas.rows}});
+            {"rows", atlas.rows},
+            {"layout", atlas.layout == TileAtlasLayout::Regions
+                ? "regions" : "grid"}});
     }
     for (const auto& [tileId, entry] : _state.tileAssets) {
         nlohmann::json assetJson = {
@@ -1150,6 +1227,19 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
                 entry.sourceWidth, entry.sourceHeight};
         }
         root["tileAssets"]["entries"].push_back(std::move(assetJson));
+    }
+    for (const auto& [stampId, stamp] : _state.tileStamps) {
+        nlohmann::json stampJson = {
+            {"stampId", stampId},
+            {"name", stamp.name},
+            {"cells", nlohmann::json::array()}};
+        for (const TileStampCell& cell : stamp.cells) {
+            stampJson["cells"].push_back({
+                {"offsetCol", cell.offsetCol},
+                {"offsetRow", cell.offsetRow},
+                {"tileId", cell.tileId}});
+        }
+        root["tileAssets"]["stamps"].push_back(std::move(stampJson));
     }
     root["terrains"] = nlohmann::json::array();
     for (const auto& [terrainId, definition] : _state.terrains) {

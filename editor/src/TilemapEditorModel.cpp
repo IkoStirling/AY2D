@@ -20,6 +20,7 @@ bool TilemapEditorModel::newDocument(uint32_t cols, uint32_t rows,
         return false;
     }
     _selectedTerrainId = 0u;
+    _selectedStampId = 0u;
     resetHistory(false);
     return true;
 }
@@ -33,6 +34,7 @@ bool TilemapEditorModel::open(const std::string& path, std::string* error)
     _document = std::move(loaded);
     _selectedTerrainId = _document.terrains().empty()
         ? 0u : _document.terrains().begin()->first;
+    _selectedStampId = 0u;
     resetHistory(true);
     return true;
 }
@@ -86,6 +88,12 @@ size_t TilemapEditorModel::snapshotByteSize(
     for (const auto& [atlasId, atlas] : snapshot.tileAtlases) {
         (void)atlasId;
         add(atlas.name.size() + atlas.sourcePath.size(), sizeof(char));
+    }
+    add(snapshot.tileStamps.size(), sizeof(TileStampDefinition));
+    for (const auto& [stampId, stamp] : snapshot.tileStamps) {
+        (void)stampId;
+        add(stamp.name.size(), sizeof(char));
+        add(stamp.cells.size(), sizeof(TileStampCell));
     }
     for (const auto& [terrainId, terrain] : snapshot.terrains) {
         (void)terrainId;
@@ -156,6 +164,24 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
         break;
     case PaintTool::Terrain:
         accepted = _document.paintTerrain(col, row, _selectedTerrainId);
+        break;
+    case PaintTool::Stamp:
+        if (const TileStampDefinition* stamp =
+                _document.tileStamp(_selectedStampId)) {
+            for (const TileStampCell& cell : stamp->cells) {
+                const int64_t targetCol = static_cast<int64_t>(col)
+                    + cell.offsetCol;
+                const int64_t targetRow = static_cast<int64_t>(row)
+                    + cell.offsetRow;
+                if (targetCol < 0 || targetRow < 0
+                    || targetCol >= _document.cols()
+                    || targetRow >= _document.rows()) continue;
+                accepted = _document.paint(
+                    static_cast<uint32_t>(targetCol),
+                    static_cast<uint32_t>(targetRow), cell.tileId)
+                    || accepted;
+            }
+        }
         break;
     }
     if (implicitGesture) {
@@ -378,6 +404,30 @@ bool TilemapEditorModel::importTileAtlas(
     return commitSnapshot(before);
 }
 
+bool TilemapEditorModel::setTileStamp(TileStampDefinition definition)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    const uint32_t stampId = definition.stampId;
+    if (!_document.setTileStamp(std::move(definition))) return false;
+    _selectedStampId = stampId;
+    return commitSnapshot(before);
+}
+
+bool TilemapEditorModel::removeTileStamp(uint32_t stampId)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (!_document.removeTileStamp(stampId)) return false;
+    if (_selectedStampId == stampId) _selectedStampId = 0u;
+    return commitSnapshot(before);
+}
+
+bool TilemapEditorModel::setSelectedStampId(uint32_t stampId) noexcept
+{
+    if (_document.tileStamp(stampId) == nullptr) return false;
+    _selectedStampId = stampId;
+    return true;
+}
+
 bool TilemapEditorModel::setTerrainDefinition(TerrainDefinition definition)
 {
     const TilemapDocument::Snapshot before = _document.snapshot();
@@ -412,6 +462,11 @@ bool TilemapEditorModel::undo()
     }
     --_cursor;
     _document.restore(_history[_cursor]);
+    if (_selectedStampId != 0u
+        && _document.tileStamp(_selectedStampId) == nullptr) {
+        _selectedStampId = 0u;
+        if (_tool == PaintTool::Stamp) _tool = PaintTool::Pencil;
+    }
     syncDirtyFlag();
     return true;
 }
@@ -426,6 +481,11 @@ bool TilemapEditorModel::redo()
     }
     ++_cursor;
     _document.restore(_history[_cursor]);
+    if (_selectedStampId != 0u
+        && _document.tileStamp(_selectedStampId) == nullptr) {
+        _selectedStampId = 0u;
+        if (_tool == PaintTool::Stamp) _tool = PaintTool::Pencil;
+    }
     syncDirtyFlag();
     return true;
 }

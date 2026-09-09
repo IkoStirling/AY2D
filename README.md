@@ -30,9 +30,10 @@ ctest --test-dir <build-dir> -R AY2D
 
 ## 独立 2D 编辑界面
 
-`AY2D_Editor` 是当前首个独立作者工具，先聚焦 Tilemap 的完整操作闭环。它暂不
-接入 AYEditor，是为了让 2D 工具与主编辑器可以并行开发；界面结构和交互语言则
-主动沿用 UI Layout Editor 已验证的编辑器框架，后续接入时不需要重新设计工作流。
+`AY2D_Editor` 是首个独立作者工具，先聚焦 Tilemap 的完整操作闭环；独立程序继续
+保留，便于 2D 工具与主编辑器并行开发。AYEditor 的首次接入已经落地：主编辑器
+直接承载同一 `AY2DEditorCore` 数据模型和编辑规则，独立工具仍用于验证完整图集
+导入与 Source Sheet 工作流。
 当前提供：
 
 - 新建、打开、保存和另存 `.aytilemap.json`；
@@ -49,6 +50,13 @@ ctest --test-dir <build-dir> -R AY2D
 - 图集切片实时预览，导入后资产面板与多图层画布直接显示真实纹理；
 - 原图式 Source Sheet 选砖：保留图集的完整行列与透明格位置，直接点击原图
   网格即可选中绘制；支持指针锚定缩放、中键平移和一键取景；
+- AYEditor 主工作区的智能图集导入：选择 PNG 后会查找匹配图片名的 Tiled
+  JSON/TSJ/TSX 或
+  TexturePacker JSON；只接受明确格式签名，普通同目录 JSON 不会改变切片；
+- AYEditor 主工作区的自由矩形切片：在导入弹窗的大幅原图上直接拖出整数像素区域，提交前可撤销
+  最近区域或清空；导入后 Source Sheet 继续按真实区域选取；
+- AYEditor 主工作区的可复用组合 Stamp：在规则网格 Source Sheet 上框选多个格生成地图内 Stamp，
+  透明跳过格保留为空洞；Stamp 可重新选择、删除、保存并整组撤销/重做；
 - `Ctrl+Y` 与 `Ctrl+Shift+Z` 均可重做，工具栏按钮会按当前历史状态启用或禁用；
 - 导入图块在画布和缩略图中使用半纹素内缩 UV，避免线性过滤采到相邻格的一像素；
 - 通用 HSV 拾色器、十六进制颜色输入、跨启动命名记忆色组，以及实际作用于
@@ -64,8 +72,11 @@ ctest --test-dir <build-dir> -R AY2D
 纹理与各自的像素源矩形，不会为每个图块重复创建纹理。导入配置及来源路径保存在
 `.aytilemap.json` 的作者数据中，重新打开后会恢复真实缩略图。当前虚拟目录属于
 地图作者数据，不映射为磁盘文件夹，导入也不会复制或改写原图片。可复用的
-`AY2DEditorCore` 不依赖 AYUI/AYEditor，后续由 AYEditor 直接
-承载同一会话和数据模型，不复制编辑规则。
+`AY2DEditorCore` 不依赖 AYUI/AYEditor；AYEditor 已直接承载同一数据模型，提供
+Tile 列表、正交编辑画布、图层/碰撞属性、工具快捷键和统一 Save/Undo/Redo。主
+编辑器现在也通过宿主图片服务提供模态 PNG 切片、Source Sheet 原图选砖和真实纹理
+画布；两种宿主共同调用 `TileAtlasImportModel`，因此透明格、边距、间距、Tile ID
+和预览色的判定不会分叉。
 
 “跳过透明格”只影响是否为该格创建 Tile ID，不会压缩 Source Sheet 的视觉
 布局；因此稀疏图集仍可依靠原图位置快速定位。Folder Tiles 卡片视图继续负责
@@ -80,9 +91,10 @@ ctest --test-dir <build-dir> -R AY2D
 
 对于只有图片、没有 Tiled/TexturePacker 等元数据的图集，不存在可靠的通用自动
 切片标准：一张图里可能同时出现规则地块、跨格对象和留白。编辑器因此采用“建议
-而非静默猜测”的策略：像素画优先给出常见的 16 px 网格并立即画出切片线，用户在
-真正导入前确认或修改。带格式元数据的自动识别、自由矩形切片和组合 Stamp 是后续
-扩展；它们会复用当前已经落盘的图集来源与像素矩形模型。
+而非静默猜测”的策略：像素画优先给出常见的 16 px 网格并立即画出切片线，用户可
+确认网格，也可切到 Free Regions 直接框选。Tiled 图片集合、Wang Set、旋转的
+TexturePacker frame 与需要恢复 pivot 的 trimmed frame 仍不做部分导入；当前会给出
+明确的不支持原因，避免产生看似成功但内容错误的 Tile。
 
 ```powershell
 cmake --build <build-dir> --target AY2D_Editor

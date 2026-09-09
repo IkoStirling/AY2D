@@ -59,7 +59,12 @@ struct TilemapLayer {
     bool operator==(const TilemapLayer&) const = default;
 };
 
-// One imported image plus the grid settings used to slice it. Paths are
+enum class TileAtlasLayout : uint8_t {
+    Grid,
+    Regions,
+};
+
+// One imported image plus the layout settings used to slice it. Paths are
 // authoring references: importing never copies or mutates the source image.
 struct TileAtlasSource {
     uint32_t atlasId = 0u;
@@ -75,6 +80,7 @@ struct TileAtlasSource {
     uint32_t spacingY = 0u;
     uint32_t columns = 0u;
     uint32_t rows = 0u;
+    TileAtlasLayout layout = TileAtlasLayout::Grid;
 
     bool operator==(const TileAtlasSource&) const = default;
 };
@@ -113,6 +119,22 @@ struct TileAssetEntry {
     bool operator==(const TileAssetEntry&) const = default;
 };
 
+struct TileStampCell {
+    int32_t offsetCol = 0;
+    int32_t offsetRow = 0;
+    uint32_t tileId = 0u;
+
+    bool operator==(const TileStampCell&) const = default;
+};
+
+struct TileStampDefinition {
+    uint32_t stampId = 0u;
+    std::string name;
+    std::vector<TileStampCell> cells;
+
+    bool operator==(const TileStampDefinition&) const = default;
+};
+
 class TilemapDocument {
 public:
     static constexpr uint64_t kMaxMapCells = 4u * 1024u * 1024u;
@@ -122,6 +144,9 @@ public:
     static constexpr size_t kMaxAtlasSources = 4096u;
     static constexpr size_t kMaxTileAssets = 256u * 1024u;
     static constexpr size_t kMaxAssetFolders = 4096u;
+    static constexpr size_t kMaxTileStamps = 4096u;
+    static constexpr size_t kMaxStampCells = 4096u;
+    static constexpr int32_t kMaxStampOffset = 4096;
 
     struct Snapshot {
         uint32_t cols = 0;
@@ -134,6 +159,7 @@ public:
         std::vector<std::string> assetFolders;
         std::map<uint32_t, TileAssetEntry> tileAssets;
         std::map<uint32_t, TileAtlasSource> tileAtlases;
+        std::map<uint32_t, TileStampDefinition> tileStamps;
         std::map<uint32_t, TerrainDefinition> terrains;
         std::map<uint32_t, uint32_t> collisionFlags;
         std::map<uint32_t, std::vector<TileAnimationFrame>> animations;
@@ -212,6 +238,8 @@ public:
     bool setTileAssetTint(uint32_t tileId, uint32_t rgba);
     bool importTileAtlas(TileAtlasSource source, std::string folder,
                          std::vector<AtlasTileImport> tiles);
+    bool setTileStamp(TileStampDefinition definition);
+    bool removeTileStamp(uint32_t stampId);
     [[nodiscard]] const std::vector<std::string>& assetFolders() const noexcept {
         return _state.assetFolders;
     }
@@ -225,6 +253,12 @@ public:
     [[nodiscard]] const std::map<uint32_t, TileAtlasSource>&
         tileAtlases() const noexcept {
         return _state.tileAtlases;
+    }
+    [[nodiscard]] const TileStampDefinition* tileStamp(
+        uint32_t stampId) const noexcept;
+    [[nodiscard]] const std::map<uint32_t, TileStampDefinition>&
+        tileStamps() const noexcept {
+        return _state.tileStamps;
     }
     [[nodiscard]] static std::string normalizeAssetFolder(std::string path);
     [[nodiscard]] static bool assetFolderContains(

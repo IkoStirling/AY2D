@@ -1084,6 +1084,7 @@ void TilemapEditorSession::setTool(PaintTool tool)
     case PaintTool::FloodFill: setStatus(L"Tool: Flood fill (F)"); break;
     case PaintTool::Rectangle: setStatus(L"Tool: Rectangle (R)"); break;
     case PaintTool::Terrain: setStatus(L"Tool: Auto terrain (T)"); break;
+    case PaintTool::Stamp: setStatus(L"Tool: Stamp (S)"); break;
     }
 }
 
@@ -1245,6 +1246,11 @@ void TilemapEditorSession::syncCanvasHeader()
         case PaintTool::Terrain:
             label->setText(L"MODE: TERRAIN  ·  Terrain "
                 + std::to_wstring(_model.selectedTerrainId()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::Stamp:
+            label->setText(L"MODE: STAMP  ·  Stamp "
+                + std::to_wstring(_model.selectedStampId()));
             label->setStyleId("__tme_mode");
             break;
         }
