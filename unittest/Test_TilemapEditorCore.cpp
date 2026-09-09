@@ -235,6 +235,57 @@ TEST_CASE(TileStampIsValidatedPersistedAndPaintedAsOneGesture)
     std::remove(path);
 }
 
+TEST_CASE(TileShadowMasksAreIndependentPersistedAndUndoable)
+{
+    const char* path = "ay2d_editor_shadows.aytilemap.json";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 2u, 16u, 16u, 0u));
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u), ShadowMask_None);
+    CHECK_INT_EQ(model.document().shadowColor(), 0x00000080u);
+    CHECK_FALSE(model.setSelectedShadowMask(0x10u));
+    CHECK_TRUE(model.setSelectedShadowMask(
+        ShadowMask_TopLeft | ShadowMask_BottomLeft));
+    model.setTool(PaintTool::Shadow);
+    model.beginGesture();
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.applyAt(1u, 0u));
+    CHECK_TRUE(model.endGesture());
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 0u), 0x05u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 0u), 0x05u);
+    CHECK_INT_EQ(model.document().tileAt(0u, 0u), 0u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 0u), 0u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 0u), 0x05u);
+
+    CHECK_TRUE(model.setSelectedShadowMask(ShadowMask_None));
+    CHECK_TRUE(model.applyAt(1u, 0u));
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 0u), 0u);
+    CHECK_TRUE(model.setShadowColor(0x102030a0u));
+    CHECK_TRUE(model.save(path));
+
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_INT_EQ(loaded.shadowColor(), 0x102030a0u);
+    CHECK_INT_EQ(loaded.shadowMaskAt(0u, 0u), 0x05u);
+    CHECK_INT_EQ(loaded.shadowMaskAt(1u, 0u), 0u);
+    CHECK_FALSE(loaded.paintShadow(0u, 0u, 0xf0u));
+    std::remove(path);
+}
+
+TEST_CASE(TileShadowMasksPreserveTheirResizeOverlap)
+{
+    TilemapDocument document;
+    CHECK_TRUE(document.create(2u, 2u, 16u, 16u, 0u));
+    CHECK_TRUE(document.paintShadow(1u, 1u, ShadowMask_BottomRight));
+    CHECK_TRUE(document.resize(3u, 3u, 8u, 8u, 0u));
+    CHECK_INT_EQ(document.shadowMaskAt(1u, 1u), ShadowMask_BottomRight);
+    CHECK_INT_EQ(document.shadowMaskAt(2u, 2u), ShadowMask_None);
+    CHECK_TRUE(document.resize(1u, 1u, 8u, 8u, 0u));
+    CHECK_INT_EQ(document.shadowMasks().size(), 1u);
+    CHECK_INT_EQ(document.shadowMaskAt(0u, 0u), ShadowMask_None);
+}
+
 TEST_CASE(ViewportRoundTripPanAndAnchorZoom)
 {
     Viewport2DModel viewport;

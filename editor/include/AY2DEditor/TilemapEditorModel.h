@@ -17,6 +17,7 @@ enum class PaintTool : uint8_t {
     Rectangle,
     Terrain,
     Stamp,
+    Shadow,
 };
 
 // Reusable state/command layer for the standalone tool and the later AYEditor
@@ -53,6 +54,10 @@ public:
     [[nodiscard]] uint32_t selectedStampId() const noexcept {
         return _selectedStampId;
     }
+    bool setSelectedShadowMask(uint8_t mask) noexcept;
+    [[nodiscard]] uint8_t selectedShadowMask() const noexcept {
+        return _selectedShadowMask;
+    }
 
     void beginGesture();
     bool applyAt(uint32_t col, uint32_t row);
@@ -83,6 +88,7 @@ public:
                          std::vector<AtlasTileImport> tiles);
     bool setTileStamp(TileStampDefinition definition);
     bool removeTileStamp(uint32_t stampId);
+    bool setShadowColor(uint32_t rgba);
     bool setTerrainDefinition(TerrainDefinition definition);
     bool removeTerrainDefinition(uint32_t terrainId);
 
@@ -117,6 +123,7 @@ private:
     uint32_t _selectedTileId = 1u;
     uint32_t _selectedTerrainId = 0u;
     uint32_t _selectedStampId = 0u;
+    uint8_t _selectedShadowMask = ShadowMask_All;
     std::vector<TilemapDocument::Snapshot> _history;
     size_t _cursor = 0u;
     size_t _savedCursor = kUnsaved;

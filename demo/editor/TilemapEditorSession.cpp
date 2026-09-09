@@ -8,6 +8,7 @@
 #include <AYUI/Button.h>
 #include <AYUI/Box.h>
 #include <AYUI/ColorPicker.h>
+#include <AYUI/ComboBox.h>
 #include <AYUI/ListView.h>
 #include <AYUI/Menu.h>
 #include <AYUI/MenuBar.h>
@@ -23,6 +24,7 @@
 #include <AYUI/Widget.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <codecvt>
 #include <filesystem>
@@ -35,6 +37,39 @@
 
 namespace ayt::ay2d::editor {
 namespace {
+
+constexpr std::array<uint8_t, 16> kShadowBrushMasks{
+    ShadowMask_All,
+    ShadowMask_TopLeft | ShadowMask_TopRight,
+    ShadowMask_BottomLeft | ShadowMask_BottomRight,
+    ShadowMask_TopLeft | ShadowMask_BottomLeft,
+    ShadowMask_TopRight | ShadowMask_BottomRight,
+    ShadowMask_TopLeft, ShadowMask_TopRight,
+    ShadowMask_BottomLeft, ShadowMask_BottomRight,
+    ShadowMask_TopLeft | ShadowMask_BottomRight,
+    ShadowMask_TopRight | ShadowMask_BottomLeft,
+    0x07u, 0x0bu, 0x0du, 0x0eu,
+    ShadowMask_None,
+};
+
+const std::vector<std::wstring>& shadowBrushLabels()
+{
+    static const std::vector<std::wstring> labels{
+        L"Full", L"Top", L"Bottom", L"Left", L"Right",
+        L"Top-left", L"Top-right", L"Bottom-left", L"Bottom-right",
+        L"Diagonal \\", L"Diagonal /", L"Except BR", L"Except BL",
+        L"Except TR", L"Except TL", L"Clear"};
+    return labels;
+}
+
+const std::wstring& shadowBrushLabel(uint8_t mask)
+{
+    const auto found = std::find(
+        kShadowBrushMasks.begin(), kShadowBrushMasks.end(), mask);
+    const size_t index = found == kShadowBrushMasks.end()
+        ? 0u : static_cast<size_t>(found - kShadowBrushMasks.begin());
+    return shadowBrushLabels()[index];
+}
 
 std::wstring widenAscii(const std::string& text)
 {
@@ -255,6 +290,12 @@ bool TilemapEditorSession::attach(ayt::ui::UIManager& ui)
 
 void TilemapEditorSession::detach()
 {
+    if (_ui != nullptr) {
+        if (auto* selector = dynamic_cast<ayt::ui::ComboBox*>(
+                _ui->findById("shadow_mask_selector"))) {
+            selector->setOnSelectionChanged({});
+        }
+    }
     if (_colorPicker != nullptr) {
         _colorPalettes = _colorPicker->paletteBanks();
         _colorPicker->setOnPaletteChanged({});
@@ -292,6 +333,7 @@ void TilemapEditorSession::detach()
     _updatingAssetBrowser = false;
     _updatingLayers = false;
     _updatingTerrains = false;
+    _updatingShadowBrush = false;
     _colorEditActive = false;
 }
 
@@ -472,6 +514,28 @@ void TilemapEditorSession::wireChrome()
     bind("btn_eraser", [this]() { setTool(PaintTool::Eraser); });
     bind("btn_fill", [this]() { setTool(PaintTool::FloodFill); });
     bind("btn_rectangle", [this]() { setTool(PaintTool::Rectangle); });
+    bind("btn_shadow", [this]() {
+        _model.setSelectedShadowMask(ShadowMask_All);
+        setTool(PaintTool::Shadow);
+    });
+    bind("btn_shadow_clear", [this]() {
+        _model.setSelectedShadowMask(ShadowMask_None);
+        setTool(PaintTool::Shadow);
+    });
+    if (auto* selector = dynamic_cast<ayt::ui::ComboBox*>(
+            _ui->findById("shadow_mask_selector"))) {
+        selector->setItems(shadowBrushLabels());
+        selector->setSelectedIndex(0);
+        selector->setOnSelectionChanged([this](int index) {
+            if (_updatingShadowBrush || index < 0
+                || index >= static_cast<int>(kShadowBrushMasks.size())) {
+                return;
+            }
+            _model.setSelectedShadowMask(
+                kShadowBrushMasks[static_cast<size_t>(index)]);
+            setTool(PaintTool::Shadow);
+        });
+    }
     bind("btn_terrain", [this]() {
         if (_model.document().terrainDefinition(
                 _model.selectedTerrainId()) == nullptr) {
@@ -492,7 +556,21 @@ void TilemapEditorSession::wireChrome()
         setStatus(_canvas->showCollision()
             ? L"Collision overlay shown" : L"Collision overlay hidden");
     });
+    bind("btn_shadow_view", [this]() {
+        _canvas->setShowShadows(!_canvas->showShadows());
+        syncViewButtons();
+        setStatus(_canvas->showShadows()
+            ? L"Shadow mask shown" : L"Shadow mask hidden");
+    });
     bind("btn_apply_map", [this]() { applyMapSettings(); });
+    bind("btn_apply_shadow_color", [this]() {
+        const uint32_t color = readUInt(
+            "prop_shadow_color", _model.document().shadowColor());
+        const bool changed = _model.setShadowColor(color);
+        syncAll();
+        setStatus(changed ? L"Map shadow color updated"
+                          : L"Map shadow color unchanged");
+    });
     bind("btn_select_tile", [this]() {
         const uint32_t tileId = readUInt(
             "prop_selected", _model.selectedTileId());
@@ -1074,6 +1152,9 @@ void TilemapEditorSession::setTool(PaintTool tool)
         setStatus(L"Create or select a terrain rule first");
         return;
     }
+    if (tool == PaintTool::Shadow && _canvas != nullptr) {
+        _canvas->setShowShadows(true);
+    }
     _model.setTool(tool);
     syncToolButtons();
     syncCanvasHeader();
@@ -1085,6 +1166,7 @@ void TilemapEditorSession::setTool(PaintTool tool)
     case PaintTool::Rectangle: setStatus(L"Tool: Rectangle (R)"); break;
     case PaintTool::Terrain: setStatus(L"Tool: Auto terrain (T)"); break;
     case PaintTool::Stamp: setStatus(L"Tool: Stamp (S)"); break;
+    case PaintTool::Shadow: setStatus(L"Tool: Shadow mask (H)"); break;
     }
 }
 
@@ -1144,6 +1226,7 @@ void TilemapEditorSession::syncMapFields()
     writeUInt("prop_tile_w", _model.document().tileWidth());
     writeUInt("prop_tile_h", _model.document().tileHeight());
     writeUInt("prop_default", _model.document().defaultTileId());
+    writeUInt("prop_shadow_color", _model.document().shadowColor());
 }
 
 void TilemapEditorSession::syncMetadataFields()
@@ -1181,6 +1264,28 @@ void TilemapEditorSession::syncToolButtons()
         }
     }
     if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_shadow"))) {
+        button->setStyleId(_model.tool() == PaintTool::Shadow
+                && _model.selectedShadowMask() != ShadowMask_None
+            ? "__tme_primary" : "__tme_command");
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_shadow_clear"))) {
+        button->setStyleId(_model.tool() == PaintTool::Shadow
+                && _model.selectedShadowMask() == ShadowMask_None
+            ? "__tme_primary" : "__tme_command");
+    }
+    if (auto* selector = dynamic_cast<ayt::ui::ComboBox*>(
+            _ui->findById("shadow_mask_selector"))) {
+        const auto selected = std::find(
+            kShadowBrushMasks.begin(), kShadowBrushMasks.end(),
+            _model.selectedShadowMask());
+        _updatingShadowBrush = true;
+        selector->setSelectedIndex(selected == kShadowBrushMasks.end() ? 0
+            : static_cast<int>(selected - kShadowBrushMasks.begin()));
+        _updatingShadowBrush = false;
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
             _ui->findById("btn_undo"))) {
         button->setEnabled(_model.canUndo());
     }
@@ -1204,6 +1309,11 @@ void TilemapEditorSession::syncViewButtons()
             _ui->findById("btn_collision_view"))) {
         button->setStyleId(
             _canvas->showCollision() ? "__tme_primary" : "__tme_command");
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_shadow_view"))) {
+        button->setStyleId(
+            _canvas->showShadows() ? "__tme_primary" : "__tme_command");
     }
 }
 
@@ -1251,6 +1361,11 @@ void TilemapEditorSession::syncCanvasHeader()
         case PaintTool::Stamp:
             label->setText(L"MODE: STAMP  ·  Stamp "
                 + std::to_wstring(_model.selectedStampId()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::Shadow:
+            label->setText(L"MODE: SHADOW  ·  "
+                + shadowBrushLabel(_model.selectedShadowMask()));
             label->setStyleId("__tme_mode");
             break;
         }
@@ -1522,6 +1637,12 @@ bool TilemapEditorSession::onKeyDown(int keyCode)
         } else {
             setStatus(L"Create or select a terrain rule first");
         }
+        return true;
+    }
+    if (keyCode == ayt::ui::UIKey_H) {
+        _model.setSelectedShadowMask(
+            _shiftDown ? ShadowMask_None : ShadowMask_All);
+        setTool(PaintTool::Shadow);
         return true;
     }
     if (keyCode == ayt::ui::UIKey_Home) {

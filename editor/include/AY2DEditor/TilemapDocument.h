@@ -28,6 +28,17 @@ enum TerrainNeighborBit : uint8_t {
     TerrainNeighbor_NorthWest = 1u << 7u,
 };
 
+// Independent quarter-cell shadow mask. Bit names describe the rendered
+// screen-space quadrant of a Tilemap cell.
+enum ShadowMaskBit : uint8_t {
+    ShadowMask_None = 0u,
+    ShadowMask_TopLeft = 1u << 0u,
+    ShadowMask_TopRight = 1u << 1u,
+    ShadowMask_BottomLeft = 1u << 2u,
+    ShadowMask_BottomRight = 1u << 3u,
+    ShadowMask_All = 0x0fu,
+};
+
 struct AutoTileRule {
     // A rule matches when (neighbors & matchMask) == neighborMask.
     // Bits absent from matchMask are wildcards. More-specific rules win.
@@ -161,6 +172,8 @@ public:
         std::map<uint32_t, TileAtlasSource> tileAtlases;
         std::map<uint32_t, TileStampDefinition> tileStamps;
         std::map<uint32_t, TerrainDefinition> terrains;
+        std::vector<uint8_t> shadowMasks;
+        uint32_t shadowColorRgba = 0x00000080u;
         std::map<uint32_t, uint32_t> collisionFlags;
         std::map<uint32_t, std::vector<TileAnimationFrame>> animations;
 
@@ -210,6 +223,16 @@ public:
                        uint32_t lastCol, uint32_t lastRow,
                        uint32_t tileId) noexcept;
     uint32_t floodFill(uint32_t col, uint32_t row, uint32_t tileId);
+    [[nodiscard]] uint8_t shadowMaskAt(uint32_t col,
+                                       uint32_t row) const noexcept;
+    bool paintShadow(uint32_t col, uint32_t row, uint8_t mask) noexcept;
+    bool setShadowColor(uint32_t rgba) noexcept;
+    [[nodiscard]] uint32_t shadowColor() const noexcept {
+        return _state.shadowColorRgba;
+    }
+    [[nodiscard]] const std::vector<uint8_t>& shadowMasks() const noexcept {
+        return _state.shadowMasks;
+    }
     bool paintTerrain(uint32_t col, uint32_t row, uint32_t terrainId) noexcept;
     [[nodiscard]] uint32_t terrainAt(uint32_t col,
                                      uint32_t row) const noexcept;

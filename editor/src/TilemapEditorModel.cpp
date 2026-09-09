@@ -21,6 +21,7 @@ bool TilemapEditorModel::newDocument(uint32_t cols, uint32_t rows,
     }
     _selectedTerrainId = 0u;
     _selectedStampId = 0u;
+    _selectedShadowMask = ShadowMask_All;
     resetHistory(false);
     return true;
 }
@@ -35,6 +36,7 @@ bool TilemapEditorModel::open(const std::string& path, std::string* error)
     _selectedTerrainId = _document.terrains().empty()
         ? 0u : _document.terrains().begin()->first;
     _selectedStampId = 0u;
+    _selectedShadowMask = ShadowMask_All;
     resetHistory(true);
     return true;
 }
@@ -76,6 +78,7 @@ size_t TilemapEditorModel::snapshotByteSize(
         add(layer.terrainIds.size(), sizeof(uint32_t));
         add(layer.name.size(), sizeof(char));
     }
+    add(snapshot.shadowMasks.size(), sizeof(uint8_t));
     for (const std::string& folder : snapshot.assetFolders) {
         add(folder.size(), sizeof(char));
     }
@@ -182,6 +185,9 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
                     || accepted;
             }
         }
+        break;
+    case PaintTool::Shadow:
+        accepted = _document.paintShadow(col, row, _selectedShadowMask);
         break;
     }
     if (implicitGesture) {
@@ -418,6 +424,20 @@ bool TilemapEditorModel::removeTileStamp(uint32_t stampId)
     const TilemapDocument::Snapshot before = _document.snapshot();
     if (!_document.removeTileStamp(stampId)) return false;
     if (_selectedStampId == stampId) _selectedStampId = 0u;
+    return commitSnapshot(before);
+}
+
+bool TilemapEditorModel::setSelectedShadowMask(uint8_t mask) noexcept
+{
+    if ((mask & ~ShadowMask_All) != 0u) return false;
+    _selectedShadowMask = mask;
+    return true;
+}
+
+bool TilemapEditorModel::setShadowColor(uint32_t rgba)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (!_document.setShadowColor(rgba)) return false;
     return commitSnapshot(before);
 }
 

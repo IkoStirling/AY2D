@@ -35,6 +35,57 @@ ayt::math::FVector4 withAlpha(ayt::math::FVector4 color, float alpha)
     return color;
 }
 
+void drawShadowMask(ayt::ui::IRenderBackend& renderer,
+                    const ayt::math::FRectangle& cell,
+                    uint8_t mask, const ayt::math::FVector4& color)
+{
+    const float middleX = std::floor(
+        (cell.minX + cell.maxX) * 0.5f + 0.5f);
+    const float middleY = std::floor(
+        (cell.minY + cell.maxY) * 0.5f + 0.5f);
+    if ((mask & ShadowMask_TopLeft) != 0u) {
+        renderer.drawRect(
+            {cell.minX, cell.minY, middleX, middleY}, color);
+    }
+    if ((mask & ShadowMask_TopRight) != 0u) {
+        renderer.drawRect(
+            {middleX, cell.minY, cell.maxX, middleY}, color);
+    }
+    if ((mask & ShadowMask_BottomLeft) != 0u) {
+        renderer.drawRect(
+            {cell.minX, middleY, middleX, cell.maxY}, color);
+    }
+    if ((mask & ShadowMask_BottomRight) != 0u) {
+        renderer.drawRect(
+            {middleX, middleY, cell.maxX, cell.maxY}, color);
+    }
+}
+
+std::wstring shadowMaskLabel(uint8_t mask)
+{
+    switch (mask) {
+    case ShadowMask_None: return L"CLEAR";
+    case ShadowMask_All: return L"FULL";
+    case ShadowMask_TopLeft | ShadowMask_TopRight: return L"TOP";
+    case ShadowMask_BottomLeft | ShadowMask_BottomRight: return L"BOTTOM";
+    case ShadowMask_TopLeft | ShadowMask_BottomLeft: return L"LEFT";
+    case ShadowMask_TopRight | ShadowMask_BottomRight: return L"RIGHT";
+    case ShadowMask_TopLeft: return L"TOP-LEFT";
+    case ShadowMask_TopRight: return L"TOP-RIGHT";
+    case ShadowMask_BottomLeft: return L"BOTTOM-LEFT";
+    case ShadowMask_BottomRight: return L"BOTTOM-RIGHT";
+    case ShadowMask_TopLeft | ShadowMask_BottomRight:
+        return L"DIAGONAL \\";
+    case ShadowMask_TopRight | ShadowMask_BottomLeft:
+        return L"DIAGONAL /";
+    case 0x07u: return L"EXCEPT BR";
+    case 0x0bu: return L"EXCEPT BL";
+    case 0x0du: return L"EXCEPT TR";
+    case 0x0eu: return L"EXCEPT TL";
+    default: return L"INVALID";
+    }
+}
+
 } // namespace
 
 TilemapCanvas::TilemapCanvas(TilemapEditorModel& model)
@@ -415,6 +466,11 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             text = L"STAMP  ·  pattern "
                 + std::to_wstring(_model.selectedStampId());
             break;
+        case PaintTool::Shadow:
+            text = L"SHADOW  ·  "
+                + shadowMaskLabel(_model.selectedShadowMask());
+            border = {0.70f, 0.48f, 0.94f, 1.0f};
+            break;
         }
         const float width = _model.tool() == PaintTool::Eraser
             ? 194.0f : 224.0f;
@@ -531,6 +587,12 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
                     texturedTile = false;
                 }
             }
+            if (_showShadows) {
+                drawShadowMask(renderer, cell,
+                    doc.shadowMaskAt(static_cast<uint32_t>(col),
+                                     static_cast<uint32_t>(row)),
+                    unpackPreviewColor(doc.shadowColor()));
+            }
             const bool isDefault = tileId == doc.defaultTileId();
             if (_showGrid && cellWidthPx >= 9.0f && cellHeightPx >= 9.0f) {
                 renderer.drawBorderRect(
@@ -601,6 +663,23 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             {static_cast<float>(_hover.x + 1) * tw,
              static_cast<float>(_hover.y) * th});
         const ayt::math::FRectangle hoverRect = normalizedRect(a, b, offset);
+        if (_model.tool() == PaintTool::Shadow) {
+            if (_model.selectedShadowMask() == 0u) {
+                renderer.drawRect(
+                    hoverRect, {0.92f, 0.27f, 0.30f, 0.20f});
+            } else {
+                ayt::math::FVector4 color = unpackPreviewColor(
+                    doc.shadowColor());
+                color.w = std::max(color.w, 0.34f);
+                drawShadowMask(renderer, hoverRect,
+                    _model.selectedShadowMask(), color);
+            }
+            renderer.drawBorderRect(
+                hoverRect, {0.78f, 0.59f, 1.0f, 1.0f}, 2.0f);
+            drawToolMode();
+            renderer.popClip();
+            return;
+        }
         ayt::math::FVector4 previewColor =
             tilePreviewColor(doc, _model.selectedTileId());
         if (_model.tool() == PaintTool::Eraser) {

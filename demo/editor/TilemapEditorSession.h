@@ -166,6 +166,7 @@ private:
     bool _updatingAssetBrowser = false;
     bool _updatingLayers = false;
     bool _updatingTerrains = false;
+    bool _updatingShadowBrush = false;
     bool _colorEditActive = false;
     bool _skipEmptyAtlasCells = true;
     std::string _currentAssetFolder = "Tiles";

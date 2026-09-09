@@ -70,10 +70,14 @@
         { "type": "Button", "id": "btn_fill", "style": "__tme_command", "text": "Fill  F", "size": { "w": 66, "h": 30 }, "slot": { "width": 66 } },
         { "type": "Button", "id": "btn_rectangle", "style": "__tme_command", "text": "Rectangle  R", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
         { "type": "Button", "id": "btn_terrain", "style": "__tme_command", "text": "Terrain  T", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
+        { "type": "Button", "id": "btn_shadow", "style": "__tme_command", "text": "Shadow  H", "size": { "w": 90, "h": 30 }, "slot": { "width": 90 } },
+        { "type": "Button", "id": "btn_shadow_clear", "style": "__tme_command", "text": "Clear  ⇧H", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
+        { "type": "ComboBox", "id": "shadow_mask_selector", "style": "__tme_input", "size": { "w": 132, "h": 30 }, "slot": { "width": 132 } },
         { "type": "Separator", "id": "sep_tools", "size": { "w": 2, "h": 28 }, "slot": { "width": 2 } },
         { "type": "Button", "id": "btn_frame", "style": "__tme_command", "text": "Frame", "size": { "w": 64, "h": 30 }, "slot": { "width": 64 } },
         { "type": "Button", "id": "btn_grid", "style": "__tme_primary", "text": "Grid", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
-        { "type": "Button", "id": "btn_collision_view", "style": "__tme_primary", "text": "Collision", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } }
+        { "type": "Button", "id": "btn_collision_view", "style": "__tme_primary", "text": "Collision", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } },
+        { "type": "Button", "id": "btn_shadow_view", "style": "__tme_primary", "text": "Shadows", "size": { "w": 76, "h": 30 }, "slot": { "width": 76 } }
       ]
     },
     {
@@ -392,6 +396,9 @@
                     ]
                   },
                   { "type": "Button", "id": "btn_apply_map", "style": "__tme_command", "text": "Apply map settings", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "lbl_shadow_color", "style": "__tme_label", "text": "Shadow RGBA  ·  decimal or 0x", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "TextInput", "id": "prop_shadow_color", "style": "__tme_input", "text": "0x00000080", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "Button", "id": "btn_apply_shadow_color", "style": "__tme_command", "text": "Apply shadow color", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "TextLabel", "id": "section_tile", "style": "__tme_accent", "text": "SELECTED TILE", "size": { "h": 22 }, "slot": { "height": 22 } },
                   {
                     "type": "HBox",
@@ -416,7 +423,7 @@
                   { "type": "TextInput", "id": "prop_animation", "style": "__tme_input", "text": "", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "Button", "id": "btn_apply_animation", "style": "__tme_command", "text": "Apply animation", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "TextLabel", "id": "section_help", "style": "__tme_accent", "text": "QUICK HELP", "size": { "h": 22 }, "slot": { "height": 22 } },
-                  { "type": "TextLabel", "id": "lbl_help", "style": "__tme_muted", "text": "Left drag paints continuously\nTerrain (T) resolves 8 neighbors\nSpace + drag pans  ·  Wheel zooms", "size": { "h": 58 }, "slot": { "height": 58 } }
+                  { "type": "TextLabel", "id": "lbl_help", "style": "__tme_muted", "text": "Left drag paints continuously\nTerrain T  ·  Shadow H / Shift+H clears\nSpace + drag pans  ·  Wheel zooms", "size": { "h": 58 }, "slot": { "height": 58 } }
                 ]
               }
             }
@@ -434,7 +441,7 @@
       "padding": { "left": 14, "top": 5, "right": 14, "bottom": 5 },
       "children": [
         { "type": "TextLabel", "id": "lbl_status", "style": "__tme_muted", "text": "Ready", "size": { "w": 0, "h": 20 }, "slot": { "width": 0 } },
-        { "type": "TextLabel", "id": "lbl_shortcuts", "style": "__tme_muted", "text": "P/E/F/R/T tools  ·  Space drag  ·  Ctrl+S/Z/Y  ·  Ctrl+Shift+Z  ·  Home", "size": { "w": 580, "h": 20 }, "slot": { "width": 580 } }
+        { "type": "TextLabel", "id": "lbl_shortcuts", "style": "__tme_muted", "text": "P/E/F/R/T/H tools  ·  Space drag  ·  Ctrl+S/Z/Y  ·  Ctrl+Shift+Z  ·  Home", "size": { "w": 580, "h": 20 }, "slot": { "width": 580 } }
       ]
     }
   ]

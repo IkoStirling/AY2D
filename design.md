@@ -5120,4 +5120,47 @@ remaining AY2D integration work is **all cross-module**:
 
 ---
 
+### 13.50 Semantic pixel-shadow mask authoring (2026-09-09)
+
+Tilemap shadows are authoring semantics, not painted atlas pixels and not a
+reuse of the 3D shadow-map pipeline. `TilemapDocument` owns one map-sized
+`uint8_t` shadow-mask plane independent of render-layer selection. Only the
+low four bits are valid: top-left, top-right, bottom-left, and bottom-right.
+This matches the useful part of RPG-style quarter-cell shadows while keeping
+the data renderer-neutral and pixel-grid aligned.
+
+The document exposes bounded per-cell read/write operations and stores a
+packed RGBA shadow color. A new document initializes every mask to zero and a
+stable semi-transparent black default color. Resize, snapshot restore, JSON
+save/load, and history-budget accounting include the shadow plane. Older
+authoring JSON without `shadows` remains valid and loads an empty plane. Invalid
+mask high bits, an incorrect cell count, or an invalid color representation
+is rejected instead of silently changing map meaning.
+
+`PaintTool::Shadow` is an explicit visible mode. The editor model owns a
+selected brush mask from the 16 possible quadrant combinations; mask zero is
+the erase brush. A drag gesture replaces each visited cell's shadow mask and
+creates one undo entry. Shadow edits never alter Tile IDs, terrain provenance,
+collision flags, or the active render layer.
+
+Authoring canvases render each enabled quadrant as an exact half-cell overlay
+using the persisted shadow color. The overlay is drawn after the base Tile
+layers in this authoring slice so it stays visible for editing; the future
+runtime 2D render bridge shall place the semantic shadow pass after ground and
+before upper objects. Dynamic character blobs and light-occluder shadows remain
+separate future runtime systems.
+
+AYEditor and the standalone editor expose a `Shadow` toolbar action plus a
+labelled 16-state mask selector (`Full`, halves, quarters, combinations,
+`Clear`). The standalone also keeps direct Full/Clear buttons and keyboard
+`H`/`Shift+H`. Both hosts show an unmistakable active-mode badge and a
+mask-shaped hover preview.
+
+Verification after this slice: `AY2D_Editor`, `AY2D_Tests`, and
+`AYEditor_UnitTests` link; all 2,540 AY2D checks and the focused 165-check
+AYEditor project-workflow suite pass. The AY2D public-header bgfx/bx guard and
+standalone UI JSON parsing also pass.
+
+---
+
 ### 13.X Future versions (template)

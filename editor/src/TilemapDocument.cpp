@@ -100,6 +100,8 @@ bool TilemapDocument::create(uint32_t cols, uint32_t rows,
     _state.tileWidth = tileWidth;
     _state.tileHeight = tileHeight;
     _state.defaultTileId = defaultTileId;
+    _state.shadowMasks.assign(static_cast<size_t>(cols) * rows,
+                              ShadowMask_None);
     TilemapLayer base;
     base.name = "Ground";
     base.tiles.assign(static_cast<size_t>(cols) * rows, defaultTileId);
@@ -133,6 +135,15 @@ bool TilemapDocument::resize(uint32_t cols, uint32_t rows,
     next.defaultTileId = defaultTileId;
     const uint32_t copyCols = std::min(cols, _state.cols);
     const uint32_t copyRows = std::min(rows, _state.rows);
+    std::vector<uint8_t> resizedShadows(
+        static_cast<size_t>(cols) * rows, ShadowMask_None);
+    for (uint32_t row = 0u; row < copyRows; ++row) {
+        for (uint32_t col = 0u; col < copyCols; ++col) {
+            resizedShadows[static_cast<size_t>(row) * cols + col] =
+                _state.shadowMasks[indexOf(col, row)];
+        }
+    }
+    next.shadowMasks = std::move(resizedShadows);
     for (size_t layerIndex = 0u; layerIndex < next.layers.size();
          ++layerIndex) {
         std::vector<uint32_t> resized(
@@ -531,6 +542,35 @@ uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
     if (clearedTerrain) changed += refreshTerrains(_state.activeLayer);
     _dirty = _dirty || changed > 0u;
     return changed;
+}
+
+uint8_t TilemapDocument::shadowMaskAt(uint32_t col,
+                                      uint32_t row) const noexcept
+{
+    if (col >= _state.cols || row >= _state.rows) return ShadowMask_None;
+    const size_t index = indexOf(col, row);
+    return index < _state.shadowMasks.size()
+        ? _state.shadowMasks[index] : ShadowMask_None;
+}
+
+bool TilemapDocument::paintShadow(uint32_t col, uint32_t row,
+                                  uint8_t mask) noexcept
+{
+    if (col >= _state.cols || row >= _state.rows
+        || (mask & ~ShadowMask_All) != 0u) return false;
+    uint8_t& current = _state.shadowMasks[indexOf(col, row)];
+    if (current == mask) return true;
+    current = mask;
+    _dirty = true;
+    return true;
+}
+
+bool TilemapDocument::setShadowColor(uint32_t rgba) noexcept
+{
+    if (_state.shadowColorRgba == rgba) return false;
+    _state.shadowColorRgba = rgba;
+    _dirty = true;
+    return true;
 }
 
 bool TilemapDocument::setTerrainDefinition(TerrainDefinition definition)
@@ -968,6 +1008,30 @@ bool TilemapDocument::load(const std::string& path, std::string* error)
             root.value("editorActiveLayer", size_t{0}),
             loaded._state.layers.size() - 1u);
 
+        if (root.contains("shadows")) {
+            const nlohmann::json& shadowsJson = root.at("shadows");
+            if (!shadowsJson.is_object()
+                || !shadowsJson.contains("masks")
+                || !shadowsJson.at("masks").is_array()
+                || shadowsJson.at("masks").size() != cellCount) {
+                setError(error, "Tilemap shadow masks must match the grid.");
+                return false;
+            }
+            loaded._state.shadowColorRgba = shadowsJson.value(
+                "colorRgba", 0x00000080u);
+            loaded._state.shadowMasks.clear();
+            loaded._state.shadowMasks.reserve(cellCount);
+            for (const auto& maskJson : shadowsJson.at("masks")) {
+                const uint32_t mask = maskJson.get<uint32_t>();
+                if (mask > ShadowMask_All) {
+                    setError(error, "A Tilemap shadow mask has invalid bits.");
+                    return false;
+                }
+                loaded._state.shadowMasks.push_back(
+                    static_cast<uint8_t>(mask));
+            }
+        }
+
         if (root.contains("tileAssets") && root.at("tileAssets").is_object()) {
             const auto& assetsJson = root.at("tileAssets");
             const nlohmann::json foldersJson = assetsJson.value(
@@ -1190,6 +1254,9 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
         root["layers"].push_back(std::move(layerJson));
     }
     root["editorActiveLayer"] = _state.activeLayer;
+    root["shadows"] = {
+        {"colorRgba", _state.shadowColorRgba},
+        {"masks", _state.shadowMasks}};
     root["tileAssets"] = {
         {"folders", _state.assetFolders},
         {"atlases", nlohmann::json::array()},
