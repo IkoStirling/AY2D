@@ -542,6 +542,16 @@ TEST_CASE(AtlasImportIsAtomicValidatedAndUndoable)
     CHECK_TRUE(model.redo());
     CHECK_NOT_NULL(model.document().tileAtlas(1u));
     CHECK_INT_EQ(model.document().tileAsset(2u)->sourceWidth, 16u);
+    CHECK_TRUE(model.relinkTileAtlasSources(
+        {{1u, "Imported/Tilemaps/sheet_a1b2c3.png"}}));
+    CHECK_TRUE(model.document().tileAtlas(1u)->sourcePath
+               == "Imported/Tilemaps/sheet_a1b2c3.png");
+    CHECK_FALSE(model.relinkTileAtlasSources({{9u, "missing.png"}}));
+    CHECK_TRUE(model.undo());
+    CHECK_TRUE(model.document().tileAtlas(1u)->sourcePath == "sheet.png");
+    CHECK_TRUE(model.redo());
+    CHECK_TRUE(model.document().tileAtlas(1u)->sourcePath
+               == "Imported/Tilemaps/sheet_a1b2c3.png");
 }
 
 TEST_CASE(AutoTileTerrainRecomputesEditedCellAndNeighbors)

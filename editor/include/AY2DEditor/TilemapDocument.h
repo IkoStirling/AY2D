@@ -75,8 +75,9 @@ enum class TileAtlasLayout : uint8_t {
     Regions,
 };
 
-// One imported image plus the layout settings used to slice it. Paths are
-// authoring references: importing never copies or mutates the source image.
+// One imported image plus the layout settings used to slice it. `sourcePath`
+// is an authoring reference; project hosts may copy external images into their
+// asset root and relink it to a portable, asset-root-relative path on save.
 struct TileAtlasSource {
     uint32_t atlasId = 0u;
     std::string name;
@@ -261,6 +262,8 @@ public:
     bool setTileAssetTint(uint32_t tileId, uint32_t rgba);
     bool importTileAtlas(TileAtlasSource source, std::string folder,
                          std::vector<AtlasTileImport> tiles);
+    bool relinkTileAtlasSources(
+        const std::map<uint32_t, std::string>& sourcePaths);
     bool setTileStamp(TileStampDefinition definition);
     bool removeTileStamp(uint32_t stampId);
     [[nodiscard]] const std::vector<std::string>& assetFolders() const noexcept {

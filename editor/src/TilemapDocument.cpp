@@ -857,6 +857,26 @@ bool TilemapDocument::importTileAtlas(TileAtlasSource source,
     return true;
 }
 
+bool TilemapDocument::relinkTileAtlasSources(
+    const std::map<uint32_t, std::string>& sourcePaths)
+{
+    if (sourcePaths.empty()) return false;
+    bool changed = false;
+    for (const auto& [atlasId, sourcePath] : sourcePaths) {
+        const auto found = _state.tileAtlases.find(atlasId);
+        if (found == _state.tileAtlases.end() || sourcePath.empty()) {
+            return false;
+        }
+        changed = changed || found->second.sourcePath != sourcePath;
+    }
+    if (!changed) return false;
+    for (const auto& [atlasId, sourcePath] : sourcePaths) {
+        _state.tileAtlases.at(atlasId).sourcePath = sourcePath;
+    }
+    _dirty = true;
+    return true;
+}
+
 const TileAssetEntry* TilemapDocument::tileAsset(uint32_t tileId) const noexcept
 {
     const auto found = _state.tileAssets.find(tileId);

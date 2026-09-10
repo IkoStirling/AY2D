@@ -64,6 +64,35 @@ std::string pathPartUtf8(const std::filesystem::path& path)
     return {encoded.begin(), encoded.end()};
 }
 
+std::string resolvedAtlasSourcePath(const TilemapDocument& document,
+                                    const std::string& sourcePath)
+{
+    std::filesystem::path path = std::filesystem::u8path(sourcePath);
+    if (!path.is_relative() || document.path().empty()) {
+        return path.lexically_normal().string();
+    }
+    const std::filesystem::path documentPath =
+        std::filesystem::u8path(document.path());
+    std::filesystem::path assetRoot;
+    for (std::filesystem::path cursor = documentPath.parent_path();
+         !cursor.empty(); cursor = cursor.parent_path()) {
+        if (cursor.filename() == "Assets") {
+            assetRoot = cursor;
+            break;
+        }
+        const std::filesystem::path parent = cursor.parent_path();
+        if (parent == cursor) break;
+    }
+    std::error_code error;
+    const std::filesystem::path assetRelative = assetRoot / path;
+    if (!assetRoot.empty()
+        && std::filesystem::is_regular_file(assetRelative, error)
+        && !error) {
+        return assetRelative.lexically_normal().string();
+    }
+    return (documentPath.parent_path() / path).lexically_normal().string();
+}
+
 } // namespace
 
 void TilemapEditorSession::rebuildAssetFolderMapping()
@@ -524,7 +553,8 @@ void TilemapEditorSession::syncAtlasTextures()
         }
         AtlasImageData loaded;
         std::string ignored;
-        if (_atlasImageLoader(source.sourcePath, loaded, ignored)
+        if (_atlasImageLoader(resolvedAtlasSourcePath(
+                _model.document(), source.sourcePath), loaded, ignored)
             && loaded.texture.isValid()) {
             _atlasTextures[atlasId] = loaded.texture;
             _atlasTexturePaths[atlasId] = source.sourcePath;

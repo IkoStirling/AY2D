@@ -410,6 +410,14 @@ bool TilemapEditorModel::importTileAtlas(
     return commitSnapshot(before);
 }
 
+bool TilemapEditorModel::relinkTileAtlasSources(
+    const std::map<uint32_t, std::string>& sourcePaths)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (!_document.relinkTileAtlasSources(sourcePaths)) return false;
+    return commitSnapshot(before);
+}
+
 bool TilemapEditorModel::setTileStamp(TileStampDefinition definition)
 {
     const TilemapDocument::Snapshot before = _document.snapshot();

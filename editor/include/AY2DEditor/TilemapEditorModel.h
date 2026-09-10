@@ -86,6 +86,8 @@ public:
     bool setTileAssetTint(uint32_t tileId, uint32_t rgba);
     bool importTileAtlas(TileAtlasSource source, std::string folder,
                          std::vector<AtlasTileImport> tiles);
+    bool relinkTileAtlasSources(
+        const std::map<uint32_t, std::string>& sourcePaths);
     bool setTileStamp(TileStampDefinition definition);
     bool removeTileStamp(uint32_t stampId);
     bool setShadowColor(uint32_t rgba);
