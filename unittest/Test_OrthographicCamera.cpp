@@ -50,9 +50,9 @@ TEST_SUITE(OrthographicCameraSuite)
         OrthographicCamera cam;
         cam.zoom = 2.0f;
         const auto v = cam.viewMatrix();
-        // The (0, 0) entry of the inverse-zoom is 1/2.
-        CHECK(feq(v.row[0].x, 0.5f));
-        CHECK(feq(v.row[1].y, 0.5f));
+        // Zoom above one magnifies the view and reduces visible world extent.
+        CHECK(feq(v.row[0].x, 2.0f));
+        CHECK(feq(v.row[1].y, 2.0f));
     }
 
     TEST_CASE(PositionTranslatesView) {
@@ -103,6 +103,30 @@ TEST_SUITE(OrthographicCameraSuite)
         cam.viewport.widthPx  = 800;
         cam.viewport.heightPx = 0;
         CHECK(feq(cam.viewportAspect(), 1.0f));
+    }
+
+    TEST_CASE(ZoomAndResizePolicyDefineVisibleExtent) {
+        OrthographicCamera cam;
+        cam.viewport.widthPx = 960;
+        cam.viewport.heightPx = 600;
+        cam.viewSize = 600.0f;
+        cam.zoom = 2.0f;
+        const auto zoomed = cam.visibleHalfExtents();
+        CHECK(feq(zoomed.x, 240.0f));
+        CHECK(feq(zoomed.y, 150.0f));
+
+        cam.zoom = 1.0f;
+        cam.designWidth = 960.0f;
+        cam.designHeight = 600.0f;
+        cam.aspectPolicy = 1; // Fit expands vertically on a narrow viewport.
+        cam.viewport.widthPx = 800;
+        cam.viewport.heightPx = 600;
+        CHECK(feq(cam.effectiveViewSize(), 720.0f));
+
+        cam.aspectPolicy = 2; // Fill crops vertically on a wide viewport.
+        cam.viewport.widthPx = 1600;
+        cam.viewport.heightPx = 900;
+        CHECK(feq(cam.effectiveViewSize(), 540.0f));
     }
 
     TEST_CASE(PixelPerfectSafeAllInvariantsHold) {

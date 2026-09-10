@@ -24,6 +24,7 @@
 // PODs. No bgfx, no `AYRenderer` detail. Mirrors the
 // sibling rule in AYRenderer's `setMainCamera(view, proj)` API.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -69,6 +70,12 @@ struct OrthographicCamera {
     // projection matrix is degenerate.
     float         viewSize      = 1.0f;
 
+    // Optional authored design frame. Zero disables design-frame adaptation.
+    // aspectPolicy: 0=Expand/fixed height, 1=Fit, 2=Fill.
+    float         designWidth   = 0.0f;
+    float         designHeight  = 0.0f;
+    int32_t       aspectPolicy  = 0;
+
     // Near / far clip planes (world units along the camera's
     // forward axis). Default = (-1, 1) — a 2D scene typically
     // needs nothing farther than 1 world unit.
@@ -108,23 +115,47 @@ struct OrthographicCamera {
              / static_cast<float>(viewport.heightPx);
     }
 
+    [[nodiscard]] float safeZoom() const noexcept {
+        return std::isfinite(zoom) && std::fabs(zoom) > 1.0e-6f
+            ? zoom : 1.0f;
+    }
+
+    [[nodiscard]] float effectiveViewSize() const noexcept {
+        const float base = std::isfinite(viewSize) && viewSize > 1.0e-6f
+            ? viewSize : 1.0f;
+        if (!(designWidth > 0.0f) || !(designHeight > 0.0f)) return base;
+        const float actualAspect = viewportAspect();
+        const float designAspect = designWidth / designHeight;
+        if (!std::isfinite(designAspect) || designAspect <= 0.0f) return base;
+        const float ratio = designAspect / actualAspect;
+        if (aspectPolicy == 1) return base * std::max(1.0f, ratio);
+        if (aspectPolicy == 2) return base * std::min(1.0f, ratio);
+        return base;
+    }
+
+    [[nodiscard]] ayt::math::FVector2 visibleHalfExtents() const noexcept {
+        const float halfH = effectiveViewSize() * 0.5f
+                          / std::fabs(safeZoom());
+        return {halfH * viewportAspect(), halfH};
+    }
+
     // Build the view matrix: translate by -position, rotate by
-    // -rotationRadians, scale by 1/zoom. The Y axis is
+    // -rotationRadians, scale by zoom. The Y axis is
     // convention-dependent; AY2D uses bottom-up (atlas row 0 is
     // the bottom of the screen), so we do NOT flip Y here — the
     // projection matrix below also uses bottom-up.
     [[nodiscard]] ayt::math::Float4x4 viewMatrix() const noexcept {
         // Inverse camera transform for column vectors:
-        //   view = S^-1 * R^-1 * T^-1
+        //   view = Szoom * R^-1 * T^-1
         // Uniform scale commutes with rotation, so the linear part
-        // below is R^-1 * S^-1. Translation must still be composed
+        // below is R^-1 * Szoom. Translation must still be composed
         // through that linear part; assigning raw -position after
         // building R/S would make the camera center drift whenever
         // zoom or rotation is non-default (AH-1 / §13.37).
-        const float s = 1.0f / zoom;
+        const float s = safeZoom();
         using ayt::math::Float4x4;
 
-        // Scale (1/zoom, 1/zoom, 1, 1).
+        // Scale (zoom, zoom, 1, 1). Values above one zoom in.
         Float4x4 m = Float4x4::identity();
         m.row[0].x = s;
         m.row[1].y = s;
@@ -158,7 +189,7 @@ struct OrthographicCamera {
     // horizontal extent = vertical * aspect.
     [[nodiscard]] ayt::math::Float4x4 projectionMatrix() const noexcept {
         const float aspect = viewportAspect();
-        const float half = viewSize * 0.5f;
+        const float half = effectiveViewSize() * 0.5f;
         const float left   = -half * aspect;
         const float right  =  half * aspect;
         const float bottom = -half;
