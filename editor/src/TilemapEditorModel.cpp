@@ -22,6 +22,8 @@ bool TilemapEditorModel::newDocument(uint32_t cols, uint32_t rows,
     _selectedTerrainId = 0u;
     _selectedStampId = 0u;
     _selectedShadowMask = ShadowMask_All;
+    _selection = {};
+    _clipboard = {};
     resetHistory(false);
     return true;
 }
@@ -37,6 +39,8 @@ bool TilemapEditorModel::open(const std::string& path, std::string* error)
         ? 0u : _document.terrains().begin()->first;
     _selectedStampId = 0u;
     _selectedShadowMask = ShadowMask_All;
+    _selection = {};
+    _clipboard = {};
     resetHistory(true);
     return true;
 }
@@ -49,6 +53,252 @@ bool TilemapEditorModel::save(const std::string& path, std::string* error)
     _savedCursor = _cursor;
     syncDirtyFlag();
     return true;
+}
+
+bool TilemapEditorModel::setSelection(uint32_t firstCol, uint32_t firstRow,
+                                      uint32_t lastCol,
+                                      uint32_t lastRow) noexcept
+{
+    if (_document.cols() == 0u || _document.rows() == 0u) {
+        _selection = {};
+        return false;
+    }
+    const uint32_t minCol = std::min(firstCol, lastCol);
+    const uint32_t minRow = std::min(firstRow, lastRow);
+    const uint32_t maxCol = std::max(firstCol, lastCol);
+    const uint32_t maxRow = std::max(firstRow, lastRow);
+    if (minCol >= _document.cols() || minRow >= _document.rows()) {
+        _selection = {};
+        return false;
+    }
+    _selection = {
+        minCol,
+        minRow,
+        std::min(maxCol, _document.cols() - 1u),
+        std::min(maxRow, _document.rows() - 1u),
+        true};
+    return true;
+}
+
+TileRegionClipboard TilemapEditorModel::captureSelection() const
+{
+    TileRegionClipboard result;
+    if (!_selection.valid) return result;
+    result.cols = _selection.width();
+    result.rows = _selection.height();
+    const size_t cellCount = static_cast<size_t>(result.cols) * result.rows;
+    result.tiles.reserve(cellCount);
+    result.terrainIds.reserve(cellCount);
+    result.shadowMasks.reserve(cellCount);
+    for (uint32_t row = _selection.firstRow;
+         row <= _selection.lastRow; ++row) {
+        for (uint32_t col = _selection.firstCol;
+             col <= _selection.lastCol; ++col) {
+            result.tiles.push_back(_document.tileAt(col, row));
+            result.terrainIds.push_back(_document.terrainAt(col, row));
+            result.shadowMasks.push_back(_document.shadowMaskAt(col, row));
+        }
+    }
+    return result;
+}
+
+bool TilemapEditorModel::copySelection()
+{
+    TileRegionClipboard copy = captureSelection();
+    if (!copy.valid()) return false;
+    _clipboard = std::move(copy);
+    return true;
+}
+
+void TilemapEditorModel::clearSelectionCells()
+{
+    if (!_selection.valid) return;
+    for (uint32_t row = _selection.firstRow;
+         row <= _selection.lastRow; ++row) {
+        for (uint32_t col = _selection.firstCol;
+             col <= _selection.lastCol; ++col) {
+            (void)_document.paint(col, row, _document.defaultTileId());
+            (void)_document.paintShadow(col, row, ShadowMask_None);
+        }
+    }
+}
+
+bool TilemapEditorModel::deleteSelection()
+{
+    if (!_selection.valid) return false;
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    clearSelectionCells();
+    return commitSnapshot(before);
+}
+
+bool TilemapEditorModel::cutSelection()
+{
+    if (!copySelection()) return false;
+    return deleteSelection();
+}
+
+bool TilemapEditorModel::writeRegion(const TileRegionClipboard& region,
+                                     uint32_t firstCol, uint32_t firstRow,
+                                     bool clearSelectionFirst)
+{
+    if (!region.valid() || firstCol >= _document.cols()
+        || firstRow >= _document.rows()
+        || region.cols > _document.cols() - firstCol
+        || region.rows > _document.rows() - firstRow) {
+        return false;
+    }
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (clearSelectionFirst) clearSelectionCells();
+    for (uint32_t row = 0u; row < region.rows; ++row) {
+        for (uint32_t col = 0u; col < region.cols; ++col) {
+            const size_t index = static_cast<size_t>(row) * region.cols + col;
+            const uint32_t targetCol = firstCol + col;
+            const uint32_t targetRow = firstRow + row;
+            if (region.terrainIds[index] != 0u
+                && _document.terrainDefinition(
+                    region.terrainIds[index]) != nullptr) {
+                (void)_document.paintTerrain(
+                    targetCol, targetRow, region.terrainIds[index]);
+            } else {
+                (void)_document.paint(
+                    targetCol, targetRow, region.tiles[index]);
+            }
+            (void)_document.paintShadow(
+                targetCol, targetRow, region.shadowMasks[index]);
+        }
+    }
+    (void)setSelection(firstCol, firstRow,
+        firstCol + region.cols - 1u, firstRow + region.rows - 1u);
+    return commitSnapshot(before);
+}
+
+bool TilemapEditorModel::pasteSelection(uint32_t firstCol,
+                                        uint32_t firstRow)
+{
+    return writeRegion(_clipboard, firstCol, firstRow, false);
+}
+
+bool TilemapEditorModel::pasteSelection()
+{
+    if (!_clipboard.valid()) return false;
+    const uint32_t anchorCol = _selection.valid
+        ? _selection.firstCol : 0u;
+    const uint32_t anchorRow = _selection.valid
+        ? _selection.firstRow : 0u;
+    return pasteSelection(anchorCol, anchorRow);
+}
+
+bool TilemapEditorModel::moveSelection(int32_t deltaCols,
+                                       int32_t deltaRows)
+{
+    if (!_selection.valid || (deltaCols == 0 && deltaRows == 0)) {
+        return false;
+    }
+    const int64_t firstCol = static_cast<int64_t>(_selection.firstCol)
+        + deltaCols;
+    const int64_t firstRow = static_cast<int64_t>(_selection.firstRow)
+        + deltaRows;
+    if (firstCol < 0 || firstRow < 0
+        || firstCol + _selection.width() > _document.cols()
+        || firstRow + _selection.height() > _document.rows()) {
+        return false;
+    }
+    const TileRegionClipboard moving = captureSelection();
+    return writeRegion(moving, static_cast<uint32_t>(firstCol),
+        static_cast<uint32_t>(firstRow), true);
+}
+
+bool TilemapEditorModel::flipSelectionHorizontal()
+{
+    TileRegionClipboard source = captureSelection();
+    if (!source.valid()) return false;
+    TileRegionClipboard flipped = source;
+    for (uint32_t row = 0u; row < source.rows; ++row) {
+        for (uint32_t col = 0u; col < source.cols; ++col) {
+            const size_t from = static_cast<size_t>(row) * source.cols + col;
+            const size_t to = static_cast<size_t>(row) * source.cols
+                + (source.cols - 1u - col);
+            flipped.tiles[to] = source.tiles[from];
+            flipped.terrainIds[to] = source.terrainIds[from];
+            flipped.shadowMasks[to] = source.shadowMasks[from];
+        }
+    }
+    return writeRegion(flipped, _selection.firstCol, _selection.firstRow,
+                       true);
+}
+
+bool TilemapEditorModel::flipSelectionVertical()
+{
+    TileRegionClipboard source = captureSelection();
+    if (!source.valid()) return false;
+    TileRegionClipboard flipped = source;
+    for (uint32_t row = 0u; row < source.rows; ++row) {
+        for (uint32_t col = 0u; col < source.cols; ++col) {
+            const size_t from = static_cast<size_t>(row) * source.cols + col;
+            const size_t to = static_cast<size_t>(source.rows - 1u - row)
+                * source.cols + col;
+            flipped.tiles[to] = source.tiles[from];
+            flipped.terrainIds[to] = source.terrainIds[from];
+            flipped.shadowMasks[to] = source.shadowMasks[from];
+        }
+    }
+    return writeRegion(flipped, _selection.firstCol, _selection.firstRow,
+                       true);
+}
+
+bool TilemapEditorModel::rotateSelectionClockwise()
+{
+    const TileRegionClipboard source = captureSelection();
+    if (!source.valid()) return false;
+    TileRegionClipboard rotated;
+    rotated.cols = source.rows;
+    rotated.rows = source.cols;
+    const size_t cellCount = source.tiles.size();
+    rotated.tiles.resize(cellCount);
+    rotated.terrainIds.resize(cellCount);
+    rotated.shadowMasks.resize(cellCount);
+    if (rotated.cols > _document.cols() - _selection.firstCol
+        || rotated.rows > _document.rows() - _selection.firstRow) {
+        return false;
+    }
+    for (uint32_t row = 0u; row < source.rows; ++row) {
+        for (uint32_t col = 0u; col < source.cols; ++col) {
+            const uint32_t targetCol = row;
+            const uint32_t targetRow = source.cols - 1u - col;
+            const size_t from = static_cast<size_t>(row) * source.cols + col;
+            const size_t to = static_cast<size_t>(targetRow) * rotated.cols
+                + targetCol;
+            rotated.tiles[to] = source.tiles[from];
+            rotated.terrainIds[to] = source.terrainIds[from];
+            rotated.shadowMasks[to] = source.shadowMasks[from];
+        }
+    }
+    return writeRegion(rotated, _selection.firstCol, _selection.firstRow,
+                       true);
+}
+
+bool TilemapEditorModel::saveSelectionAsStamp(uint32_t stampId,
+                                               std::string name,
+                                               bool skipDefaultTiles)
+{
+    const TileRegionClipboard source = captureSelection();
+    if (!source.valid() || stampId == 0u || name.empty()) return false;
+    TileStampDefinition stamp;
+    stamp.stampId = stampId;
+    stamp.name = std::move(name);
+    for (uint32_t row = 0u; row < source.rows; ++row) {
+        for (uint32_t col = 0u; col < source.cols; ++col) {
+            const uint32_t tileId = source.tiles[
+                static_cast<size_t>(row) * source.cols + col];
+            if (skipDefaultTiles && tileId == _document.defaultTileId()) {
+                continue;
+            }
+            stamp.cells.push_back({static_cast<int32_t>(col),
+                                   static_cast<int32_t>(row), tileId});
+        }
+    }
+    if (stamp.cells.empty()) return false;
+    return setTileStamp(std::move(stamp));
 }
 
 void TilemapEditorModel::resetHistory(bool saved)
@@ -153,6 +403,9 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
     }
     bool accepted = false;
     switch (_tool) {
+    case PaintTool::Selection:
+        accepted = false;
+        break;
     case PaintTool::Pencil:
         accepted = _document.paint(col, row, _selectedTileId);
         break;
@@ -273,6 +526,7 @@ bool TilemapEditorModel::resizeMap(uint32_t cols, uint32_t rows,
     if (!_document.resize(cols, rows, tileWidth, tileHeight, defaultTileId)) {
         return false;
     }
+    validateSelection();
     commitSnapshot(before);
     return true;
 }
@@ -490,6 +744,7 @@ bool TilemapEditorModel::undo()
     }
     --_cursor;
     _document.restore(_history[_cursor]);
+    validateSelection();
     if (_selectedStampId != 0u
         && _document.tileStamp(_selectedStampId) == nullptr) {
         _selectedStampId = 0u;
@@ -509,6 +764,7 @@ bool TilemapEditorModel::redo()
     }
     ++_cursor;
     _document.restore(_history[_cursor]);
+    validateSelection();
     if (_selectedStampId != 0u
         && _document.tileStamp(_selectedStampId) == nullptr) {
         _selectedStampId = 0u;
@@ -521,6 +777,19 @@ bool TilemapEditorModel::redo()
 void TilemapEditorModel::syncDirtyFlag()
 {
     _document.setDirty(dirty());
+}
+
+void TilemapEditorModel::validateSelection() noexcept
+{
+    if (!_selection.valid || _selection.firstCol >= _document.cols()
+        || _selection.firstRow >= _document.rows()) {
+        _selection = {};
+        return;
+    }
+    _selection.lastCol = std::min(
+        _selection.lastCol, _document.cols() - 1u);
+    _selection.lastRow = std::min(
+        _selection.lastRow, _document.rows() - 1u);
 }
 
 } // namespace ayt::ay2d::editor

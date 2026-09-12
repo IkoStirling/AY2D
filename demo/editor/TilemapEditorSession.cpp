@@ -510,6 +510,7 @@ void TilemapEditorSession::wireChrome()
             setStatus(L"Nothing to redo");
         }
     });
+    bind("btn_select", [this]() { setTool(PaintTool::Selection); });
     bind("btn_pencil", [this]() { setTool(PaintTool::Pencil); });
     bind("btn_eraser", [this]() { setTool(PaintTool::Eraser); });
     bind("btn_fill", [this]() { setTool(PaintTool::FloodFill); });
@@ -580,6 +581,44 @@ void TilemapEditorSession::wireChrome()
     });
     bind("btn_apply_collision", [this]() { applyCollision(); });
     bind("btn_apply_animation", [this]() { applyAnimation(); });
+    bind("btn_selection_flip_h", [this]() {
+        const bool changed = _model.flipSelectionHorizontal();
+        if (changed) syncAll();
+        setStatus(changed ? L"Selection flipped horizontally"
+                          : L"Select a non-symmetric region first");
+    });
+    bind("btn_selection_flip_v", [this]() {
+        const bool changed = _model.flipSelectionVertical();
+        if (changed) syncAll();
+        setStatus(changed ? L"Selection flipped vertically"
+                          : L"Select a non-symmetric region first");
+    });
+    bind("btn_selection_rotate", [this]() {
+        const bool changed = _model.rotateSelectionClockwise();
+        if (changed) syncAll();
+        setStatus(changed ? L"Selection rotated clockwise"
+                          : L"Selection cannot rotate at this map edge");
+    });
+    bind("btn_selection_stamp", [this]() {
+        uint32_t stampId = 1u;
+        if (!_model.document().tileStamps().empty()) {
+            const uint32_t last = _model.document().tileStamps().rbegin()->first;
+            if (last == (std::numeric_limits<uint32_t>::max)()) {
+                setStatus(L"No free Stamp ID is available");
+                return;
+            }
+            stampId = last + 1u;
+        }
+        const bool changed = _model.saveSelectionAsStamp(
+            stampId, "Selection " + std::to_string(stampId));
+        if (changed) {
+            syncAll();
+            setTool(PaintTool::Stamp);
+        }
+        setStatus(changed ? L"Selection saved as Stamp "
+                                + std::to_wstring(stampId)
+                          : L"Selection contains no usable tile assets");
+    });
     bind("btn_terrain_new", [this]() { beginNewTerrain(); });
     bind("btn_terrain_save", [this]() { applyTerrainDefinition(); });
     bind("btn_terrain_delete", [this]() { removeTerrainDefinition(); });
@@ -674,6 +713,28 @@ void TilemapEditorSession::wireChrome()
         } else {
             setStatus(L"Nothing to redo");
         }
+    });
+    bindMenuItem(L"Edit", L"Copy Selection", [this]() {
+        setStatus(_model.copySelection() ? L"Selection copied"
+                                         : L"Nothing selected");
+    });
+    bindMenuItem(L"Edit", L"Cut Selection", [this]() {
+        if (_model.cutSelection()) {
+            syncAll();
+            setStatus(L"Selection cut");
+        } else setStatus(L"Nothing selected");
+    });
+    bindMenuItem(L"Edit", L"Paste Selection", [this]() {
+        if (_model.pasteSelection()) {
+            syncAll();
+            setStatus(L"Selection pasted");
+        } else setStatus(L"Clipboard is empty or does not fit");
+    });
+    bindMenuItem(L"Edit", L"Delete Selection", [this]() {
+        if (_model.deleteSelection()) {
+            syncAll();
+            setStatus(L"Selection cleared");
+        } else setStatus(L"Nothing selected");
     });
     bindMenuItem(L"View", L"Frame Map", [this]() {
         _canvas->frameDocument();
@@ -1160,6 +1221,7 @@ void TilemapEditorSession::setTool(PaintTool tool)
     syncCanvasHeader();
     if (_canvas != nullptr) _canvas->markDirty();
     switch (tool) {
+    case PaintTool::Selection: setStatus(L"Tool: Selection (M)"); break;
     case PaintTool::Pencil: setStatus(L"Tool: Pencil (P)"); break;
     case PaintTool::Eraser: setStatus(L"Tool: Eraser (E)"); break;
     case PaintTool::FloodFill: setStatus(L"Tool: Flood fill (F)"); break;
@@ -1249,6 +1311,7 @@ void TilemapEditorSession::syncToolButtons()
         PaintTool tool;
     };
     constexpr ToolButton buttons[] = {
+        {"btn_select", PaintTool::Selection},
         {"btn_pencil", PaintTool::Pencil},
         {"btn_eraser", PaintTool::Eraser},
         {"btn_fill", PaintTool::FloodFill},
@@ -1334,6 +1397,16 @@ void TilemapEditorSession::syncCanvasHeader()
     if (auto* label = dynamic_cast<ayt::ui::TextLabel*>(
             _ui->findById("lbl_selected_summary"))) {
         switch (_model.tool()) {
+        case PaintTool::Selection:
+            if (_model.selection().valid) {
+                label->setText(L"MODE: SELECT  ·  "
+                    + std::to_wstring(_model.selection().width()) + L" × "
+                    + std::to_wstring(_model.selection().height()));
+            } else {
+                label->setText(L"MODE: SELECT  ·  DRAG A REGION");
+            }
+            label->setStyleId("__tme_mode");
+            break;
         case PaintTool::Pencil:
             label->setText(L"MODE: PENCIL  ·  Tile "
                 + std::to_wstring(_model.selectedTileId()));
@@ -1612,6 +1685,67 @@ bool TilemapEditorSession::onKeyDown(int keyCode)
         } else {
             setStatus(L"Nothing to redo");
         }
+        return true;
+    }
+    if (_ctrlDown && keyCode == ayt::ui::UIKey_C) {
+        setStatus(_model.copySelection() ? L"Selection copied"
+                                         : L"Nothing selected");
+        return true;
+    }
+    if (_ctrlDown && keyCode == ayt::ui::UIKey_X) {
+        const bool changed = _model.cutSelection();
+        if (changed) syncAll();
+        setStatus(changed ? L"Selection cut" : L"Nothing selected");
+        return true;
+    }
+    if (_ctrlDown && keyCode == ayt::ui::UIKey_V) {
+        const bool changed = _model.pasteSelection();
+        if (changed) syncAll();
+        setStatus(changed ? L"Selection pasted"
+                          : L"Clipboard is empty or does not fit");
+        return true;
+    }
+    if (keyCode == ayt::ui::UIKey_Delete) {
+        const bool changed = _model.deleteSelection();
+        if (changed) syncAll();
+        setStatus(changed ? L"Selection deleted" : L"Nothing selected");
+        return true;
+    }
+    int moveX = 0;
+    int moveY = 0;
+    if (keyCode == ayt::ui::UIKey_Left) moveX = -1;
+    if (keyCode == ayt::ui::UIKey_Right) moveX = 1;
+    if (keyCode == ayt::ui::UIKey_Down) moveY = -1;
+    if (keyCode == ayt::ui::UIKey_Up) moveY = 1;
+    if (moveX != 0 || moveY != 0) {
+        const bool changed = _model.moveSelection(moveX, moveY);
+        if (changed) syncAll();
+        return _model.selection().valid;
+    }
+    if (keyCode == ayt::ui::UIKey_M) {
+        setTool(PaintTool::Selection);
+        return true;
+    }
+    if (keyCode == ayt::ui::UIKey_Delete) {
+        const bool changed = _model.deleteSelection();
+        if (changed) syncAll();
+        setStatus(changed ? L"Selection deleted" : L"Nothing selected");
+        return true;
+    }
+    if (keyCode == ayt::ui::UIKey_Left
+        || keyCode == ayt::ui::UIKey_Right
+        || keyCode == ayt::ui::UIKey_Up
+        || keyCode == ayt::ui::UIKey_Down) {
+        const int dx = keyCode == ayt::ui::UIKey_Left ? -1
+            : keyCode == ayt::ui::UIKey_Right ? 1 : 0;
+        const int dy = keyCode == ayt::ui::UIKey_Down ? -1
+            : keyCode == ayt::ui::UIKey_Up ? 1 : 0;
+        const bool changed = _model.moveSelection(dx, dy);
+        if (changed) syncAll();
+        return true;
+    }
+    if (keyCode == ayt::ui::UIKey_M) {
+        setTool(PaintTool::Selection);
         return true;
     }
     if (keyCode == ayt::ui::UIKey_P) {

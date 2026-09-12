@@ -35,7 +35,11 @@
               "title": "Edit",
               "items": [
                 { "text": "Undo", "shortcut": "Ctrl+Z" },
-                { "text": "Redo", "shortcut": "Ctrl+Y / Ctrl+Shift+Z" }
+                { "text": "Redo", "shortcut": "Ctrl+Y / Ctrl+Shift+Z" },
+                { "text": "Copy Selection", "shortcut": "Ctrl+C" },
+                { "text": "Cut Selection", "shortcut": "Ctrl+X" },
+                { "text": "Paste Selection", "shortcut": "Ctrl+V" },
+                { "text": "Delete Selection", "shortcut": "Delete" }
               ]
             },
             {
@@ -65,6 +69,7 @@
         { "type": "Button", "id": "btn_undo", "style": "__tme_command", "text": "Undo", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
         { "type": "Button", "id": "btn_redo", "style": "__tme_command", "text": "Redo", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
         { "type": "Separator", "id": "sep_history", "size": { "w": 2, "h": 28 }, "slot": { "width": 2 } },
+        { "type": "Button", "id": "btn_select", "style": "__tme_command", "text": "Select  M", "size": { "w": 78, "h": 30 }, "slot": { "width": 78 } },
         { "type": "Button", "id": "btn_pencil", "style": "__tme_primary", "text": "Pencil  P", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } },
         { "type": "Button", "id": "btn_eraser", "style": "__tme_command", "text": "Eraser  E", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } },
         { "type": "Button", "id": "btn_fill", "style": "__tme_command", "text": "Fill  F", "size": { "w": 66, "h": 30 }, "slot": { "width": 66 } },
@@ -199,7 +204,7 @@
               "content": {
                 "type": "VBox",
                 "id": "props_col",
-                "size": { "w": 292, "h": 1470 },
+                "size": { "w": 292, "h": 1580 },
                 "spacing": 6,
                 "padding": { "left": 14, "top": 4, "right": 14, "bottom": 16 },
                 "children": [
@@ -422,8 +427,25 @@
                   { "type": "TextLabel", "id": "lbl_animation", "style": "__tme_label", "text": "Animation  ·  tile:ms, tile:ms", "size": { "h": 20 }, "slot": { "height": 20 } },
                   { "type": "TextInput", "id": "prop_animation", "style": "__tme_input", "text": "", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "Button", "id": "btn_apply_animation", "style": "__tme_command", "text": "Apply animation", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "section_selection", "style": "__tme_accent", "text": "SELECTION", "size": { "h": 22 }, "slot": { "height": 22 } },
+                  { "type": "TextLabel", "id": "lbl_selection_hint", "style": "__tme_muted", "text": "M: drag a region; drag inside it to move", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  {
+                    "type": "HBox",
+                    "id": "row_selection_actions",
+                    "size": { "h": 30 },
+                    "slot": { "height": 30 },
+                    "spacing": 5,
+                    "children": [
+                      { "type": "Button", "id": "btn_selection_flip_h", "style": "__tme_command", "text": "Flip H", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+                      { "type": "Button", "id": "btn_selection_flip_v", "style": "__tme_command", "text": "Flip V", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+                      { "type": "Button", "id": "btn_selection_rotate", "style": "__tme_command", "text": "Rotate", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
+                      { "type": "Button", "id": "btn_selection_stamp", "style": "__tme_command", "text": "Stamp", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } }
+                      { "type": "Button", "id": "btn_selection_rotate", "style": "__tme_command", "text": "Rotate", "size": { "w": 62, "h": 30 }, "slot": { "width": 62 } },
+                      { "type": "Button", "id": "btn_selection_stamp", "style": "__tme_command", "text": "Stamp", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                    ]
+                  },
                   { "type": "TextLabel", "id": "section_help", "style": "__tme_accent", "text": "QUICK HELP", "size": { "h": 22 }, "slot": { "height": 22 } },
-                  { "type": "TextLabel", "id": "lbl_help", "style": "__tme_muted", "text": "Left drag paints continuously\nTerrain T  ·  Shadow H / Shift+H clears\nSpace + drag pans  ·  Wheel zooms", "size": { "h": 58 }, "slot": { "height": 58 } }
+                  { "type": "TextLabel", "id": "lbl_help", "style": "__tme_muted", "text": "Left drag paints continuously\nM selects · Ctrl+C/X/V · Delete · arrows move\nSpace + drag pans  ·  Wheel zooms", "size": { "h": 58 }, "slot": { "height": 58 } }
                 ]
               }
             }
@@ -441,7 +463,7 @@
       "padding": { "left": 14, "top": 5, "right": 14, "bottom": 5 },
       "children": [
         { "type": "TextLabel", "id": "lbl_status", "style": "__tme_muted", "text": "Ready", "size": { "w": 0, "h": 20 }, "slot": { "width": 0 } },
-        { "type": "TextLabel", "id": "lbl_shortcuts", "style": "__tme_muted", "text": "P/E/F/R/T/H tools  ·  Space drag  ·  Ctrl+S/Z/Y  ·  Ctrl+Shift+Z  ·  Home", "size": { "w": 580, "h": 20 }, "slot": { "width": 580 } }
+        { "type": "TextLabel", "id": "lbl_shortcuts", "style": "__tme_muted", "text": "M/P/E/F/R/T/H tools  ·  Ctrl+C/X/V  ·  Delete/arrows  ·  Ctrl+S/Z/Y  ·  Home", "size": { "w": 650, "h": 20 }, "slot": { "width": 650 } }
       ]
     }
   ]

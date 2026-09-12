@@ -401,6 +401,74 @@ TEST_CASE(ModelRectangleIsOneUndoableGesture)
     CHECK_INT_EQ(model.document().tileAt(3u, 2u), 9u);
 }
 
+TEST_CASE(ModelSelectionCopiesCutsPastesMovesAndDeletesAsSingleCommands)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(6u, 4u, 16u, 16u, 0u));
+    model.setSelectedTileId(7u);
+    CHECK_TRUE(model.applyRectangle(1u, 1u, 2u, 2u));
+    CHECK_TRUE(model.document().paintShadow(
+        2u, 2u, ShadowMask_BottomRight));
+    CHECK_TRUE(model.setSelection(1u, 1u, 2u, 2u));
+    CHECK_INT_EQ(model.selection().width(), 2u);
+    CHECK_TRUE(model.copySelection());
+    CHECK_TRUE(model.hasClipboard());
+    CHECK_TRUE(model.pasteSelection(4u, 0u));
+    CHECK_INT_EQ(model.document().tileAt(4u, 0u), 7u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(5u, 1u),
+                 ShadowMask_BottomRight);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAt(4u, 0u), 0u);
+    CHECK_TRUE(model.redo());
+
+    CHECK_TRUE(model.moveSelection(-3, 2));
+    CHECK_INT_EQ(model.document().tileAt(1u, 2u), 7u);
+    CHECK_INT_EQ(model.document().tileAt(4u, 0u), 0u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAt(4u, 0u), 7u);
+    CHECK_FALSE(model.moveSelection(10, 0));
+
+    CHECK_TRUE(model.setSelection(1u, 1u, 2u, 2u));
+    CHECK_TRUE(model.cutSelection());
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 0u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 7u);
+    CHECK_TRUE(model.deleteSelection());
+    CHECK_TRUE(model.undo());
+}
+
+TEST_CASE(ModelSelectionTransformsTilesShadowsAndCreatesStamp)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(5u, 5u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(2u, "Two"));
+    CHECK_TRUE(model.ensureTileAsset(3u, "Three"));
+    model.setSelectedTileId(2u);
+    CHECK_TRUE(model.applyAt(1u, 1u));
+    model.setSelectedTileId(3u);
+    CHECK_TRUE(model.applyAt(2u, 1u));
+    CHECK_TRUE(model.document().paintShadow(1u, 1u, ShadowMask_TopLeft));
+    CHECK_TRUE(model.setSelection(1u, 1u, 2u, 1u));
+
+    CHECK_TRUE(model.flipSelectionHorizontal());
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 3u);
+    CHECK_INT_EQ(model.document().tileAt(2u, 1u), 2u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 1u), ShadowMask_TopLeft);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 2u);
+
+    CHECK_TRUE(model.rotateSelectionClockwise());
+    CHECK_INT_EQ(model.selection().width(), 1u);
+    CHECK_INT_EQ(model.selection().height(), 2u);
+    CHECK_INT_EQ(model.document().tileAt(1u, 2u), 2u);
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 3u);
+    CHECK_TRUE(model.saveSelectionAsStamp(8u, "Rotated pair"));
+    CHECK_NOT_NULL(model.document().tileStamp(8u));
+    CHECK_INT_EQ(model.document().tileStamp(8u)->cells.size(), 2u);
+    CHECK_TRUE(model.undo());
+    CHECK_NULL(model.document().tileStamp(8u));
+}
+
 TEST_CASE(DocumentLayersKeepIndependentTileDataAndOrder)
 {
     TilemapDocument document;

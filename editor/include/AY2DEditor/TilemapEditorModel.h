@@ -11,6 +11,7 @@
 namespace ayt::ay2d::editor {
 
 enum class PaintTool : uint8_t {
+    Selection,
     Pencil,
     Eraser,
     FloodFill,
@@ -18,6 +19,41 @@ enum class PaintTool : uint8_t {
     Terrain,
     Stamp,
     Shadow,
+};
+
+struct TileRegionSelection {
+    uint32_t firstCol = 0u;
+    uint32_t firstRow = 0u;
+    uint32_t lastCol = 0u;
+    uint32_t lastRow = 0u;
+    bool valid = false;
+
+    [[nodiscard]] uint32_t width() const noexcept {
+        return valid ? lastCol - firstCol + 1u : 0u;
+    }
+    [[nodiscard]] uint32_t height() const noexcept {
+        return valid ? lastRow - firstRow + 1u : 0u;
+    }
+    [[nodiscard]] bool contains(uint32_t col, uint32_t row) const noexcept {
+        return valid && col >= firstCol && col <= lastCol
+            && row >= firstRow && row <= lastRow;
+    }
+
+    bool operator==(const TileRegionSelection&) const = default;
+};
+
+struct TileRegionClipboard {
+    uint32_t cols = 0u;
+    uint32_t rows = 0u;
+    std::vector<uint32_t> tiles;
+    std::vector<uint32_t> terrainIds;
+    std::vector<uint8_t> shadowMasks;
+
+    [[nodiscard]] bool valid() const noexcept {
+        const uint64_t cells = static_cast<uint64_t>(cols) * rows;
+        return cols != 0u && rows != 0u && cells == tiles.size()
+            && cells == terrainIds.size() && cells == shadowMasks.size();
+    }
 };
 
 // Reusable state/command layer for the standalone tool and the later AYEditor
@@ -58,6 +94,27 @@ public:
     [[nodiscard]] uint8_t selectedShadowMask() const noexcept {
         return _selectedShadowMask;
     }
+
+    bool setSelection(uint32_t firstCol, uint32_t firstRow,
+                      uint32_t lastCol, uint32_t lastRow) noexcept;
+    void clearSelection() noexcept { _selection = {}; }
+    [[nodiscard]] const TileRegionSelection& selection() const noexcept {
+        return _selection;
+    }
+    [[nodiscard]] bool hasClipboard() const noexcept {
+        return _clipboard.valid();
+    }
+    bool copySelection();
+    bool cutSelection();
+    bool deleteSelection();
+    bool pasteSelection(uint32_t firstCol, uint32_t firstRow);
+    bool pasteSelection();
+    bool moveSelection(int32_t deltaCols, int32_t deltaRows);
+    bool flipSelectionHorizontal();
+    bool flipSelectionVertical();
+    bool rotateSelectionClockwise();
+    bool saveSelectionAsStamp(uint32_t stampId, std::string name,
+                              bool skipDefaultTiles = true);
 
     void beginGesture();
     bool applyAt(uint32_t col, uint32_t row);
@@ -119,6 +176,12 @@ private:
     [[nodiscard]] static size_t snapshotByteSize(
         const TilemapDocument::Snapshot& snapshot) noexcept;
     void syncDirtyFlag();
+    [[nodiscard]] TileRegionClipboard captureSelection() const;
+    bool writeRegion(const TileRegionClipboard& region,
+                     uint32_t firstCol, uint32_t firstRow,
+                     bool clearSelectionFirst);
+    void clearSelectionCells();
+    void validateSelection() noexcept;
 
     TilemapDocument _document;
     PaintTool _tool = PaintTool::Pencil;
@@ -126,6 +189,8 @@ private:
     uint32_t _selectedTerrainId = 0u;
     uint32_t _selectedStampId = 0u;
     uint8_t _selectedShadowMask = ShadowMask_All;
+    TileRegionSelection _selection;
+    TileRegionClipboard _clipboard;
     std::vector<TilemapDocument::Snapshot> _history;
     size_t _cursor = 0u;
     size_t _savedCursor = kUnsaved;
