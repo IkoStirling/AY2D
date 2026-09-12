@@ -1,4 +1,5 @@
 #include <AY2DEditor/TilemapEditorModel.h>
+#include <AY2DEditor/TiledMapExchange.h>
 
 #include <algorithm>
 #include <limits>
@@ -53,6 +54,39 @@ bool TilemapEditorModel::save(const std::string& path, std::string* error)
     _savedCursor = _cursor;
     syncDirtyFlag();
     return true;
+}
+
+bool TilemapEditorModel::importTiledMap(
+    const std::string& path, std::vector<std::string>* warnings,
+    std::string* error)
+{
+    TilemapDocument imported;
+    TiledMapExchangeReport report;
+    if (!importTiledMapDocument(path, imported, &report, error)) {
+        return false;
+    }
+    _document = std::move(imported);
+    _selectedTileId = _document.tileAssets().empty()
+        ? 0u : _document.tileAssets().begin()->first;
+    _selectedTerrainId = 0u;
+    _selectedStampId = 0u;
+    _selectedShadowMask = ShadowMask_All;
+    _selection = {};
+    _clipboard = {};
+    resetHistory(false);
+    if (warnings != nullptr) *warnings = std::move(report.warnings);
+    return true;
+}
+
+bool TilemapEditorModel::exportTiledMap(
+    const std::string& path, std::vector<std::string>* warnings,
+    std::string* error) const
+{
+    TiledMapExchangeReport report;
+    const bool exported = exportTiledMapDocument(
+        _document, path, &report, error);
+    if (warnings != nullptr) *warnings = std::move(report.warnings);
+    return exported;
 }
 
 bool TilemapEditorModel::setSelection(uint32_t firstCol, uint32_t firstRow,

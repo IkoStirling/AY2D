@@ -1,10 +1,12 @@
 #include <AY2DEditor/TilemapDocument.h>
 #include <AY2DEditor/TileAtlasImportModel.h>
 #include <AY2DEditor/TilemapEditorModel.h>
+#include <AY2DEditor/TiledMapExchange.h>
 #include <AY2DEditor/Viewport2DModel.h>
 #include <AYTest.h>
 
 #include <cstdio>
+#include <fstream>
 #include <limits>
 #include <string>
 #include <vector>
@@ -795,6 +797,70 @@ TEST_CASE(DocumentRejectsOversizedMapAndAtlasGrid)
     source.rows = 257u;
     CHECK_FALSE(document.importTileAtlas(source, "Tiles", {
         {2u, "Tile", 0u, 0u, 1u, 1u, 0u}}));
+}
+
+TEST_CASE(TiledMapImportExportPreservesLayersAssetsAndRowOrder)
+{
+    const char* inputPath = "ay2d_tiled_import.tmj";
+    const char* outputPath = "ay2d_tiled_export.tmj";
+    {
+        std::ofstream output(inputPath, std::ios::binary | std::ios::trunc);
+        output << R"json({
+  "type":"map", "orientation":"orthogonal",
+  "width":2, "height":2, "tilewidth":16, "tileheight":16,
+  "tilesets":[{
+    "firstgid":1, "name":"Forest", "image":"sheet.png",
+    "imagewidth":32, "imageheight":32, "tilewidth":16,
+    "tileheight":16, "tilecount":4, "columns":2,
+    "tiles":[
+      {"id":0,"class":"Grass","properties":[
+        {"name":"ayTileId","type":"string","value":"10"},
+        {"name":"ayCollisionFlags","type":"string","value":"5"}],
+       "animation":[{"tileid":1,"duration":120}]},
+      {"id":1,"properties":[{"name":"ayTileId","type":"string","value":"11"}]},
+      {"id":2,"properties":[{"name":"ayTileId","type":"string","value":"12"}]},
+      {"id":3,"properties":[{"name":"ayTileId","type":"string","value":"13"}]}
+    ]
+  }],
+  "layers":[
+    {"id":1,"name":"Ground","type":"tilelayer","visible":true,
+     "width":2,"height":2,"data":[1,2,3,4]},
+    {"id":2,"name":"Above","type":"tilelayer","visible":false,
+     "width":2,"height":2,"data":[0,4,0,1]}
+  ]
+})json";
+    }
+
+    TilemapEditorModel model;
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK_TRUE(model.importTiledMap(inputPath, &warnings, &error));
+    CHECK_TRUE(error.empty());
+    CHECK_TRUE(warnings.empty());
+    CHECK_INT_EQ(model.document().layerCount(), 2u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 12u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 1u, 0u), 13u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 1u), 10u);
+    CHECK_FALSE(model.document().layers()[1].visible);
+    CHECK_INT_EQ(model.document().collisionFlagsFor(10u), 5u);
+    CHECK_INT_EQ(model.document().animations().at(10u)[0].tileId, 11u);
+    CHECK_TRUE(model.document().tileAsset(10u)->name == "Grass");
+
+    CHECK_TRUE(model.document().paintShadow(1u, 1u, ShadowMask_All));
+    CHECK_TRUE(model.setShadowColor(0x10203080u));
+    CHECK_TRUE(model.exportTiledMap(outputPath, &warnings, &error));
+    CHECK_TRUE(error.empty());
+
+    TilemapEditorModel roundTrip;
+    CHECK_TRUE(roundTrip.importTiledMap(outputPath, &warnings, &error));
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 0u, 0u), 12u);
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 1u, 1u), 11u);
+    CHECK_INT_EQ(roundTrip.document().shadowMaskAt(1u, 1u), ShadowMask_All);
+    CHECK_INT_EQ(roundTrip.document().shadowColor(), 0x10203080u);
+    CHECK_INT_EQ(roundTrip.document().collisionFlagsFor(10u), 5u);
+
+    std::remove(inputPath);
+    std::remove(outputPath);
 }
 
 TEST_SUITE_END

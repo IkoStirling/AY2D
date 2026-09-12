@@ -6,6 +6,7 @@ add_library(${AY2D_EDITOR_CORE} STATIC
     src/TileAtlasImportModel.cpp
     src/TilemapDocument.cpp
     src/TilemapEditorModel.cpp
+    src/TiledMapExchange.cpp
     src/Viewport2DModel.cpp
 )
 

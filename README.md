@@ -55,6 +55,9 @@ ctest --test-dir <build-dir> -R AY2D
 - AYEditor 主工作区的智能图集导入：选择 PNG 后会查找匹配图片名的 Tiled
   JSON/TSJ/TSX 或
   TexturePacker JSON；只接受明确格式签名，普通同目录 JSON 不会改变切片；
+- Tiled 整图交换：工具栏可导入 `.tmj`/JSON 地图并恢复有限地图、多图层、嵌套
+  组可见性、多个网格 tileset、碰撞和序列帧，也可将当前地图导出为可由 Tiled
+  打开的 `.tmj`；AY 阴影通过自定义属性无损往返；
 - AYEditor 主工作区的自由矩形切片：在导入弹窗的大幅原图上直接拖出整数像素区域，提交前可撤销
   最近区域或清空；导入后 Source Sheet 继续按真实区域选取；
 - AYEditor 主工作区的可复用组合 Stamp：在规则网格 Source Sheet 上框选多个格生成地图内 Stamp，
@@ -99,6 +102,11 @@ Tile 列表、正交编辑画布、图层/碰撞属性、工具快捷键和统�
 确认网格，也可切到 Free Regions 直接框选。Tiled 图片集合、Wang Set、旋转的
 TexturePacker frame 与需要恢复 pivot 的 trimmed frame 仍不做部分导入；当前会给出
 明确的不支持原因，避免产生看似成功但内容错误的 Tile。
+
+整图 Tiled 交换当前面向正交 JSON 地图：支持原始数组数据以及非负坐标的 infinite
+chunks，不静默解码 CSV/base64/压缩层；Tiled 单格翻转位因 AY 作者层尚无对应字段会
+被移除并提示。AY Terrain 规则和 Stamp 定义是编辑器元数据，导出时会保留已解析的
+Tile 结果并给出提示。
 
 ```powershell
 cmake --build <build-dir> --target AY2D_Editor

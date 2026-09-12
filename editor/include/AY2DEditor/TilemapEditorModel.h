@@ -70,6 +70,12 @@ public:
                      uint32_t defaultTileId = 0u);
     bool open(const std::string& path, std::string* error = nullptr);
     bool save(const std::string& path = {}, std::string* error = nullptr);
+    bool importTiledMap(const std::string& path,
+                        std::vector<std::string>* warnings = nullptr,
+                        std::string* error = nullptr);
+    bool exportTiledMap(const std::string& path,
+                        std::vector<std::string>* warnings = nullptr,
+                        std::string* error = nullptr) const;
 
     void setTool(PaintTool tool) noexcept { _tool = tool; }
     [[nodiscard]] PaintTool tool() const noexcept { return _tool; }
