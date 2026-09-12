@@ -550,6 +550,28 @@ bool TilemapEditorModel::setAnimation(
     return commitSnapshot(before);
 }
 
+uint32_t TilemapEditorModel::animationPreviewTileId(
+    uint32_t sourceTileId, uint64_t elapsedMs) const noexcept
+{
+    const auto found = _document.animations().find(sourceTileId);
+    if (found == _document.animations().end() || found->second.empty()) {
+        return sourceTileId;
+    }
+    uint64_t duration = 0u;
+    for (const TileAnimationFrame& frame : found->second) {
+        duration += frame.durationMs;
+    }
+    if (duration == 0u) return sourceTileId;
+    uint64_t cursor = elapsedMs % duration;
+    for (const TileAnimationFrame& frame : found->second) {
+        if (frame.durationMs != 0u && cursor < frame.durationMs) {
+            return frame.tileId;
+        }
+        cursor -= std::min<uint64_t>(cursor, frame.durationMs);
+    }
+    return sourceTileId;
+}
+
 bool TilemapEditorModel::addLayer(std::string name)
 {
     const TilemapDocument::Snapshot before = _document.snapshot();

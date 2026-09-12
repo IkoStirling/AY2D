@@ -204,7 +204,7 @@
               "content": {
                 "type": "VBox",
                 "id": "props_col",
-                "size": { "w": 292, "h": 1580 },
+                "size": { "w": 292, "h": 1940 },
                 "spacing": 6,
                 "padding": { "left": 14, "top": 4, "right": 14, "bottom": 16 },
                 "children": [
@@ -328,9 +328,30 @@
                       { "type": "TextInput", "id": "prop_terrain_fallback", "style": "__tme_input", "text": "1", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
                     ]
                   },
-                  { "type": "TextLabel", "id": "lbl_terrain_rules", "style": "__tme_label", "text": "Rules  ·  pattern:tile, pattern:tile", "size": { "h": 20 }, "slot": { "height": 20 } },
-                  { "type": "TextInput", "id": "prop_terrain_rules", "style": "__tme_input", "text": "", "placeholder": "00000000:10, 1*******:11", "size": { "h": 30 }, "slot": { "height": 30 } },
-                  { "type": "TextLabel", "id": "lbl_terrain_order", "style": "__tme_muted", "text": "Bits: N NE E SE S SW W NW\n1=same  0=different  *=ignore", "size": { "h": 38 }, "slot": { "height": 38 } },
+                  { "type": "TextLabel", "id": "lbl_terrain_rules", "style": "__tme_label", "text": "Visual neighbor rules", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "ListView", "id": "terrain_rule_list", "style": "__tme_input", "size": { "h": 72 }, "slot": { "height": 72 }, "itemHeight": 24 },
+                  { "type": "HBox", "id": "terrain_neighbors_north", "size": { "h": 28 }, "slot": { "height": 28 }, "spacing": 5, "children": [
+                    { "type": "Button", "id": "terrain_neighbor_nw", "style": "__tme_command", "text": "NW *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } },
+                    { "type": "Button", "id": "terrain_neighbor_n", "style": "__tme_command", "text": "N *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } },
+                    { "type": "Button", "id": "terrain_neighbor_ne", "style": "__tme_command", "text": "NE *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } }
+                  ] },
+                  { "type": "HBox", "id": "terrain_neighbors_middle", "size": { "h": 28 }, "slot": { "height": 28 }, "spacing": 5, "children": [
+                    { "type": "Button", "id": "terrain_neighbor_w", "style": "__tme_command", "text": "W *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } },
+                    { "type": "TextLabel", "id": "terrain_neighbor_center", "style": "__tme_muted", "text": "CENTER", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } },
+                    { "type": "Button", "id": "terrain_neighbor_e", "style": "__tme_command", "text": "E *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } }
+                  ] },
+                  { "type": "HBox", "id": "terrain_neighbors_south", "size": { "h": 28 }, "slot": { "height": 28 }, "spacing": 5, "children": [
+                    { "type": "Button", "id": "terrain_neighbor_sw", "style": "__tme_command", "text": "SW *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } },
+                    { "type": "Button", "id": "terrain_neighbor_s", "style": "__tme_command", "text": "S *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } },
+                    { "type": "Button", "id": "terrain_neighbor_se", "style": "__tme_command", "text": "SE *", "size": { "w": 74, "h": 28 }, "slot": { "width": 74 } }
+                  ] },
+                  { "type": "HBox", "id": "terrain_rule_edit", "size": { "h": 30 }, "slot": { "height": 30 }, "spacing": 5, "children": [
+                    { "type": "TextInput", "id": "prop_terrain_rule_tile", "style": "__tme_input", "text": "1", "placeholder": "Output tile", "size": { "w": 92, "h": 30 }, "slot": { "width": 92 } },
+                    { "type": "Button", "id": "btn_terrain_rule_new", "style": "__tme_command", "text": "+ Rule", "size": { "w": 64, "h": 30 }, "slot": { "width": 64 } },
+                    { "type": "Button", "id": "btn_terrain_rule_apply", "style": "__tme_primary", "text": "Apply", "size": { "w": 62, "h": 30 }, "slot": { "width": 62 } }
+                  ] },
+                  { "type": "Button", "id": "btn_terrain_rule_delete", "style": "__tme_command", "text": "Delete selected rule", "size": { "h": 28 }, "slot": { "height": 28 } },
+                  { "type": "TextLabel", "id": "lbl_terrain_order", "style": "__tme_muted", "text": "Click neighbor: * ignore → 1 same → 0 different", "size": { "h": 28 }, "slot": { "height": 28 } },
                   {
                     "type": "HBox",
                     "id": "row_terrain_actions",
@@ -424,9 +445,20 @@
                   { "type": "TextLabel", "id": "lbl_collision", "style": "__tme_label", "text": "Collision flags  ·  decimal or 0x", "size": { "h": 20 }, "slot": { "height": 20 } },
                   { "type": "TextInput", "id": "prop_collision", "style": "__tme_input", "text": "0", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "Button", "id": "btn_apply_collision", "style": "__tme_command", "text": "Apply collision", "size": { "h": 30 }, "slot": { "height": 30 } },
-                  { "type": "TextLabel", "id": "lbl_animation", "style": "__tme_label", "text": "Animation  ·  tile:ms, tile:ms", "size": { "h": 20 }, "slot": { "height": 20 } },
-                  { "type": "TextInput", "id": "prop_animation", "style": "__tme_input", "text": "", "size": { "h": 30 }, "slot": { "height": 30 } },
-                  { "type": "Button", "id": "btn_apply_animation", "style": "__tme_command", "text": "Apply animation", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "lbl_animation", "style": "__tme_label", "text": "Tile animation timeline", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "ListView", "id": "animation_frame_list", "style": "__tme_input", "size": { "h": 72 }, "slot": { "height": 72 }, "itemHeight": 24 },
+                  { "type": "HBox", "id": "animation_frame_actions", "size": { "h": 28 }, "slot": { "height": 28 }, "spacing": 4, "children": [
+                    { "type": "Button", "id": "btn_animation_add", "style": "__tme_command", "text": "+", "size": { "w": 42, "h": 28 }, "slot": { "width": 42 } },
+                    { "type": "Button", "id": "btn_animation_remove", "style": "__tme_command", "text": "-", "size": { "w": 42, "h": 28 }, "slot": { "width": 42 } },
+                    { "type": "Button", "id": "btn_animation_up", "style": "__tme_command", "text": "Up", "size": { "w": 48, "h": 28 }, "slot": { "width": 48 } },
+                    { "type": "Button", "id": "btn_animation_down", "style": "__tme_command", "text": "Down", "size": { "w": 54, "h": 28 }, "slot": { "width": 54 } },
+                    { "type": "Button", "id": "btn_animation_preview", "style": "__tme_primary", "text": "Play", "size": { "w": 58, "h": 28 }, "slot": { "width": 58 } }
+                  ] },
+                  { "type": "HBox", "id": "animation_frame_edit", "size": { "h": 30 }, "slot": { "height": 30 }, "spacing": 5, "children": [
+                    { "type": "TextInput", "id": "prop_animation_tile", "style": "__tme_input", "text": "1", "placeholder": "Tile", "size": { "w": 66, "h": 30 }, "slot": { "width": 66 } },
+                    { "type": "TextInput", "id": "prop_animation_duration", "style": "__tme_input", "text": "100", "placeholder": "Duration ms", "size": { "w": 86, "h": 30 }, "slot": { "width": 86 } },
+                    { "type": "Button", "id": "btn_apply_animation", "style": "__tme_command", "text": "Apply frame", "size": { "w": 94, "h": 30 }, "slot": { "width": 94 } }
+                  ] },
                   { "type": "TextLabel", "id": "section_selection", "style": "__tme_accent", "text": "SELECTION", "size": { "h": 22 }, "slot": { "height": 22 } },
                   { "type": "TextLabel", "id": "lbl_selection_hint", "style": "__tme_muted", "text": "M: drag a region; drag inside it to move", "size": { "h": 20 }, "slot": { "height": 20 } },
                   {
@@ -440,8 +472,6 @@
                       { "type": "Button", "id": "btn_selection_flip_v", "style": "__tme_command", "text": "Flip V", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
                       { "type": "Button", "id": "btn_selection_rotate", "style": "__tme_command", "text": "Rotate", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
                       { "type": "Button", "id": "btn_selection_stamp", "style": "__tme_command", "text": "Stamp", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } }
-                      { "type": "Button", "id": "btn_selection_rotate", "style": "__tme_command", "text": "Rotate", "size": { "w": 62, "h": 30 }, "slot": { "width": 62 } },
-                      { "type": "Button", "id": "btn_selection_stamp", "style": "__tme_command", "text": "Stamp", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
                     ]
                   },
                   { "type": "TextLabel", "id": "section_help", "style": "__tme_accent", "text": "QUICK HELP", "size": { "h": 22 }, "slot": { "height": 22 } },

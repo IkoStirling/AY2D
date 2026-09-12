@@ -304,6 +304,12 @@ void TilemapEditorSession::detach()
         _colorPicker->setOnColorCommitted({});
         _colorPicker->setOnEyedropperRequested({});
     }
+    if (_terrainRuleList != nullptr) {
+        _terrainRuleList->setOnSelectionChanged({});
+    }
+    if (_animationFrameList != nullptr) {
+        _animationFrameList->setOnSelectionChanged({});
+    }
     if (_canvas != nullptr) {
         ayt::ui::destroyWidgetTree(_canvas);
     }
@@ -324,6 +330,8 @@ void TilemapEditorSession::detach()
     _assetTree = nullptr;
     _layerList = nullptr;
     _terrainList = nullptr;
+    _terrainRuleList = nullptr;
+    _animationFrameList = nullptr;
     _colorPicker = nullptr;
     _ui = nullptr;
     _deferred = DeferredAction::None;
@@ -333,6 +341,8 @@ void TilemapEditorSession::detach()
     _updatingAssetBrowser = false;
     _updatingLayers = false;
     _updatingTerrains = false;
+    _updatingTerrainRules = false;
+    _updatingAnimationFrames = false;
     _updatingShadowBrush = false;
     _colorEditActive = false;
 }
@@ -581,6 +591,19 @@ void TilemapEditorSession::wireChrome()
     });
     bind("btn_apply_collision", [this]() { applyCollision(); });
     bind("btn_apply_animation", [this]() { applyAnimation(); });
+    bind("btn_animation_add", [this]() { addAnimationFrame(); });
+    bind("btn_animation_remove", [this]() { removeAnimationFrame(); });
+    bind("btn_animation_up", [this]() { moveAnimationFrame(-1); });
+    bind("btn_animation_down", [this]() { moveAnimationFrame(1); });
+    bind("btn_animation_preview", [this]() {
+        if (_canvas == nullptr) return;
+        _canvas->setAnimationPreviewEnabled(
+            !_canvas->animationPreviewEnabled());
+        syncAnimationFrames();
+        setStatus(_canvas->animationPreviewEnabled()
+            ? L"Tile animation preview playing"
+            : L"Tile animation preview paused");
+    });
     bind("btn_selection_flip_h", [this]() {
         const bool changed = _model.flipSelectionHorizontal();
         if (changed) syncAll();
@@ -622,6 +645,17 @@ void TilemapEditorSession::wireChrome()
     bind("btn_terrain_new", [this]() { beginNewTerrain(); });
     bind("btn_terrain_save", [this]() { applyTerrainDefinition(); });
     bind("btn_terrain_delete", [this]() { removeTerrainDefinition(); });
+    bind("btn_terrain_rule_new", [this]() { beginTerrainRule(); });
+    bind("btn_terrain_rule_apply", [this]() { applyTerrainRule(); });
+    bind("btn_terrain_rule_delete", [this]() { removeTerrainRule(); });
+    bind("terrain_neighbor_nw", [this]() { cycleTerrainNeighbor(7u); });
+    bind("terrain_neighbor_n", [this]() { cycleTerrainNeighbor(0u); });
+    bind("terrain_neighbor_ne", [this]() { cycleTerrainNeighbor(1u); });
+    bind("terrain_neighbor_w", [this]() { cycleTerrainNeighbor(6u); });
+    bind("terrain_neighbor_e", [this]() { cycleTerrainNeighbor(2u); });
+    bind("terrain_neighbor_sw", [this]() { cycleTerrainNeighbor(5u); });
+    bind("terrain_neighbor_s", [this]() { cycleTerrainNeighbor(4u); });
+    bind("terrain_neighbor_se", [this]() { cycleTerrainNeighbor(3u); });
     bind("btn_terrain_use", [this]() {
         if (_model.document().terrainDefinition(
                 _model.selectedTerrainId()) != nullptr) {
@@ -756,6 +790,10 @@ void TilemapEditorSession::wireChrome()
         _ui->findById("layer_list"));
     _terrainList = dynamic_cast<ayt::ui::ListView*>(
         _ui->findById("terrain_list"));
+    _terrainRuleList = dynamic_cast<ayt::ui::ListView*>(
+        _ui->findById("terrain_rule_list"));
+    _animationFrameList = dynamic_cast<ayt::ui::ListView*>(
+        _ui->findById("animation_frame_list"));
     _colorPicker = dynamic_cast<ayt::ui::ColorPicker*>(
         _ui->findById("tile_color_picker"));
 
@@ -835,8 +873,35 @@ void TilemapEditorSession::wireChrome()
                 return;
             }
             _model.setSelectedTerrainId(_visibleTerrainIds[index]);
+            _terrainRuleIndex = -1;
             syncTerrains();
             syncCanvasHeader();
+        });
+    }
+    if (_terrainRuleList != nullptr) {
+        _terrainRuleList->setItemHeight(24.0f);
+        _terrainRuleList->setOnSelectionChanged([this](int index) {
+            if (_updatingTerrainRules || index < 0) return;
+            const auto rules = editableTerrainRules();
+            if (index >= static_cast<int>(rules.size())) return;
+            _terrainRuleIndex = index;
+            const auto& rule = rules[static_cast<size_t>(index)];
+            _terrainRuleMatchMask = rule.matchMask;
+            _terrainRuleNeighborMask = rule.neighborMask;
+            writeUInt("prop_terrain_rule_tile", rule.tileId);
+            syncTerrainRuleEditor();
+        });
+    }
+    if (_animationFrameList != nullptr) {
+        _animationFrameList->setItemHeight(24.0f);
+        _animationFrameList->setOnSelectionChanged([this](int index) {
+            if (_updatingAnimationFrames || index < 0) return;
+            const auto frames = selectedAnimationFrames();
+            if (index >= static_cast<int>(frames.size())) return;
+            _animationFrameIndex = index;
+            const auto& frame = frames[static_cast<size_t>(index)];
+            writeUInt("prop_animation_tile", frame.tileId);
+            writeUInt("prop_animation_duration", frame.durationMs);
         });
     }
     if (_colorPicker != nullptr) {
@@ -985,110 +1050,112 @@ void TilemapEditorSession::applyCollision()
 
 void TilemapEditorSession::applyAnimation()
 {
-    auto* input = dynamic_cast<ayt::ui::TextInput*>(
-        _ui->findById("prop_animation"));
-    if (input == nullptr) return;
-    bool valid = false;
-    std::vector<TileAnimationFrame> frames = readAnimationFrames(
-        input->getText(), valid);
-    if (!valid) {
-        setStatus(L"Animation format: tile:ms, tile:ms (empty clears)");
+    std::vector<TileAnimationFrame> frames = selectedAnimationFrames();
+    const uint32_t duration = readUInt("prop_animation_duration", 100u);
+    if (duration == 0u) {
+        setStatus(L"Animation frame duration must be greater than zero");
         return;
+    }
+    const TileAnimationFrame frame{
+        readUInt("prop_animation_tile", _model.selectedTileId()), duration};
+    if (_animationFrameIndex >= 0
+        && _animationFrameIndex < static_cast<int>(frames.size())) {
+        frames[static_cast<size_t>(_animationFrameIndex)] = frame;
+    } else {
+        frames.push_back(frame);
+        _animationFrameIndex = static_cast<int>(frames.size() - 1u);
     }
     const uint32_t tileId = _model.selectedTileId();
     _model.setAnimation(tileId, std::move(frames));
     syncAll();
-    setStatus(L"Animation updated for tile " + std::to_wstring(tileId));
+    setStatus(L"Animation frame applied to tile "
+              + std::to_wstring(tileId));
 }
 
-bool TilemapEditorSession::parseTerrainRules(
-    const std::wstring& text, std::vector<AutoTileRule>& rules) const
+void TilemapEditorSession::addAnimationFrame()
 {
-    rules.clear();
-    const auto trim = [](std::wstring value) {
-        const size_t first = value.find_first_not_of(L" \t\r\n");
-        if (first == std::wstring::npos) return std::wstring{};
-        const size_t last = value.find_last_not_of(L" \t\r\n");
-        return value.substr(first, last - first + 1u);
-    };
-    size_t start = 0u;
-    while (start <= text.size()) {
-        const size_t end = text.find_first_of(L",;\n", start);
-        std::wstring token = trim(text.substr(start,
-            end == std::wstring::npos ? std::wstring::npos : end - start));
-        if (!token.empty()) {
-            size_t separator = token.find(L':');
-            if (separator == std::wstring::npos) separator = token.find(L'=');
-            if (separator == std::wstring::npos) return false;
-            const std::wstring matcher = trim(token.substr(0u, separator));
-            const std::wstring output = trim(token.substr(separator + 1u));
-            if (matcher.empty() || output.empty()) return false;
-
-            AutoTileRule rule;
-            const bool pattern = matcher.size() == 8u
-                && std::all_of(matcher.begin(), matcher.end(),
-                    [](wchar_t character) {
-                        return character == L'0' || character == L'1'
-                            || character == L'*' || character == L'?';
-                    });
-            if (pattern) {
-                rule.matchMask = 0u;
-                rule.neighborMask = 0u;
-                for (size_t bit = 0u; bit < matcher.size(); ++bit) {
-                    if (matcher[bit] == L'*' || matcher[bit] == L'?') continue;
-                    rule.matchMask = static_cast<uint8_t>(
-                        rule.matchMask | (1u << bit));
-                    if (matcher[bit] == L'1') {
-                        rule.neighborMask = static_cast<uint8_t>(
-                            rule.neighborMask | (1u << bit));
-                    }
-                }
-            } else {
-                try {
-                    size_t read = 0u;
-                    const unsigned long mask = std::stoul(matcher, &read, 0);
-                    if (read != matcher.size() || mask > 0xffu) return false;
-                    rule.matchMask = 0xffu;
-                    rule.neighborMask = static_cast<uint8_t>(mask);
-                } catch (...) {
-                    return false;
-                }
-            }
-            try {
-                size_t read = 0u;
-                const unsigned long tileId = std::stoul(output, &read, 0);
-                if (read != output.size()
-                    || tileId > (std::numeric_limits<uint32_t>::max)()) {
-                    return false;
-                }
-                rule.tileId = static_cast<uint32_t>(tileId);
-            } catch (...) {
-                return false;
-            }
-            rules.push_back(rule);
-        }
-        if (end == std::wstring::npos) break;
-        start = end + 1u;
-    }
-    return true;
+    auto frames = selectedAnimationFrames();
+    frames.push_back({_model.selectedTileId(), 100u});
+    _animationFrameIndex = static_cast<int>(frames.size() - 1u);
+    _model.setAnimation(_model.selectedTileId(), std::move(frames));
+    syncAll();
+    setStatus(L"Animation frame added");
 }
 
-std::wstring TilemapEditorSession::terrainRulesText(
-    const TerrainDefinition& terrain) const
+void TilemapEditorSession::removeAnimationFrame()
 {
-    std::wostringstream text;
-    for (size_t ruleIndex = 0u; ruleIndex < terrain.rules.size();
-         ++ruleIndex) {
-        if (ruleIndex > 0u) text << L", ";
-        const AutoTileRule& rule = terrain.rules[ruleIndex];
-        for (size_t bit = 0u; bit < 8u; ++bit) {
-            const uint8_t bitValue = static_cast<uint8_t>(1u << bit);
-            text << ((rule.matchMask & bitValue) == 0u ? L'*'
-                : (rule.neighborMask & bitValue) != 0u ? L'1' : L'0');
-        }
-        text << L":" << rule.tileId;
+    auto frames = selectedAnimationFrames();
+    if (_animationFrameIndex < 0
+        || _animationFrameIndex >= static_cast<int>(frames.size())) {
+        setStatus(L"Select an animation frame to remove");
+        return;
     }
-    return text.str();
+    frames.erase(frames.begin() + _animationFrameIndex);
+    if (_animationFrameIndex >= static_cast<int>(frames.size())) {
+        _animationFrameIndex = static_cast<int>(frames.size()) - 1;
+    }
+    _model.setAnimation(_model.selectedTileId(), std::move(frames));
+    syncAll();
+    setStatus(L"Animation frame removed");
+}
+
+void TilemapEditorSession::moveAnimationFrame(int direction)
+{
+    auto frames = selectedAnimationFrames();
+    const int target = _animationFrameIndex + direction;
+    if (_animationFrameIndex < 0
+        || _animationFrameIndex >= static_cast<int>(frames.size())
+        || target < 0 || target >= static_cast<int>(frames.size())) return;
+    std::swap(frames[static_cast<size_t>(_animationFrameIndex)],
+              frames[static_cast<size_t>(target)]);
+    _animationFrameIndex = target;
+    _model.setAnimation(_model.selectedTileId(), std::move(frames));
+    syncAll();
+    setStatus(L"Animation frame reordered");
+}
+
+std::vector<TileAnimationFrame>
+TilemapEditorSession::selectedAnimationFrames() const
+{
+    const auto found = _model.document().animations().find(
+        _model.selectedTileId());
+    return found == _model.document().animations().end()
+        ? std::vector<TileAnimationFrame>{} : found->second;
+}
+
+void TilemapEditorSession::syncAnimationFrames()
+{
+    if (_animationFrameList == nullptr || _ui == nullptr) return;
+    const auto frames = selectedAnimationFrames();
+    std::vector<std::wstring> labels;
+    labels.reserve(frames.size());
+    for (size_t index = 0u; index < frames.size(); ++index) {
+        labels.push_back(std::to_wstring(index + 1u) + L".  Tile "
+            + std::to_wstring(frames[index].tileId) + L"  ·  "
+            + std::to_wstring(frames[index].durationMs) + L" ms");
+    }
+    if (_animationFrameIndex >= static_cast<int>(frames.size())) {
+        _animationFrameIndex = static_cast<int>(frames.size()) - 1;
+    }
+    _updatingAnimationFrames = true;
+    _animationFrameList->setItems(labels);
+    _animationFrameList->setSelectedIndex(_animationFrameIndex);
+    _updatingAnimationFrames = false;
+    if (_animationFrameIndex >= 0) {
+        const auto& frame = frames[static_cast<size_t>(_animationFrameIndex)];
+        writeUInt("prop_animation_tile", frame.tileId);
+        writeUInt("prop_animation_duration", frame.durationMs);
+    } else {
+        writeUInt("prop_animation_tile", _model.selectedTileId());
+        writeUInt("prop_animation_duration", 100u);
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_animation_preview"))) {
+        const bool playing = _canvas != nullptr
+            && _canvas->animationPreviewEnabled();
+        button->setText(playing ? L"Pause" : L"Play");
+        button->setStyleId(playing ? "__tme_primary" : "__tme_command");
+    }
 }
 
 void TilemapEditorSession::syncTerrains()
@@ -1130,13 +1197,188 @@ void TilemapEditorSession::syncTerrains()
         writeUInt("prop_terrain_id", nextId);
         setText("prop_terrain_name", L"Terrain " + std::to_wstring(nextId));
         writeUInt("prop_terrain_fallback", _model.selectedTileId());
-        setText("prop_terrain_rules", L"");
+        syncTerrainRules();
         return;
     }
     writeUInt("prop_terrain_id", terrain->terrainId);
     setText("prop_terrain_name", wideUtf8(terrain->name));
     writeUInt("prop_terrain_fallback", terrain->fallbackTileId);
-    setText("prop_terrain_rules", terrainRulesText(*terrain));
+    syncTerrainRules();
+}
+
+std::vector<AutoTileRule> TilemapEditorSession::editableTerrainRules() const
+{
+    const TerrainDefinition* terrain = _model.document().terrainDefinition(
+        _model.selectedTerrainId());
+    return terrain != nullptr ? terrain->rules : _draftTerrainRules;
+}
+
+void TilemapEditorSession::storeEditableTerrainRules(
+    std::vector<AutoTileRule> rules)
+{
+    const TerrainDefinition* terrain = _model.document().terrainDefinition(
+        _model.selectedTerrainId());
+    if (terrain == nullptr) {
+        _draftTerrainRules = std::move(rules);
+        return;
+    }
+    TerrainDefinition updated = *terrain;
+    updated.rules = std::move(rules);
+    _model.setTerrainDefinition(std::move(updated));
+}
+
+void TilemapEditorSession::syncTerrainRules()
+{
+    if (_terrainRuleList == nullptr || _ui == nullptr) return;
+    const auto rules = editableTerrainRules();
+    std::vector<std::wstring> labels;
+    labels.reserve(rules.size());
+    constexpr std::array<const wchar_t*, 8> names{
+        L"N", L"NE", L"E", L"SE", L"S", L"SW", L"W", L"NW"};
+    for (size_t index = 0u; index < rules.size(); ++index) {
+        std::wostringstream label;
+        label << index + 1u << L". ";
+        for (size_t bit = 0u; bit < names.size(); ++bit) {
+            const uint8_t value = static_cast<uint8_t>(1u << bit);
+            const wchar_t state = (rules[index].matchMask & value) == 0u
+                ? L'*' : (rules[index].neighborMask & value) != 0u
+                    ? L'1' : L'0';
+            if (bit > 0u) label << L' ';
+            label << names[bit] << state;
+        }
+        label << L"  → Tile " << rules[index].tileId;
+        labels.push_back(label.str());
+    }
+    if (_terrainRuleIndex >= static_cast<int>(rules.size())) {
+        _terrainRuleIndex = static_cast<int>(rules.size()) - 1;
+    }
+    _updatingTerrainRules = true;
+    _terrainRuleList->setItems(labels);
+    _terrainRuleList->setSelectedIndex(_terrainRuleIndex);
+    _updatingTerrainRules = false;
+    if (_terrainRuleIndex >= 0) {
+        const auto& rule = rules[static_cast<size_t>(_terrainRuleIndex)];
+        _terrainRuleMatchMask = rule.matchMask;
+        _terrainRuleNeighborMask = rule.neighborMask;
+        writeUInt("prop_terrain_rule_tile", rule.tileId);
+    } else {
+        _terrainRuleMatchMask = 0u;
+        _terrainRuleNeighborMask = 0u;
+        writeUInt("prop_terrain_rule_tile", _model.selectedTileId());
+    }
+    syncTerrainRuleEditor();
+}
+
+void TilemapEditorSession::syncTerrainRuleEditor()
+{
+    if (_ui == nullptr) return;
+    struct NeighborButton {
+        const char* id;
+        const wchar_t* label;
+        uint8_t bit;
+    };
+    constexpr NeighborButton buttons[] = {
+        {"terrain_neighbor_nw", L"NW", 7u},
+        {"terrain_neighbor_n", L"N", 0u},
+        {"terrain_neighbor_ne", L"NE", 1u},
+        {"terrain_neighbor_w", L"W", 6u},
+        {"terrain_neighbor_e", L"E", 2u},
+        {"terrain_neighbor_sw", L"SW", 5u},
+        {"terrain_neighbor_s", L"S", 4u},
+        {"terrain_neighbor_se", L"SE", 3u},
+    };
+    for (const auto& entry : buttons) {
+        auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById(entry.id));
+        if (button == nullptr) continue;
+        const uint8_t value = static_cast<uint8_t>(1u << entry.bit);
+        const wchar_t state = (_terrainRuleMatchMask & value) == 0u
+            ? L'*' : (_terrainRuleNeighborMask & value) != 0u ? L'1' : L'0';
+        button->setText(std::wstring(entry.label) + L" " + state);
+        button->setStyleId(state == L'*' ? "__tme_command"
+                                         : "__tme_primary");
+    }
+}
+
+void TilemapEditorSession::beginTerrainRule()
+{
+    _terrainRuleIndex = -1;
+    _terrainRuleMatchMask = 0u;
+    _terrainRuleNeighborMask = 0u;
+    writeUInt("prop_terrain_rule_tile", _model.selectedTileId());
+    if (_terrainRuleList != nullptr) {
+        _updatingTerrainRules = true;
+        _terrainRuleList->setSelectedIndex(-1);
+        _updatingTerrainRules = false;
+    }
+    syncTerrainRuleEditor();
+    setStatus(L"New auto-tile rule: click neighbors, choose output tile");
+}
+
+void TilemapEditorSession::cycleTerrainNeighbor(uint8_t bit)
+{
+    if (bit >= 8u) return;
+    const uint8_t value = static_cast<uint8_t>(1u << bit);
+    if ((_terrainRuleMatchMask & value) == 0u) {
+        _terrainRuleMatchMask = static_cast<uint8_t>(
+            _terrainRuleMatchMask | value);
+        _terrainRuleNeighborMask = static_cast<uint8_t>(
+            _terrainRuleNeighborMask | value);
+    } else if ((_terrainRuleNeighborMask & value) != 0u) {
+        _terrainRuleNeighborMask = static_cast<uint8_t>(
+            _terrainRuleNeighborMask & ~value);
+    } else {
+        _terrainRuleMatchMask = static_cast<uint8_t>(
+            _terrainRuleMatchMask & ~value);
+    }
+    syncTerrainRuleEditor();
+}
+
+void TilemapEditorSession::applyTerrainRule()
+{
+    auto rules = editableTerrainRules();
+    AutoTileRule rule;
+    rule.matchMask = _terrainRuleMatchMask;
+    rule.neighborMask = _terrainRuleNeighborMask;
+    rule.tileId = readUInt(
+        "prop_terrain_rule_tile", _model.selectedTileId());
+    if (_terrainRuleIndex >= 0
+        && _terrainRuleIndex < static_cast<int>(rules.size())) {
+        rules[static_cast<size_t>(_terrainRuleIndex)] = rule;
+    } else {
+        rules.push_back(rule);
+        _terrainRuleIndex = static_cast<int>(rules.size() - 1u);
+    }
+    storeEditableTerrainRules(std::move(rules));
+    if (_model.document().terrainDefinition(
+            _model.selectedTerrainId()) != nullptr) {
+        syncAll();
+    } else {
+        syncTerrainRules();
+    }
+    setStatus(L"Auto-tile neighbor rule applied");
+}
+
+void TilemapEditorSession::removeTerrainRule()
+{
+    auto rules = editableTerrainRules();
+    if (_terrainRuleIndex < 0
+        || _terrainRuleIndex >= static_cast<int>(rules.size())) {
+        setStatus(L"Select an auto-tile rule to remove");
+        return;
+    }
+    rules.erase(rules.begin() + _terrainRuleIndex);
+    if (_terrainRuleIndex >= static_cast<int>(rules.size())) {
+        _terrainRuleIndex = static_cast<int>(rules.size()) - 1;
+    }
+    storeEditableTerrainRules(std::move(rules));
+    if (_model.document().terrainDefinition(
+            _model.selectedTerrainId()) != nullptr) {
+        syncAll();
+    } else {
+        syncTerrainRules();
+    }
+    setStatus(L"Auto-tile neighbor rule removed");
 }
 
 void TilemapEditorSession::beginNewTerrain()
@@ -1159,9 +1401,10 @@ void TilemapEditorSession::beginNewTerrain()
         input->setText(L"Terrain " + std::to_wstring(nextId));
     }
     writeUInt("prop_terrain_fallback", _model.selectedTileId());
-    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
-            _ui->findById("prop_terrain_rules"))) input->setText(L"");
-    setStatus(L"New terrain: enter rules, then save");
+    _draftTerrainRules.clear();
+    _terrainRuleIndex = -1;
+    syncTerrainRules();
+    setStatus(L"New terrain: add visual neighbor rules, then save");
 }
 
 void TilemapEditorSession::applyTerrainDefinition()
@@ -1179,15 +1422,11 @@ void TilemapEditorSession::applyTerrainDefinition()
             _ui->findById("prop_terrain_name"))) {
         definition.name = utf8(input->getText());
     }
-    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
-            _ui->findById("prop_terrain_rules"))) {
-        if (!parseTerrainRules(input->getText(), definition.rules)) {
-            setStatus(L"Rule format: 8-bit pattern:tile, e.g. 1*0*****:12");
-            return;
-        }
-    }
+    definition.rules = editableTerrainRules();
     const bool changed = _model.setTerrainDefinition(std::move(definition));
     _model.setSelectedTerrainId(terrainId);
+    _draftTerrainRules.clear();
+    _terrainRuleIndex = -1;
     syncAll();
     setTool(PaintTool::Terrain);
     setStatus(changed ? L"Terrain saved; auto terrain brush active"
@@ -1198,6 +1437,8 @@ void TilemapEditorSession::removeTerrainDefinition()
 {
     const uint32_t terrainId = _model.selectedTerrainId();
     if (_model.removeTerrainDefinition(terrainId)) {
+        _draftTerrainRules.clear();
+        _terrainRuleIndex = -1;
         syncAll();
         setStatus(L"Terrain rule removed; resolved tiles kept as manual tiles");
     } else {
@@ -1235,6 +1476,9 @@ void TilemapEditorSession::setTool(PaintTool tool)
 void TilemapEditorSession::selectTile(uint32_t tileId)
 {
     const bool leftEraser = _model.tool() == PaintTool::Eraser;
+    if (tileId != _model.selectedTileId()) {
+        _animationFrameIndex = -1;
+    }
     _model.setSelectedTileId(tileId);
     if (leftEraser) {
         _model.setTool(PaintTool::Pencil);
@@ -1295,10 +1539,7 @@ void TilemapEditorSession::syncMetadataFields()
 {
     writeUInt("prop_collision",
               _model.document().collisionFlagsFor(_model.selectedTileId()));
-    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
-            _ui->findById("prop_animation"))) {
-        input->setText(animationText(_model.selectedTileId()));
-    }
+    syncAnimationFrames();
 }
 
 void TilemapEditorSession::syncToolButtons()
@@ -1816,50 +2057,6 @@ void TilemapEditorSession::writeUInt(const char* id, uint32_t value)
     if (auto* input = dynamic_cast<ayt::ui::TextInput*>(_ui->findById(id))) {
         input->setText(std::to_wstring(value));
     }
-}
-
-std::vector<TileAnimationFrame> TilemapEditorSession::readAnimationFrames(
-    const std::wstring& text, bool& valid) const
-{
-    valid = true;
-    std::vector<TileAnimationFrame> frames;
-    if (text.empty()) return frames;
-    std::wstringstream stream(text);
-    std::wstring token;
-    while (std::getline(stream, token, L',')) {
-        const size_t colon = token.find(L':');
-        if (colon == std::wstring::npos) {
-            valid = false;
-            return {};
-        }
-        try {
-            const uint32_t tileId = static_cast<uint32_t>(
-                std::stoul(token.substr(0, colon)));
-            const uint32_t duration = static_cast<uint32_t>(
-                std::stoul(token.substr(colon + 1u)));
-            if (duration == 0u) {
-                valid = false;
-                return {};
-            }
-            frames.push_back({tileId, duration});
-        } catch (...) {
-            valid = false;
-            return {};
-        }
-    }
-    return frames;
-}
-
-std::wstring TilemapEditorSession::animationText(uint32_t tileId) const
-{
-    const auto it = _model.document().animations().find(tileId);
-    if (it == _model.document().animations().end()) return {};
-    std::wostringstream out;
-    for (size_t i = 0; i < it->second.size(); ++i) {
-        if (i > 0u) out << L", ";
-        out << it->second[i].tileId << L":" << it->second[i].durationMs;
-    }
-    return out.str();
 }
 
 } // namespace ayt::ay2d::editor

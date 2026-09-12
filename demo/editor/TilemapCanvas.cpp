@@ -453,6 +453,11 @@ ayt::ui::UiCursorHint TilemapCanvas::getCursorHint() const
 void TilemapCanvas::tick(float dt)
 {
     Widget::tick(dt);
+    if (_animationPreviewEnabled && !_model.document().animations().empty()
+        && dt > 0.0f) {
+        _animationElapsedMs += static_cast<uint64_t>(dt * 1000.0f);
+        markDirty();
+    }
     if (getParent() == nullptr) {
         return;
     }
@@ -622,18 +627,21 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
                 if (layerTile == doc.defaultTileId()) {
                     continue;
                 }
-                tileId = layerTile;
+                tileId = _animationPreviewEnabled
+                    ? _model.animationPreviewTileId(
+                        layerTile, _animationElapsedMs)
+                    : layerTile;
                 ayt::ui::ImageTextureHandle texture;
                 ayt::math::FRectangle uv;
-                if (tileTextureVisual(layerTile, texture, uv)) {
+                if (tileTextureVisual(tileId, texture, uv)) {
                     renderer.addTexturedQuad(
                         insetRect(cell, inset), texture.handle, uv,
-                        tileRenderTint(doc, layerTile));
+                        tileRenderTint(doc, tileId));
                     texturedTile = true;
                 } else {
                     renderer.drawRoundedRect(
                         insetRect(cell, inset),
-                        tilePreviewColor(doc, layerTile),
+                        tilePreviewColor(doc, tileId),
                         inset > 0.0f ? 1.5f : 0.0f);
                     texturedTile = false;
                 }

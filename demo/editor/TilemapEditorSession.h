@@ -95,6 +95,10 @@ private:
     void applyMapSettings();
     void applyCollision();
     void applyAnimation();
+    void addAnimationFrame();
+    void removeAnimationFrame();
+    void moveAnimationFrame(int direction);
+    void syncAnimationFrames();
     void setTool(PaintTool tool);
     void selectTile(uint32_t tileId);
     void syncAll();
@@ -117,6 +121,12 @@ private:
     void syncAtlasTextures();
     void syncColorPicker();
     void syncTerrains();
+    void syncTerrainRules();
+    void syncTerrainRuleEditor();
+    void beginTerrainRule();
+    void applyTerrainRule();
+    void removeTerrainRule();
+    void cycleTerrainNeighbor(uint8_t bit);
     void applyTerrainDefinition();
     void removeTerrainDefinition();
     void beginNewTerrain();
@@ -131,13 +141,10 @@ private:
 
     [[nodiscard]] uint32_t readUInt(const char* id, uint32_t fallback) const;
     void writeUInt(const char* id, uint32_t value);
-    [[nodiscard]] std::vector<TileAnimationFrame> readAnimationFrames(
-        const std::wstring& text, bool& valid) const;
-    [[nodiscard]] std::wstring animationText(uint32_t tileId) const;
-    [[nodiscard]] bool parseTerrainRules(
-        const std::wstring& text, std::vector<AutoTileRule>& rules) const;
-    [[nodiscard]] std::wstring terrainRulesText(
-        const TerrainDefinition& terrain) const;
+    [[nodiscard]] std::vector<TileAnimationFrame> selectedAnimationFrames()
+        const;
+    [[nodiscard]] std::vector<AutoTileRule> editableTerrainRules() const;
+    void storeEditableTerrainRules(std::vector<AutoTileRule> rules);
 
     ayt::ui::UIManager* _ui = nullptr;
     TilemapEditorModel _model;
@@ -150,6 +157,8 @@ private:
     ayt::ui::TreeView* _assetTree = nullptr;
     ayt::ui::ListView* _layerList = nullptr;
     ayt::ui::ListView* _terrainList = nullptr;
+    ayt::ui::ListView* _terrainRuleList = nullptr;
+    ayt::ui::ListView* _animationFrameList = nullptr;
     ayt::ui::ColorPicker* _colorPicker = nullptr;
     ayt::ui::ImageTextureHandle _paletteTexture;
     PathPicker _openPicker;
@@ -166,6 +175,8 @@ private:
     bool _updatingAssetBrowser = false;
     bool _updatingLayers = false;
     bool _updatingTerrains = false;
+    bool _updatingTerrainRules = false;
+    bool _updatingAnimationFrames = false;
     bool _updatingShadowBrush = false;
     bool _colorEditActive = false;
     bool _skipEmptyAtlasCells = true;
@@ -182,6 +193,11 @@ private:
     std::vector<bool> _assetFolderExpanded;
     std::vector<uint32_t> _visibleTileIds;
     std::vector<uint32_t> _visibleTerrainIds;
+    std::vector<AutoTileRule> _draftTerrainRules;
+    int _terrainRuleIndex = -1;
+    uint8_t _terrainRuleMatchMask = 0u;
+    uint8_t _terrainRuleNeighborMask = 0u;
+    int _animationFrameIndex = -1;
     std::vector<ayt::ui::ColorPaletteBank> _colorPalettes;
 };
 

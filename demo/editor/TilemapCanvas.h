@@ -21,6 +21,13 @@ public:
     bool showCollision() const noexcept { return _showCollision; }
     void setShowShadows(bool show) { _showShadows = show; markDirty(); }
     bool showShadows() const noexcept { return _showShadows; }
+    void setAnimationPreviewEnabled(bool enabled) {
+        _animationPreviewEnabled = enabled;
+        markDirty();
+    }
+    bool animationPreviewEnabled() const noexcept {
+        return _animationPreviewEnabled;
+    }
     void setAtlasTextures(const std::map<uint32_t,
                           ayt::ui::ImageTextureHandle>* textures) {
         _atlasTextures = textures;
@@ -80,6 +87,8 @@ private:
     bool _showGrid = true;
     bool _showCollision = true;
     bool _showShadows = true;
+    bool _animationPreviewEnabled = true;
+    uint64_t _animationElapsedMs = 0u;
     const std::map<uint32_t, ayt::ui::ImageTextureHandle>* _atlasTextures =
         nullptr;
     bool _drawing = false;

@@ -369,6 +369,19 @@ TEST_CASE(ModelFillEraserAndMetadataAreUndoable)
     CHECK_INT_EQ(model.document().collisionFlagsFor(4u), 0u);
 }
 
+TEST_CASE(ModelAnimationPreviewResolvesTimelineWithoutMutatingDocument)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.setAnimation(4u, {{5u, 100u}, {6u, 250u}}));
+    CHECK_INT_EQ(model.animationPreviewTileId(4u, 0u), 5u);
+    CHECK_INT_EQ(model.animationPreviewTileId(4u, 99u), 5u);
+    CHECK_INT_EQ(model.animationPreviewTileId(4u, 100u), 6u);
+    CHECK_INT_EQ(model.animationPreviewTileId(4u, 349u), 6u);
+    CHECK_INT_EQ(model.animationPreviewTileId(4u, 350u), 5u);
+    CHECK_INT_EQ(model.animationPreviewTileId(99u, 120u), 99u);
+    CHECK_INT_EQ(model.document().animations().at(4u).size(), 2u);
+}
+
 TEST_CASE(DocumentRectanglePaintNormalizesAndClipsBounds)
 {
     TilemapDocument document;

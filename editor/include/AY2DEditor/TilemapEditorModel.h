@@ -128,6 +128,8 @@ public:
                    uint32_t defaultTileId);
     bool setCollisionFlags(uint32_t tileId, uint32_t flags);
     bool setAnimation(uint32_t tileId, std::vector<TileAnimationFrame> frames);
+    [[nodiscard]] uint32_t animationPreviewTileId(
+        uint32_t sourceTileId, uint64_t elapsedMs) const noexcept;
     bool setActiveLayer(size_t index) noexcept;
     bool addLayer(std::string name);
     bool removeLayer(size_t index);
