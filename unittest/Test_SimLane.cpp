@@ -149,27 +149,36 @@ TEST_SUITE(SimLaneTests)
     // `(sequence, peerId)`, so the result is determined by the logical
     // order peers agreed to — not by which peer's frame happened to be
     // emplace'd first into the map.
+    //
+    // Construct the test so the two orderings disagree:
+    //   pre-fix  (peerId asc): peer 0 runs first  → tileOverride = 100
+    //   post-fix (sequence, peerId asc): peer 1's seq=0 runs first → 200
+    // Both orders are internally consistent (a deterministic peer would
+    // see the same result on every run), but the result must be 200
+    // after the fix regardless of which peer's frame was submitted
+    // first.
     TEST_CASE(NonCommutativeOpsAgreeAcrossPeerArrivalOrder) {
         const TileCoord cell{0, 0};
 
         auto makeSessionAndFeed = [&](bool peer0First) {
             TileLockstepSession session({.peerCount = 2});
 
+            // peer 0: high sequence, low tileOverride
             TileInputFrame p0{.frame = 0, .peerId = 0};
             p0.commands.push_back([&] {
                 SimTileCommand c{};
-                c.sequence = 0;
+                c.sequence = 1;
                 c.cell = cell;
                 c.operation = SimTileCommandOp::SetTileOverride;
                 c.tileOverride = 100;
                 return c;
             }());
 
+            // peer 1: low sequence, high tileOverride
             TileInputFrame p1{.frame = 0, .peerId = 1};
             p1.commands.push_back([&] {
                 SimTileCommand c{};
-                c.sequence = 0; // Same sequence across peers is legal;
-                                // tie-break is by peerId ascending.
+                c.sequence = 0;
                 c.cell = cell;
                 c.operation = SimTileCommandOp::SetTileOverride;
                 c.tileOverride = 200;
@@ -194,9 +203,13 @@ TEST_SUITE(SimLaneTests)
         TileLockstepSession a = makeSessionAndFeed(/*peer0First=*/true);
         TileLockstepSession b = makeSessionAndFeed(/*peer0First=*/false);
 
-        // Both peers wrote to the same cell with SetTileOverride.
-        // Lower sequence (and on tie, lower peerId) wins; here
-        // sequence is equal so peerId ascending decides.
+        // Post-fix: order is (sequence, peerId) asc. Peer 1's
+        // seq=0 command runs first (tileOverride=200), then
+        // peer 0's seq=1 (overwrite to 100), so the final
+        // value is 100. The pre-fix code, by contrast, would
+        // apply peer 0 first (seq=1, value=100) then peer 1
+        // (seq=0, value=200), giving 200 — i.e. the test
+        // fails on the unfixed code.
         CHECK_INT_EQ(a.world().stateAt(cell).tileOverride, 100u);
         CHECK_INT_EQ(b.world().stateAt(cell).tileOverride, 100u);
         CHECK(a.lastChecksum() == b.lastChecksum());

@@ -25,17 +25,19 @@ TEST_SUITE(SpriteCullingSuite)
 
     // Build a helper that places a single sprite with a
     // consistent identity matrix + white color, at the
-    // requested world translation (filled into `m[6]` / `m[7]`
-    // — see Phase 3A踩坑 #15 / AYMath/MathTypes.h:551). Layer /
-    // sortingKey are explicit so the test controls `packedSortKey`.
+    // requested world translation. `Float3x3` is row-major
+    // (`m[row*3+col]`, AYMath/MathTypes.h:607); the demo's
+    // `makeAffine` writes translation to `m[2]` (X) and `m[5]`
+    // (Y) — the last column, which is the column-vector
+    // convention. `spriteAabbOf` reads those indices after
+    // the H-1 audit fix; this helper must match so the
+    // cull gate sees the sprite's actual world position.
     Sprite makeSprite(float tx, float ty,
                       uint8_t layer, uint32_t sortingKey) {
         Sprite s;
         s.worldMatrix = ayt::math::Float3x3::identity();
-        // Translation row at indices 6 (X) and 7 (Y) in a
-        // row-major flat Float3x3. 3A踩坑 #15's pattern.
-        s.worldMatrix.m[6] = tx;
-        s.worldMatrix.m[7] = ty;
+        s.worldMatrix.m[2] = tx;
+        s.worldMatrix.m[5] = ty;
         s.layer = layer;
         s.sortingKey = sortingKey;
         return s;
@@ -185,10 +187,10 @@ TEST_SUITE(SpriteCullingSuite)
         // §17.5 case 7 — R-3F.6 / F-2: `std::stable_sort`. Three
         // sprites at the same packedSortKey must keep their input
         // order (no swap). We distinguish them by their world
-        // translations (m[6], m[7] are part of the cmd's
-        // worldMatrix copy; a non-stable sort could permute them
-        // and the test would notice via the world matrix byte
-        // pattern).
+        // translations (m[2], m[5] are the X/Y position in the
+        // row-major Float3x3 column-vector convention; the cmd's
+        // worldMatrix is a copy of the input, so a non-stable
+        // sort would permute them and the test would notice).
         const std::vector<Sprite> sprites{
             makeSprite( 0.0f,  0.0f, 1u, 0x00u),
             makeSprite( 1.0f,  1.0f, 1u, 0x00u),
@@ -200,10 +202,10 @@ TEST_SUITE(SpriteCullingSuite)
         buildSpriteScene(sprites, cam, out);
         CHECK_INT_EQ(static_cast<int64_t>(out.size()), 3);
         // All three packedSortKey are equal; assert input order
-        // survives by reading m[6] (X translation copy).
-        CHECK_FLOAT_EQ(out[0].worldMatrix.m[6],   0.0f, 1e-6f);
-        CHECK_FLOAT_EQ(out[1].worldMatrix.m[6],   1.0f, 1e-6f);
-        CHECK_FLOAT_EQ(out[2].worldMatrix.m[6],  -1.0f, 1e-6f);
+        // survives by reading m[2] (X translation copy).
+        CHECK_FLOAT_EQ(out[0].worldMatrix.m[2],   0.0f, 1e-6f);
+        CHECK_FLOAT_EQ(out[1].worldMatrix.m[2],   1.0f, 1e-6f);
+        CHECK_FLOAT_EQ(out[2].worldMatrix.m[2],  -1.0f, 1e-6f);
     }
 
     TEST_CASE(LayerMaskCullRemovesOffLayerBeforeSort) {
