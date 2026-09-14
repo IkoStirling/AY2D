@@ -1,6 +1,7 @@
 #include "AY2D/TileLockstepSession.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace ayt::ay2d {
 
@@ -58,13 +59,31 @@ TileAdvanceResult TileLockstepSession::advance() {
         return TileAdvanceResult::WaitingForPeers;
     }
 
-    // std::map orders peer ids. Each command vector was sorted by the explicit
-    // per-peer sequence during submit, making arrival order irrelevant.
+    // B-1 (audit 2026-09-14): apply commands in a global
+    // (sequence, peerId) order, NOT in std::map iteration order
+    // (which is peer-id ascending and produces order-dependent
+    // state when two peers touch the same cell with non-
+    // commutative ops). Per-peer command vectors are already
+    // sorted by `sequence` from `submit()`; the global sort
+    // breaks ties by peerId so two peers issuing the same
+    // `sequence` (which submit() forbids within a single peer
+    // but allows across peers) still apply deterministically.
+    std::vector<std::pair<uint32_t, const SimTileCommand*>> ordered;
     for (const auto& [peerId, commands] : frameIt->second) {
-        (void)peerId;
         for (const SimTileCommand& command : commands) {
-            _world.apply(command);
+            ordered.emplace_back(peerId, &command);
         }
+    }
+    std::sort(ordered.begin(), ordered.end(),
+              [](const auto& a, const auto& b) {
+                  if (a.second->sequence != b.second->sequence) {
+                      return a.second->sequence < b.second->sequence;
+                  }
+                  return a.first < b.first;
+              });
+    for (const auto& [peerId, command] : ordered) {
+        (void)peerId;
+        _world.apply(*command);
     }
 
     const uint64_t completedFrame = _nextFrame;

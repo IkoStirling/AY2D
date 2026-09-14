@@ -49,6 +49,16 @@ bool loadChunkFromSource(Tilemap&             t,
         // The handle was issued; on a real async source we'd register
         // a completion callback. For now, mark Loading and let the
         // caller retry. Phase 3+ swaps to actual async + EventBus.
+        //
+        // H-3 (audit 2026-09-14): cancel the in-flight handle so
+        // future async backends don't leak a pending entry. Today's
+        // InMemoryTilemapChunkSource is fully synchronous and
+        // requestChunk only returns an invalid handle on rate-gate
+        // rejection (already handled above); tryGetChunk on a
+        // resident chunk always succeeds. So this branch is
+        // currently unreachable, but the cancelChunk call keeps
+        // the pending map clean when an async backend ships.
+        source->cancelChunk(handle);
         t.loadState = TileLoadState::Loading;
         return false;
     }

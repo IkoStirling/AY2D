@@ -140,4 +140,65 @@ TEST_SUITE(SimLaneTests)
         });
         CHECK(world.checksum(42) == 12715062382952493499ull);
     }
+
+    // Regression for B-1 (audit 2026-09-14): before the fix, `advance()`
+    // iterated the per-frame `std::map<peerId, ...>` in peer-id ascending
+    // order, so two peers writing the same cell with `SetTileOverride`
+    // (a non-commutative op, last writer wins) diverged across peers.
+    // With the fix, commands are flattened and sorted by
+    // `(sequence, peerId)`, so the result is determined by the logical
+    // order peers agreed to — not by which peer's frame happened to be
+    // emplace'd first into the map.
+    TEST_CASE(NonCommutativeOpsAgreeAcrossPeerArrivalOrder) {
+        const TileCoord cell{0, 0};
+
+        auto makeSessionAndFeed = [&](bool peer0First) {
+            TileLockstepSession session({.peerCount = 2});
+
+            TileInputFrame p0{.frame = 0, .peerId = 0};
+            p0.commands.push_back([&] {
+                SimTileCommand c{};
+                c.sequence = 0;
+                c.cell = cell;
+                c.operation = SimTileCommandOp::SetTileOverride;
+                c.tileOverride = 100;
+                return c;
+            }());
+
+            TileInputFrame p1{.frame = 0, .peerId = 1};
+            p1.commands.push_back([&] {
+                SimTileCommand c{};
+                c.sequence = 0; // Same sequence across peers is legal;
+                                // tie-break is by peerId ascending.
+                c.cell = cell;
+                c.operation = SimTileCommandOp::SetTileOverride;
+                c.tileOverride = 200;
+                return c;
+            }());
+
+            if (peer0First) {
+                CHECK(session.submit(std::move(p0))
+                      == TileInputSubmitResult::Accepted);
+                CHECK(session.submit(std::move(p1))
+                      == TileInputSubmitResult::Accepted);
+            } else {
+                CHECK(session.submit(std::move(p1))
+                      == TileInputSubmitResult::Accepted);
+                CHECK(session.submit(std::move(p0))
+                      == TileInputSubmitResult::Accepted);
+            }
+            CHECK(session.advance() == TileAdvanceResult::Advanced);
+            return session;
+        };
+
+        TileLockstepSession a = makeSessionAndFeed(/*peer0First=*/true);
+        TileLockstepSession b = makeSessionAndFeed(/*peer0First=*/false);
+
+        // Both peers wrote to the same cell with SetTileOverride.
+        // Lower sequence (and on tie, lower peerId) wins; here
+        // sequence is equal so peerId ascending decides.
+        CHECK_INT_EQ(a.world().stateAt(cell).tileOverride, 100u);
+        CHECK_INT_EQ(b.world().stateAt(cell).tileOverride, 100u);
+        CHECK(a.lastChecksum() == b.lastChecksum());
+    }
 TEST_SUITE_END

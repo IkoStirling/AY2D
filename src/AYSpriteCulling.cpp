@@ -31,23 +31,19 @@ namespace ayt::ay2d {
 namespace {
 
 // Phase 3F: derive the sprite's world-space AABB from its
-// `worldMatrix` translation. The translation row lives in
-// `m[6]` (X) and `m[7]` (Y) — the standard 2D affine layout:
-//   [ sx  shx tx ]
-//   [ shy sy  ty ]
-//   [ 0   0   1  ]
-// row-major flat storage (§17.3). Y translation row-major is
-// at index 7 in the standard Float3x3 layout. We DO NOT factor
-// scale / rotation (R-3F.4) — the per-sprite AABB is `center
-// ± 0.5` regardless of matrix scale, which the future PR can
-// extend via a per-sprite bounds field.
+// `worldMatrix` translation. `Float3x3` is row-major
+// (`m[row*3+col]`, per AYMath/MathTypes.h:607). The demo's
+// `makeAffine` writes the translation column at indices
+// `m[2]` (X) and `m[5]` (Y), so we read those — not the last
+// row (`m[6]/m[7]`), which would only be right under a
+// column-major convention. We DO NOT factor scale / rotation
+// (R-3F.4) — the per-sprite AABB is `center ± 0.5` regardless
+// of matrix scale, which the future PR can extend via a
+// per-sprite bounds field.
 [[nodiscard]] ayt::math::FRectangle spriteAabbOf(
     const Sprite& s) noexcept {
-    // Float3x3 has 9 floats stored row-major (verified at
-    // AYMath/MathTypes.h:551; Phase 3A踩坑 #15 — use m[i],
-    // not row[i].x like Float4x4).
-    const float cx = s.worldMatrix.m[6];
-    const float cy = s.worldMatrix.m[7];
+    const float cx = s.worldMatrix.m[2];
+    const float cy = s.worldMatrix.m[5];
     const float halfW = 0.5f * (std::fabs(s.worldMatrix.m[0])
                               + std::fabs(s.worldMatrix.m[3]));
     const float halfH = 0.5f * (std::fabs(s.worldMatrix.m[1])
