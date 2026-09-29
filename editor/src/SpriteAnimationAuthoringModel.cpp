@@ -91,17 +91,31 @@ SpriteAnimationTrimResult SpriteAnimationAuthoringModel::trimTrailingEmptyFrames
     clearTrailingEmptyTrim();
     const std::uint64_t requiredPixels = static_cast<std::uint64_t>(_sheetWidthPx)
         * _sheetHeightPx;
-    if (!hasSheet() || _sheetWidthPx % _draft.columns != 0u
-        || _sheetHeightPx % _draft.rows != 0u
+    if (!hasSheet() || _sheetWidthPx < _draft.columns
+        || _sheetHeightPx < _draft.rows
         || pixels.size() / 4u < requiredPixels) return result;
     result.available = true;
-    const std::uint32_t cellWidth = _sheetWidthPx / _draft.columns;
-    const std::uint32_t cellHeight = _sheetHeightPx / _draft.rows;
+    // Assign texel centers to the same normalized grid as playback UVs.
+    // ceil(index * extent / divisions - 0.5) works for fractional cells too;
+    // integer arithmetic avoids float rounding and overlapping shared edges.
+    const auto boundary = [](std::uint32_t index, std::uint32_t extent,
+                             std::uint32_t divisions) {
+        const std::uint64_t numerator = 2u * static_cast<std::uint64_t>(index)
+            * extent;
+        if (numerator <= divisions) return 0u;
+        const std::uint64_t denominator = 2u * divisions;
+        return static_cast<std::uint32_t>(
+            (numerator - divisions + denominator - 1u) / denominator);
+    };
     const auto empty = [&](std::uint32_t cell) {
-        const std::uint32_t left = (cell % _draft.columns) * cellWidth;
-        const std::uint32_t top = (cell / _draft.columns) * cellHeight;
-        for (std::uint32_t y = top; y < top + cellHeight; ++y) {
-            for (std::uint32_t x = left; x < left + cellWidth; ++x) {
+        const std::uint32_t column = cell % _draft.columns;
+        const std::uint32_t row = cell / _draft.columns;
+        const std::uint32_t left = boundary(column, _sheetWidthPx, _draft.columns);
+        const std::uint32_t right = boundary(column + 1u, _sheetWidthPx, _draft.columns);
+        const std::uint32_t top = boundary(row, _sheetHeightPx, _draft.rows);
+        const std::uint32_t bottom = boundary(row + 1u, _sheetHeightPx, _draft.rows);
+        for (std::uint32_t y = top; y < bottom; ++y) {
+            for (std::uint32_t x = left; x < right; ++x) {
                 const std::uint64_t offset =
                     (static_cast<std::uint64_t>(y) * _sheetWidthPx + x) * 4u;
                 if (pixels[static_cast<std::size_t>(offset + 3u)] != 0u) {

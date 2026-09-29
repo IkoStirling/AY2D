@@ -63,8 +63,9 @@ public:
     void selectAdjacentRow(std::int32_t delta) noexcept;
     /// Inspect original top-left RGBA8/BGRA8 pixels (alpha is byte 3).
     /// Only alpha==0 cells at the END of the requested range are excluded;
-    /// leading/intermediate blanks remain. Requires an exact integer grid.
-    /// Missing/short pixels, fractional cells or an all-empty range leave the
+    /// leading/intermediate blanks remain. Texel centers follow the UV grid,
+    /// including fractional cells; there must be at least one pixel per cell.
+    /// Missing/short pixels, subpixel cells or an all-empty range leave the
     /// requested range unchanged. No image data is retained by the model.
     [[nodiscard]] SpriteAnimationTrimResult trimTrailingEmptyFrames(
         std::span<const std::uint8_t> pixels) noexcept;

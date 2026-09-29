@@ -195,6 +195,8 @@ TEST_CASE(EmptyOrUnavailablePixelsDoNotDiscardTheRequestedRange)
     CHECK_FALSE(model.trimTrailingEmptyFrames(pixels).available);
     model.setSheetSize(9, 4);
     pixels.resize(9u * 4u * 4u);
+    CHECK_TRUE(model.trimTrailingEmptyFrames(pixels).available);
+    model.setSheetSize(3, 4);
     CHECK_FALSE(model.trimTrailingEmptyFrames(pixels).available);
     model.setSheetSize((std::numeric_limits<uint32_t>::max)(),
                        (std::numeric_limits<uint32_t>::max)());
@@ -215,6 +217,41 @@ TEST_CASE(CrossRowSelectionDoesNotRemoveBlankCellsBetweenVisibleFrames)
     CHECK_INT_EQ(6u, model.previewFrameCount());
     model.selectRange(0, 7);
     CHECK_INT_EQ(8u, model.previewFrameCount());
+}
+
+TEST_CASE(FractionalGridTrimsTheShortFourthRowOfA736PixelSheet)
+{
+    SpriteAnimationAuthoringModel model;
+    model.setGrid(24, 4);
+    model.setSheetSize(736, 128);
+    model.selectRange(72, 95);
+    std::vector<uint8_t> pixels(736u * 128u * 4u, 0u);
+    pixels[(120u * 736u + 120u) * 4u + 3u] = 255;
+    auto result = model.trimTrailingEmptyFrames(pixels);
+    CHECK_TRUE(result.available);
+    CHECK_INT_EQ(20u, result.trimmedFrames);
+    CHECK_INT_EQ(4u, model.previewFrameCount());
+    model.setGrid(23, 4); // same sheet's native 32x32 grid
+    model.selectAdjacentRow(0);
+    result = model.trimTrailingEmptyFrames(pixels);
+    CHECK_INT_EQ(69u, model.draft().firstFrame);
+    CHECK_INT_EQ(19u, result.trimmedFrames);
+    CHECK_INT_EQ(4u, model.previewFrameCount());
+}
+
+TEST_CASE(FractionalBoundariesAssignEveryTexelCenterToOneCell)
+{
+    SpriteAnimationAuthoringModel model;
+    model.setGrid(4, 2);
+    model.setSheetSize(9, 5);
+    std::vector<uint8_t> pixels(9u * 5u * 4u, 0u);
+    // x=6 center lies before boundary 6.75, so belongs to column 2, not 3.
+    // y=2 center is exactly the row boundary and belongs to the next row.
+    pixels[(2u * 9u + 6u) * 4u + 3u] = 1;
+    model.selectRange(4, 7);
+    CHECK_INT_EQ(1u, model.trimTrailingEmptyFrames(pixels).trimmedFrames);
+    model.selectRange(0, 3);
+    CHECK_TRUE(model.trimTrailingEmptyFrames(pixels).allEmpty);
 }
 
 TEST_SUITE_END
