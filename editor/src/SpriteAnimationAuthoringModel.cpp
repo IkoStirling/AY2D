@@ -23,6 +23,9 @@ std::uint32_t clampedCellCount(std::uint32_t columns,
 void SpriteAnimationAuthoringModel::setSheetSize(
     std::uint32_t widthPx, std::uint32_t heightPx) noexcept
 {
+    if (_sheetWidthPx != widthPx || _sheetHeightPx != heightPx) {
+        clearTrailingEmptyTrim();
+    }
     _sheetWidthPx = widthPx;
     _sheetHeightPx = heightPx;
 }
@@ -60,7 +63,64 @@ void SpriteAnimationAuthoringModel::selectRange(
     _draft.firstFrame = std::min(anchorCell, focusCell);
     _draft.frameCount = std::max(anchorCell, focusCell)
         - _draft.firstFrame + 1u;
+    _previewFrameCount = _draft.frameCount;
     resetPlayhead();
+}
+
+void SpriteAnimationAuthoringModel::selectAdjacentRow(
+    std::int32_t delta) noexcept
+{
+    const std::int64_t rows = _draft.rows;
+    const std::int64_t currentRow = _draft.firstFrame / _draft.columns;
+    const auto row = static_cast<std::uint32_t>(
+        ((currentRow + delta) % rows + rows) % rows);
+    selectRange(row * _draft.columns, (row + 1u) * _draft.columns - 1u);
+}
+
+void SpriteAnimationAuthoringModel::clearTrailingEmptyTrim() noexcept
+{
+    if (_previewFrameCount == _draft.frameCount) return;
+    _previewFrameCount = _draft.frameCount;
+    resetPlayhead();
+}
+
+SpriteAnimationTrimResult SpriteAnimationAuthoringModel::trimTrailingEmptyFrames(
+    std::span<const std::uint8_t> pixels) noexcept
+{
+    SpriteAnimationTrimResult result;
+    clearTrailingEmptyTrim();
+    const std::uint64_t requiredPixels = static_cast<std::uint64_t>(_sheetWidthPx)
+        * _sheetHeightPx;
+    if (!hasSheet() || _sheetWidthPx % _draft.columns != 0u
+        || _sheetHeightPx % _draft.rows != 0u
+        || pixels.size() / 4u < requiredPixels) return result;
+    result.available = true;
+    const std::uint32_t cellWidth = _sheetWidthPx / _draft.columns;
+    const std::uint32_t cellHeight = _sheetHeightPx / _draft.rows;
+    const auto empty = [&](std::uint32_t cell) {
+        const std::uint32_t left = (cell % _draft.columns) * cellWidth;
+        const std::uint32_t top = (cell / _draft.columns) * cellHeight;
+        for (std::uint32_t y = top; y < top + cellHeight; ++y) {
+            for (std::uint32_t x = left; x < left + cellWidth; ++x) {
+                const std::uint64_t offset =
+                    (static_cast<std::uint64_t>(y) * _sheetWidthPx + x) * 4u;
+                if (pixels[static_cast<std::size_t>(offset + 3u)] != 0u) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    std::uint32_t count = _draft.frameCount;
+    while (count > 0u && empty(_draft.firstFrame + count - 1u)) --count;
+    if (count == 0u) {
+        result.allEmpty = true;
+        return result;
+    }
+    result.trimmedFrames = _draft.frameCount - count;
+    _previewFrameCount = count;
+    if (result.trimmedFrames != 0u) resetPlayhead();
+    return result;
 }
 
 void SpriteAnimationAuthoringModel::setFrameDurationMs(
@@ -87,7 +147,7 @@ std::uint32_t SpriteAnimationAuthoringModel::selectedLastFrame() const noexcept
     const std::uint32_t cells = cellCount();
     if (cells == 0u) return 0u;
     const std::uint64_t last = static_cast<std::uint64_t>(_draft.firstFrame)
-        + static_cast<std::uint64_t>(_draft.frameCount) - 1u;
+        + static_cast<std::uint64_t>(_previewFrameCount) - 1u;
     return static_cast<std::uint32_t>(std::min<std::uint64_t>(
         last, static_cast<std::uint64_t>(cells - 1u)));
 }
@@ -155,7 +215,7 @@ void SpriteAnimationAuthoringModel::stop() noexcept
 
 void SpriteAnimationAuthoringModel::stepForward() noexcept
 {
-    const std::uint32_t count = _draft.frameCount;
+    const std::uint32_t count = _previewFrameCount;
     if (count <= 1u) return;
     _playing = false;
     _finished = false;
@@ -165,7 +225,7 @@ void SpriteAnimationAuthoringModel::stepForward() noexcept
 
 void SpriteAnimationAuthoringModel::stepBackward() noexcept
 {
-    const std::uint32_t count = _draft.frameCount;
+    const std::uint32_t count = _previewFrameCount;
     if (count <= 1u) return;
     _playing = false;
     _finished = false;
@@ -177,7 +237,7 @@ void SpriteAnimationAuthoringModel::stepBackward() noexcept
 void SpriteAnimationAuthoringModel::scrubToOffset(
     std::uint32_t offset) noexcept
 {
-    _currentFrameOffset = std::min(offset, _draft.frameCount - 1u);
+    _currentFrameOffset = std::min(offset, _previewFrameCount - 1u);
     _elapsedMicroseconds = 0u;
     _finished = false;
 }
@@ -185,7 +245,7 @@ void SpriteAnimationAuthoringModel::scrubToOffset(
 void SpriteAnimationAuthoringModel::tick(
     std::uint64_t elapsedMicroseconds) noexcept
 {
-    if (!_playing || _finished || _draft.frameCount <= 1u) return;
+    if (!_playing || _finished || _previewFrameCount <= 1u) return;
     _elapsedMicroseconds += elapsedMicroseconds;
     const std::uint64_t duration =
         static_cast<std::uint64_t>(_draft.frameDurationMs) * 1000u;
@@ -196,14 +256,14 @@ void SpriteAnimationAuthoringModel::tick(
     if (_draft.playbackMode == SpriteAnimationPlaybackMode::Loop) {
         _currentFrameOffset = static_cast<std::uint32_t>(
             (static_cast<std::uint64_t>(_currentFrameOffset) + frames)
-            % _draft.frameCount);
+            % _previewFrameCount);
         return;
     }
 
     const std::uint64_t next =
         static_cast<std::uint64_t>(_currentFrameOffset) + frames;
-    if (next >= _draft.frameCount - 1u) {
-        _currentFrameOffset = _draft.frameCount - 1u;
+    if (next >= _previewFrameCount - 1u) {
+        _currentFrameOffset = _previewFrameCount - 1u;
         _finished = true;
         _playing = false;
         _elapsedMicroseconds = 0u;
@@ -222,6 +282,7 @@ void SpriteAnimationAuthoringModel::normalizeDraft() noexcept
     _draft.firstFrame = std::min(_draft.firstFrame, cells - 1u);
     _draft.frameCount = std::clamp(
         _draft.frameCount, 1u, cells - _draft.firstFrame);
+    _previewFrameCount = _draft.frameCount;
 }
 
 void SpriteAnimationAuthoringModel::resetPlayhead() noexcept
