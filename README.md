@@ -73,6 +73,12 @@ ctest --test-dir <build-dir> -R AY2D
 - 选择图集格或目录图块时，若当前是橡皮擦会自动切回铅笔；
 - 中性缩略图标签、碰撞/动画标记和辅助说明的图块面板。
 
+规则网格 Sprite Sheet 另提供 UI-independent 的
+`SpriteAnimationAuthoringModel`：用左上角、逐行递增的运行时约定维护网格与连续帧区间，
+统一负责 Loop/Once 预览、播放/暂停/停止、逐帧和 scrub。AYEditor 在此模型上提供原图
+拖选和实时预览，因此编辑器看到的格序、UV 与 `SpriteAnimationComponent` 运行时完全一致；
+不规则切片、逐帧时长、事件和命名片段仍留给后续独立 clip 资产，而不扩张当前组件。
+
 没有图像来源的手工 Tile ID 继续使用确定性占位色；导入的图块则引用共享 PNG
 纹理与各自的像素源矩形，不会为每个图块重复创建纹理。导入配置及来源路径保存在
 `.aytilemap.json` 的作者数据中，重新打开后会恢复真实缩略图。当前虚拟目录属于

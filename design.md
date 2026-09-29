@@ -707,7 +707,7 @@ All counters live on the owning `World2D` / `Tilemap` / `Draw2DPass` instance as
 
 | Category | Example file | Notes |
 |---|---|---|
-| Unit | `Test_TilemapSampler.cpp` (UV math, gutter bounds, tile-id packing); `Test_TileChunkSource.cpp` (deterministic cache fallback); `Test_OrthographicCamera.cpp` (projection matrix); `Test_CollisionFlags.cpp` (bitmask ops + `Empty` / `None` semantics); `Test_TileIdPackMode.cpp` (`Narrow16` / `Wide32` round-trip) | AYTest framework; each `Test_*.cpp` is independent TU |
+| Unit | `Test_TilemapSampler.cpp` (UV math, gutter bounds, tile-id packing); `Test_TileChunkSource.cpp` (deterministic cache fallback); `Test_OrthographicCamera.cpp` (projection matrix); `Test_CollisionFlags.cpp` (bitmask ops + `Empty` / `None` semantics); `Test_TileIdPackMode.cpp` (`Narrow16` / `Wide32` round-trip); `Test_SpriteAnimationAuthoring.cpp` (top-left row-major selection, UV, Loop/Once transport and scrub) | AYTest framework; each `Test_*.cpp` is independent TU |
 | Hot reload | `Test_HotReload_Tilemap.cpp` (F-17) — touch `.aytilemap` mtime; verify `IAYTilemap` handle re-points to a new `IResource` instance on next access; same path for `.ayatlas`. Uses `AYHotReloadWatcher`'s whole-second mtime polling. | Mirrors the `AYResource/design.md §6.5` reload contract; the AY2D test is a 2D-flavored copy of the existing resource reload test pattern. |
 | Integration | `TilemapParallaxDemo` — finite map + animated tiles + parallax + 1 sprite + 1 orthographic camera | Mirrors `AYEngineIntegration_Demo` shape |
 | Visual | `Test_PixelCenter_GoldenPixel.cpp` — render a known tilemap, compare to golden PNG at nearest + integer position + half-pixel position | Requires Noop backend; Noop must honor `setViewportRect` for stable capture |
