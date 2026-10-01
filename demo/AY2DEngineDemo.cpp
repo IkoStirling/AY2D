@@ -424,7 +424,7 @@ void spawnEcsScene(DemoState& state)
     ayt::entity::Entity* cam = world.createEntity();
     cam->setName("camera");
     cam->addComponent<ayt::entity::Transform>();
-    auto* cc = cam->addComponent<ayt::entity::OrthoCameraComponent>();
+    auto* cc = cam->createComponent<ayt::entity::OrthoCameraComponent>();
     cc->zoom           = kCameraZoom;
     cc->viewSize       = kViewSize;
     cc->viewportAspect = static_cast<float>(kWindowWidth)
