@@ -341,9 +341,9 @@ bool bakeDemoAssets(const std::string& rootPrefix, DemoState& state)
     }
     state.assetDir       = rootPrefix + "assets\\";
     state.screenshotDir  = rootPrefix + "shots\\";
-    state.tilemapPath    = state.assetDir + "tilemaps\\ground.aytilemap";
-    state.atlasPath      = state.assetDir + "atlas.aytex";
-    state.spritePath     = state.assetDir + "sprite.aytex";
+    state.tilemapPath    = state.assetDir + "tilemaps\\ground.tlm";
+    state.atlasPath      = state.assetDir + "atlas.txr";
+    state.spritePath     = state.assetDir + "sprite.txr";
 
     if (!ensureAssetDirectory(state.assetDir)
         || !ensureAssetDirectory(state.assetDir + "tilemaps\\")

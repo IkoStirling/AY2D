@@ -219,7 +219,7 @@ std::string showOpenDialog(HWND owner)
     dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = owner;
     dialog.lpstrFilter =
-        L"AY2D Tilemap (*.aytilemap.json)\0*.aytilemap.json\0JSON (*.json)\0*.json\0All\0*.*\0";
+        L"Tilemap Source (*.tls;*.aytilemap.json)\0*.tls;*.aytilemap.json\0All\0*.*\0";
     dialog.lpstrFile = file;
     dialog.nMaxFile = MAX_PATH;
     dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
@@ -229,12 +229,12 @@ std::string showOpenDialog(HWND owner)
 
 std::string showSaveDialog(HWND owner)
 {
-    wchar_t file[MAX_PATH] = L"untitled.aytilemap.json";
+    wchar_t file[MAX_PATH] = L"untitled.tls";
     OPENFILENAMEW dialog{};
     dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = owner;
     dialog.lpstrFilter =
-        L"AY2D Tilemap (*.aytilemap.json)\0*.aytilemap.json\0JSON (*.json)\0*.json\0All\0*.*\0";
+        L"Tilemap Source (*.tls)\0*.tls\0All\0*.*\0";
     dialog.lpstrFile = file;
     dialog.nMaxFile = MAX_PATH;
     dialog.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
