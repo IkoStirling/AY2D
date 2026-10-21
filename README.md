@@ -150,7 +150,8 @@ AYEditor 在此模型上提供原图
 Tile 列表、正交编辑画布、图层/碰撞属性、工具快捷键和统一 Save/Undo/Redo。主
 编辑器现在也通过宿主图片服务提供模态 PNG 切片、Source Sheet 原图选砖和真实纹理
 画布；两种宿主共同调用 `TileAtlasImportModel`，因此透明格、边距、间距、Tile ID
-和预览色的判定不会分叉。两个宿主均提供 Shadow 工具和四象限遮罩选择，AYEditor
+和预览色的判定不会分叉。两个宿主均提供 Shadow 工具和四象限遮罩选择；独立编辑器
+还可用 Shadow Fill 一次替换四向连通的同遮罩区域，支持选中遮罩或清除并单步撤销。AYEditor
 另提供地图级 `#RRGGBBAA` 输入。当前运行时 v3 资源可保存语义阴影遮罩和颜色，
 `TilemapRenderSystem` 会为可见块构建语义阴影网格并提交透明材质绘制；动态角色
 阴影与光照遮挡阴影仍属于独立功能。

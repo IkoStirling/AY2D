@@ -25,6 +25,7 @@ enum class PaintTool : uint8_t {
     TerrainRectangleOutline,
     Stamp,
     Shadow,
+    ShadowFill,
 };
 
 struct TileRegionSelection {

@@ -271,6 +271,10 @@ public:
     [[nodiscard]] uint8_t shadowMaskAt(uint32_t col,
                                        uint32_t row) const noexcept;
     bool paintShadow(uint32_t col, uint32_t row, uint8_t mask) noexcept;
+    // Replace one four-connected region of identical shadow masks. Collects
+    // the region before mutation; invalid masks or allocation failure leave
+    // the document unchanged and return zero.
+    uint32_t floodFillShadow(uint32_t col, uint32_t row, uint8_t mask);
     bool setShadowColor(uint32_t rgba) noexcept;
     [[nodiscard]] uint32_t shadowColor() const noexcept {
         return _state.shadowColorRgba;

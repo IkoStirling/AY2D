@@ -79,6 +79,7 @@
         { "type": "Button", "id": "btn_terrain", "style": "__tme_command", "text": "Terrain  T", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
         { "type": "Button", "id": "btn_shadow", "style": "__tme_command", "text": "Shadow  H", "size": { "w": 90, "h": 30 }, "slot": { "width": 90 } },
         { "type": "Button", "id": "btn_shadow_clear", "style": "__tme_command", "text": "Clear  ⇧H", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
+        { "type": "Button", "id": "btn_shadow_fill", "style": "__tme_command", "text": "Shadow Fill", "size": { "w": 94, "h": 30 }, "slot": { "width": 94 } },
         { "type": "ComboBox", "id": "shadow_mask_selector", "style": "__tme_input", "size": { "w": 132, "h": 30 }, "slot": { "width": 132 } },
         { "type": "Separator", "id": "sep_tools", "size": { "w": 2, "h": 28 }, "slot": { "width": 2 } },
         { "type": "Button", "id": "btn_frame", "style": "__tme_command", "text": "Frame", "size": { "w": 64, "h": 30 }, "slot": { "width": 64 } },

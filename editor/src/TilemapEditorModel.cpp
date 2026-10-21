@@ -601,6 +601,10 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
     case PaintTool::Shadow:
         accepted = _document.paintShadow(col, row, _selectedShadowMask);
         break;
+    case PaintTool::ShadowFill:
+        accepted = _document.floodFillShadow(
+            col, row, _selectedShadowMask) > 0u;
+        break;
     }
     if (implicitGesture) {
         endGesture();

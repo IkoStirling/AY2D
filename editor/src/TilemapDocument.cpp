@@ -847,6 +847,44 @@ bool TilemapDocument::paintShadow(uint32_t col, uint32_t row,
     return true;
 }
 
+uint32_t TilemapDocument::floodFillShadow(uint32_t col, uint32_t row,
+                                          uint8_t mask)
+{
+    if (col >= _state.cols || row >= _state.rows
+        || (mask & ~ShadowMask_All) != 0u) return 0u;
+    const uint8_t source = shadowMaskAt(col, row);
+    if (source == mask) return 0u;
+    const size_t cellCount = static_cast<size_t>(_state.cols) * _state.rows;
+    if (_state.shadowMasks.size() != cellCount) return 0u;
+    std::vector<uint8_t> visited;
+    std::vector<size_t> region;
+    try {
+        visited.assign(cellCount, 0u);
+        region.push_back(indexOf(col, row));
+        visited[region.front()] = 1u;
+        for (size_t cursor = 0u; cursor < region.size(); ++cursor) {
+            const size_t index = region[cursor];
+            const uint32_t x = static_cast<uint32_t>(index % _state.cols);
+            const uint32_t y = static_cast<uint32_t>(index / _state.cols);
+            const auto enqueue = [&](uint32_t nx, uint32_t ny) {
+                const size_t next = indexOf(nx, ny);
+                if (visited[next] != 0u) return;
+                visited[next] = 1u;
+                if (_state.shadowMasks[next] == source) region.push_back(next);
+            };
+            if (x > 0u) enqueue(x - 1u, y);
+            if (x + 1u < _state.cols) enqueue(x + 1u, y);
+            if (y > 0u) enqueue(x, y - 1u);
+            if (y + 1u < _state.rows) enqueue(x, y + 1u);
+        }
+    } catch (const std::bad_alloc&) {
+        return 0u;
+    }
+    for (const size_t index : region) _state.shadowMasks[index] = mask;
+    _dirty = true;
+    return static_cast<uint32_t>(region.size());
+}
+
 bool TilemapDocument::setShadowColor(uint32_t rgba) noexcept
 {
     if (_state.shadowColorRgba == rgba) return false;

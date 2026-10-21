@@ -555,6 +555,7 @@ void TilemapEditorSession::wireChrome()
         _model.setSelectedShadowMask(ShadowMask_None);
         setTool(PaintTool::Shadow);
     });
+    bind("btn_shadow_fill", [this]() { setTool(PaintTool::ShadowFill); });
     if (auto* selector = dynamic_cast<ayt::ui::ComboBox*>(
             _ui->findById("shadow_mask_selector"))) {
         selector->setItems(shadowBrushLabels());
@@ -1666,7 +1667,8 @@ void TilemapEditorSession::setTool(PaintTool tool)
         setStatus(L"Create or select a terrain rule first");
         return;
     }
-    if (tool == PaintTool::Shadow && _canvas != nullptr) {
+    if ((tool == PaintTool::Shadow || tool == PaintTool::ShadowFill)
+        && _canvas != nullptr) {
         _canvas->setShowShadows(true);
     }
     _model.setTool(tool);
@@ -1688,6 +1690,7 @@ void TilemapEditorSession::setTool(PaintTool tool)
     case PaintTool::TerrainRectangleOutline: setStatus(L"Tool: Terrain outline (Shift+O)"); break;
     case PaintTool::Stamp: setStatus(L"Tool: Stamp (S)"); break;
     case PaintTool::Shadow: setStatus(L"Tool: Shadow mask (H)"); break;
+    case PaintTool::ShadowFill: setStatus(L"Tool: Shadow region fill"); break;
     }
 }
 
@@ -1802,6 +1805,11 @@ void TilemapEditorSession::syncToolButtons()
             _ui->findById("btn_shadow_clear"))) {
         button->setStyleId(_model.tool() == PaintTool::Shadow
                 && _model.selectedShadowMask() == ShadowMask_None
+            ? "__tme_primary" : "__tme_command");
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_shadow_fill"))) {
+        button->setStyleId(_model.tool() == PaintTool::ShadowFill
             ? "__tme_primary" : "__tme_command");
     }
     if (auto* selector = dynamic_cast<ayt::ui::ComboBox*>(
@@ -1934,6 +1942,11 @@ void TilemapEditorSession::syncCanvasHeader()
             break;
         case PaintTool::Shadow:
             label->setText(L"MODE: SHADOW  ·  "
+                + shadowBrushLabel(_model.selectedShadowMask()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::ShadowFill:
+            label->setText(L"MODE: SHADOW FILL  ·  "
                 + shadowBrushLabel(_model.selectedShadowMask()));
             label->setStyleId("__tme_mode");
             break;

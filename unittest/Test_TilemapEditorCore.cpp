@@ -594,6 +594,44 @@ TEST_CASE(TileShadowMasksPreserveTheirResizeOverlap)
     CHECK_INT_EQ(document.shadowMaskAt(0u, 0u), ShadowMask_None);
 }
 
+TEST_CASE(ShadowFillRespectsMaskBoundariesAndUndo)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(4u, 3u, 16u, 16u, 0u));
+    model.beginGesture();
+    CHECK_TRUE(model.document().paintShadow(1u, 0u, ShadowMask_All));
+    CHECK_TRUE(model.document().paintShadow(1u, 1u, ShadowMask_All));
+    CHECK_TRUE(model.document().paintShadow(1u, 2u, ShadowMask_All));
+    CHECK_TRUE(model.document().paintShadow(3u, 2u, ShadowMask_TopLeft));
+    CHECK_TRUE(model.document().paint(0u, 0u, 7u));
+    CHECK_TRUE(model.endGesture());
+    CHECK_INT_EQ(model.document().floodFillShadow(
+        4u, 0u, ShadowMask_TopRight), 0u);
+    CHECK_INT_EQ(model.document().floodFillShadow(
+        0u, 0u, 0xf0u), 0u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 0u), ShadowMask_None);
+
+    CHECK_TRUE(model.setSelectedShadowMask(ShadowMask_TopRight));
+    model.setTool(PaintTool::ShadowFill);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 2u),
+                 ShadowMask_TopRight);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 0u), ShadowMask_None);
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u), ShadowMask_All);
+    CHECK_INT_EQ(model.document().tileAt(0u, 0u), 7u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 2u), ShadowMask_None);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 2u),
+                 ShadowMask_TopRight);
+
+    CHECK_TRUE(model.setSelectedShadowMask(ShadowMask_None));
+    CHECK_TRUE(model.applyAt(0u, 1u));
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 0u), ShadowMask_None);
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 0u), ShadowMask_All);
+    CHECK_FALSE(model.applyAt(0u, 1u));
+}
+
 TEST_CASE(ViewportRoundTripPanAndAnchorZoom)
 {
     Viewport2DModel viewport;

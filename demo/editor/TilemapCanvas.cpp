@@ -312,7 +312,8 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
         return true;
     }
     if (_model.tool() == PaintTool::FloodFill
-        || _model.tool() == PaintTool::TerrainFill) {
+        || _model.tool() == PaintTool::TerrainFill
+        || _model.tool() == PaintTool::ShadowFill) {
         _model.applyAt(static_cast<uint32_t>(_hover.x),
                        static_cast<uint32_t>(_hover.y));
         if (_onEdited) {
@@ -620,6 +621,11 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             break;
         case PaintTool::Shadow:
             text = L"SHADOW  ·  "
+                + shadowMaskLabel(_model.selectedShadowMask());
+            border = {0.70f, 0.48f, 0.94f, 1.0f};
+            break;
+        case PaintTool::ShadowFill:
+            text = L"SHADOW FILL  ·  "
                 + shadowMaskLabel(_model.selectedShadowMask());
             border = {0.70f, 0.48f, 0.94f, 1.0f};
             break;
@@ -993,7 +999,8 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             renderer.popClip();
             return;
         }
-        if (_model.tool() == PaintTool::Shadow) {
+        if (_model.tool() == PaintTool::Shadow
+            || _model.tool() == PaintTool::ShadowFill) {
             if (_model.selectedShadowMask() == 0u) {
                 renderer.drawRect(
                     hoverRect, {0.92f, 0.27f, 0.30f, 0.20f});

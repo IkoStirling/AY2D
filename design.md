@@ -2329,6 +2329,19 @@ against destination neighbors only when painted. The preview is read-only.
 
 ---
 
+### 13.80 Connected semantic-shadow fill (2026-10-22)
+
+The standalone editor can now replace a four-connected area whose cells share
+the clicked shadow mask. The selected quadrant mask, including zero for clear,
+becomes the replacement. This operates on the map-wide shadow plane only; it
+does not change layer tiles or terrain provenance. The region is collected
+before writing so an allocation failure cannot leave a partially filled map.
+The model records the fill as one undo step. A toolbar action exposes the mode
+and the canvas shows the chosen mask at the hovered cell; AYEditor currently
+retains its existing shadow brush and selector without this fill action.
+
+---
+
 ### 13.X Future versions (template)
 
 ---
