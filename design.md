@@ -5318,4 +5318,21 @@ used by editor selection elsewhere.
 
 ---
 
+### 13.58 Representable world/cell geometry boundary (2026-10-22)
+
+The free `TileMath` conversion helpers are also used outside collision rays.
+Before any floating-point to `TileCoord`/`TileRect` narrowing, they validate
+finite world coordinates, origin and strictly positive finite cell sizes, then
+compute floor/ceil in double precision. `worldToCell` returns its existing
+zero-cell sentinel if either result is outside int32; `aabbOverlappingCells`
+returns its existing empty rectangle sentinel when any endpoint cannot be
+represented. Valid negative cells and half-open AABBs remain unclamped. This
+keeps the historical return types and avoids undefined casts for NaN, infinity
+and huge finite world values. `area(TileRect)` saturates at INT64_MAX for the
+largest signed-coordinate rectangles instead of overflowing its int64 result.
+Callers needing to distinguish a valid cell (0,0) from an invalid conversion
+must validate inputs themselves; this remains a convenience math API.
+
+---
+
 ### 13.X Future versions (template)

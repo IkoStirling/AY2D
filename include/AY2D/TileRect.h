@@ -20,6 +20,7 @@
 // (in-AY2D scope per design.md §15 + §4.2.1).
 
 #include <cstdint>
+#include <limits>
 
 namespace ayt::ay2d {
 
@@ -39,10 +40,11 @@ struct TileRect {
 }
 
 [[nodiscard]] constexpr int64_t area(TileRect r) noexcept {
-    return isEmpty(r)
-        ? int64_t{0}
-        : (static_cast<int64_t>(r.x1) - static_cast<int64_t>(r.x0))
-        * (static_cast<int64_t>(r.y1) - static_cast<int64_t>(r.y0));
+    if (isEmpty(r)) return 0;
+    const int64_t width = static_cast<int64_t>(r.x1) - r.x0;
+    const int64_t height = static_cast<int64_t>(r.y1) - r.y0;
+    constexpr int64_t maxArea = (std::numeric_limits<int64_t>::max)();
+    return width > maxArea / height ? maxArea : width * height;
 }
 
 // Clamp `r` so `x0, y0` are non-negative and `x1, y1` are within

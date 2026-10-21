@@ -20,6 +20,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "AYMath/MathTypes.h"
 
@@ -34,24 +35,35 @@ namespace ayt::ay2d {
 // which inherit the existing OOB-drop + `defaultTileId` contract
 // (design.md §6.3).
 //
-// `cellSizeW == 0` or `cellSizeH == 0` returns `TileCoord{0, 0}`
-// (R-3E.6) — this is a defensive guard; real tilemaps always
-// have non-zero cell size.
+// Invalid/non-finite inputs or an unrepresentable int32 result return
+// `TileCoord{0, 0}`. Real tilemaps have finite positive cell sizes.
 [[nodiscard]] inline TileCoord worldToCell(
     ayt::math::FVector2 world,
     ayt::math::FVector2 cellOrigin,
     float               cellSizeW,
     float               cellSizeH) noexcept {
-    if (cellSizeW <= 0.0f || cellSizeH <= 0.0f) return TileCoord{};
+    if (!std::isfinite(world.x) || !std::isfinite(world.y)
+        || !std::isfinite(cellOrigin.x) || !std::isfinite(cellOrigin.y)
+        || !std::isfinite(cellSizeW) || !std::isfinite(cellSizeH)
+        || cellSizeW <= 0.0f || cellSizeH <= 0.0f) return TileCoord{};
     // floorf is the standard "round toward -infinity" primitive
     // in `<cmath>`. We keep the conversion explicit so the floor
     // is visible at the helper boundary (no operator overloading
     // hiding it). Negative results are allowed here; downstream
     // `setTile` / `getTile` drop them.
-    const float lx = (world.x - cellOrigin.x) / cellSizeW;
-    const float ly = (world.y - cellOrigin.y) / cellSizeH;
-    const int32_t cx = static_cast<int32_t>(floorf(lx));
-    const int32_t cy = static_cast<int32_t>(floorf(ly));
+    const double lx = std::floor((static_cast<double>(world.x)
+        - cellOrigin.x) / cellSizeW);
+    const double ly = std::floor((static_cast<double>(world.y)
+        - cellOrigin.y) / cellSizeH);
+    constexpr double minCoord = static_cast<double>(
+        (std::numeric_limits<int32_t>::min)());
+    constexpr double maxCoord = static_cast<double>(
+        (std::numeric_limits<int32_t>::max)());
+    if (!std::isfinite(lx) || !std::isfinite(ly)
+        || lx < minCoord || lx > maxCoord
+        || ly < minCoord || ly > maxCoord) return TileCoord{};
+    const int32_t cx = static_cast<int32_t>(lx);
+    const int32_t cy = static_cast<int32_t>(ly);
     return TileCoord{cx, cy};
 }
 
@@ -82,8 +94,8 @@ namespace ayt::ay2d {
 
 // Convert a world-space AABB to the half-open `[x0, x1) x
 // [y0, y1)` cell rect that touches it. Returns `TileRect{}` if
-// the AABB is degenerate (`worldMax <= worldMin`) or if the AABB
-// does not overlap the cell grid at all (R-3E.3 / R-3E.4).
+// the AABB is degenerate (`worldMax <= worldMin`) or an input/end cell
+// cannot be represented in int32 (R-3E.3 / R-3E.4).
 //
 // The pure-math variant leaves the cell extent unclamped; the
 // caller clamps with `clampToGrid(rect, cols, rows)` when a
@@ -94,25 +106,47 @@ namespace ayt::ay2d {
     ayt::math::FVector2 cellOrigin,
     float               cellSizeW,
     float               cellSizeH) noexcept {
-    if (cellSizeW <= 0.0f || cellSizeH <= 0.0f) return TileRect{};
+    if (!std::isfinite(worldMin.x) || !std::isfinite(worldMin.y)
+        || !std::isfinite(worldMax.x) || !std::isfinite(worldMax.y)
+        || !std::isfinite(cellOrigin.x) || !std::isfinite(cellOrigin.y)
+        || !std::isfinite(cellSizeW) || !std::isfinite(cellSizeH)
+        || cellSizeW <= 0.0f || cellSizeH <= 0.0f) return TileRect{};
     if (worldMax.x <= worldMin.x)             return TileRect{};
     if (worldMax.y <= worldMin.y)             return TileRect{};
 
     // Floor worldMin's axes (lowest cell the AABB touches) and
     // ceil worldMax's axes (one past the highest cell).
-    const float lX0 = (worldMin.x - cellOrigin.x) / cellSizeW;
-    const float lY0 = (worldMin.y - cellOrigin.y) / cellSizeH;
-    const float lX1 = (worldMax.x - cellOrigin.x) / cellSizeW;
-    const float lY1 = (worldMax.y - cellOrigin.y) / cellSizeH;
-
-    const int32_t x0 = static_cast<int32_t>(floorf(lX0));
-    const int32_t y0 = static_cast<int32_t>(floorf(lY0));
+    const double lX0 = (static_cast<double>(worldMin.x)
+        - cellOrigin.x) / cellSizeW;
+    const double lY0 = (static_cast<double>(worldMin.y)
+        - cellOrigin.y) / cellSizeH;
+    const double lX1 = (static_cast<double>(worldMax.x)
+        - cellOrigin.x) / cellSizeW;
+    const double lY1 = (static_cast<double>(worldMax.y)
+        - cellOrigin.y) / cellSizeH;
+    const double startX = std::floor(lX0);
+    const double startY = std::floor(lY0);
     // ceilf-style upper bound: `floor(x)` for the strict upper
     // edge. We want the cell coord one past the last cell the
     // AABB touches, i.e. ceil(lX1) with the half-open
     // `[x0, x1)` interpretation.
-    const int32_t x1 = static_cast<int32_t>(ceilf(lX1));
-    const int32_t y1 = static_cast<int32_t>(ceilf(lY1));
+    const double endX = std::ceil(lX1);
+    const double endY = std::ceil(lY1);
+    constexpr double minCoord = static_cast<double>(
+        (std::numeric_limits<int32_t>::min)());
+    constexpr double maxCoord = static_cast<double>(
+        (std::numeric_limits<int32_t>::max)());
+    if (!std::isfinite(startX) || !std::isfinite(startY)
+        || !std::isfinite(endX) || !std::isfinite(endY)
+        || startX < minCoord || startX > maxCoord
+        || startY < minCoord || startY > maxCoord
+        || endX < minCoord || endX > maxCoord
+        || endY < minCoord || endY > maxCoord) return TileRect{};
+
+    const int32_t x0 = static_cast<int32_t>(startX);
+    const int32_t y0 = static_cast<int32_t>(startY);
+    const int32_t x1 = static_cast<int32_t>(endX);
+    const int32_t y1 = static_cast<int32_t>(endY);
 
     TileRect r{x0, y0, x1, y1};
     if (isEmpty(r)) return TileRect{};

@@ -18,9 +18,48 @@
 #include "AYTest.h"
 #include "AY2D/Tilemap.h"
 
+#include <limits>
+
 using namespace ayt::ay2d;
 
 TEST_SUITE(TileMathSuite)
+
+    TEST_CASE(NonFiniteAndUnrepresentableCoordinatesUseSafeSentinels) {
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        const float inf = (std::numeric_limits<float>::infinity)();
+        const ayt::math::FVector2 zero{};
+        const auto badWorld = worldToCell({nan, 1.0f}, zero, 1.0f, 1.0f);
+        CHECK_INT_EQ(badWorld.x, 0);
+        CHECK_INT_EQ(badWorld.y, 0);
+        const auto badSize = worldToCell({1.0f, 1.0f}, zero, inf, 1.0f);
+        CHECK_INT_EQ(badSize.x, 0);
+        const auto farWorld = worldToCell({1.0e20f, 1.0f}, zero, 1.0f, 1.0f);
+        CHECK_INT_EQ(farWorld.x, 0);
+        CHECK_INT_EQ(farWorld.y, 0);
+        const auto minWorld = worldToCell({-2147483648.0f, 0.0f},
+                                          zero, 1.0f, 1.0f);
+        CHECK_INT_EQ(minWorld.x, (std::numeric_limits<int32_t>::min)());
+        CHECK_TRUE(isEmpty(aabbOverlappingCells({nan, 0.0f},
+            {1.0f, 1.0f}, zero, 1.0f, 1.0f)));
+        CHECK_TRUE(isEmpty(aabbOverlappingCells({0.0f, 0.0f},
+            {1.0e20f, 1.0f}, zero, 1.0f, 1.0f)));
+        CHECK_TRUE(isEmpty(aabbOverlappingCells({0.0f, 0.0f},
+            {1.0f, 1.0f}, {inf, 0.0f}, 1.0f, 1.0f)));
+        const auto valid = aabbOverlappingCells({-2.0f, -1.0f},
+            {1.0f, 1.0f}, zero, 1.0f, 1.0f);
+        CHECK_INT_EQ(valid.x0, -2);
+        CHECK_INT_EQ(valid.y0, -1);
+        CHECK_INT_EQ(valid.x1, 1);
+        CHECK_INT_EQ(valid.y1, 1);
+    }
+
+    TEST_CASE(TileRectAreaSaturatesInsteadOfOverflowing) {
+        constexpr int32_t low = (std::numeric_limits<int32_t>::min)();
+        constexpr int32_t high = (std::numeric_limits<int32_t>::max)();
+        CHECK_INT_EQ(area({low, low, high, high}),
+                     (std::numeric_limits<int64_t>::max)());
+        CHECK_INT_EQ(area({-2, -3, 1, 2}), 15);
+    }
 
     TEST_CASE(WorldToCellIntegerHitReturnsExactCell) {
         // §16.5 case 1: world (64, 64) with cellOrigin 0/0 and
