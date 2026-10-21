@@ -78,6 +78,19 @@ bool TilemapEditorModel::importTiledMap(
     return true;
 }
 
+bool TilemapEditorModel::importTiledTileset(
+    const std::string& path, std::vector<std::string>* warnings,
+    std::string* error)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    TiledMapExchangeReport report;
+    if (!importTiledTilesetAssets(path, _document, &report, error)) {
+        return false;
+    }
+    if (warnings != nullptr) *warnings = std::move(report.warnings);
+    return commitSnapshot(before);
+}
+
 bool TilemapEditorModel::exportTiledMap(
     const std::string& path, std::vector<std::string>* warnings,
     std::string* error) const

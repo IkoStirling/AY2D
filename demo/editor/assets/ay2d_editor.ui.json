@@ -120,6 +120,7 @@
             },
             { "type": "Button", "id": "btn_asset_move_here", "style": "__tme_command", "text": "Move selected tile to this folder", "size": { "h": 28 }, "slot": { "height": 28 } },
             { "type": "Button", "id": "btn_import_sheet", "style": "__tme_primary", "text": "Import Tile Sheet...", "size": { "h": 30 }, "slot": { "height": 30 } },
+            { "type": "Button", "id": "btn_import_tiled_tileset", "style": "__tme_command", "text": "Import Tiled TSX / JSON...", "size": { "h": 30 }, "slot": { "height": 30 } },
             {
               "type": "HBox",
               "id": "atlas_picker_header",

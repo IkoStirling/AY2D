@@ -257,6 +257,21 @@ std::string showAtlasDialog(HWND owner)
     return wideToUtf8(file);
 }
 
+std::string showTilesetDialog(HWND owner)
+{
+    wchar_t file[MAX_PATH] = {};
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = owner;
+    dialog.lpstrFilter =
+        L"Tiled tilesets (*.tsx;*.tsj;*.json)\0*.tsx;*.tsj;*.json\0All files\0*.*\0";
+    dialog.lpstrFile = file;
+    dialog.nMaxFile = MAX_PATH;
+    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
+    if (!::GetOpenFileNameW(&dialog)) return {};
+    return wideToUtf8(file);
+}
+
 class AtlasImageCache {
 public:
     explicit AtlasImageCache(ayt::render::UIRenderBackend& backend)
@@ -455,6 +470,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     session.setOpenPathPicker([hwnd]() { return showOpenDialog(hwnd); });
     session.setSavePathPicker([hwnd]() { return showSaveDialog(hwnd); });
     session.setAtlasPathPicker([hwnd]() { return showAtlasDialog(hwnd); });
+    session.setTilesetPathPicker([hwnd]() { return showTilesetDialog(hwnd); });
     session.setAtlasImageLoader([&atlasImages](
         const std::string& path, ayt::ay2d::editor::AtlasImageData& image,
         std::string& error) {

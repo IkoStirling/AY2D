@@ -143,6 +143,72 @@ TEST_CASE(ExternalTsxCarriesTilePropertiesAndAnimation)
     std::filesystem::remove_all(directory);
 }
 
+TEST_CASE(StandaloneTsxMergesAssetsWithoutReplacingMapAndUndoesAsOneStep)
+{
+    const std::filesystem::path directory = "ay2d_standalone_tsx";
+    std::filesystem::create_directory(directory);
+    writeFile(directory / "tiles.tsx", R"(<tileset name="Imported" tilewidth="16" tileheight="16" tilecount="2" columns="2"><image source="sheet.png" width="32" height="16"/><tile id="0" class="Wall"><properties><property name="ayTileId" type="int" value="10"/><property name="ayCollisionFlags" type="int" value="5"/></properties><animation><frame tileid="1" duration="90"/></animation></tile><tile id="1" class="Water"><properties><property name="ayTileId" type="int" value="11"/></properties></tile></tileset>)");
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 2u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(10u, "Existing"));
+    model.setSelectedTileId(10u);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.save((directory / "map.tls").string()));
+    const auto before = model.document().snapshot();
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK_TRUE(model.importTiledTileset(
+        (directory / "tiles.tsx").string(), &warnings, &error));
+    CHECK_TRUE(error.empty());
+    CHECK_FALSE(warnings.empty());
+    CHECK_INT_EQ(model.document().cols(), 3u);
+    CHECK_INT_EQ(model.document().tileAt(0u, 0u), 10u);
+    CHECK_TRUE(model.document().tileAsset(10u)->name == "Existing");
+    CHECK_TRUE(model.document().tileAsset(2u)->name == "Wall");
+    CHECK_TRUE(model.document().tileAsset(2u)->folder == "Tiles/tiles");
+    CHECK_INT_EQ(model.document().collisionFlagsFor(2u), 5u);
+    CHECK_INT_EQ(model.document().animations().at(2u)[0].tileId, 11u);
+    CHECK_TRUE(model.document().tileAtlas(
+        model.document().tileAsset(2u)->atlasId)->sourcePath.find(
+            "sheet.png") != std::string::npos);
+    CHECK_TRUE(model.save());
+    CHECK_TRUE(model.undo());
+    CHECK_TRUE(model.document().snapshot() == before);
+    CHECK_TRUE(model.redo());
+    CHECK_TRUE(model.document().tileAsset(2u) != nullptr);
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE(StandaloneJsonCollectionMergesRegionsAndMalformedSourceIsAtomic)
+{
+    const std::filesystem::path directory = "ay2d_standalone_collection";
+    std::filesystem::create_directory(directory);
+    writeFile(directory / "props.tsj", R"({"name":"Props","tilewidth":16,"tileheight":16,"tilecount":2,"columns":0,"tiles":[{"id":0,"class":"A","image":"images/a.png","imagewidth":16,"imageheight":16,"animation":[{"tileid":3,"duration":80}]},{"id":3,"class":"B","image":"images/b.png","imagewidth":16,"imageheight":16}]})");
+    writeFile(directory / "broken.tsx", "<tileset><image source='broken.png'></tileset");
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(2u, 2u, 16u, 16u, 0u));
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK_TRUE(model.importTiledTileset(
+        (directory / "props.tsj").string(), &warnings, &error));
+    CHECK_INT_EQ(model.document().tileAtlases().size(), 2u);
+    CHECK_TRUE(model.document().tileAtlas(
+        model.document().tileAsset(2u)->atlasId)->layout
+            == TileAtlasLayout::Regions);
+    CHECK_INT_EQ(model.document().animations().at(2u)[0].tileId, 4u);
+    CHECK_TRUE(model.importTiledTileset(
+        (directory / "props.tsj").string(), &warnings, &error));
+    CHECK_TRUE(model.document().tileAsset(3u)->folder == "Tiles/props 2");
+    CHECK_INT_EQ(model.document().animations().at(3u)[0].tileId, 5u);
+    CHECK_INT_EQ(model.document().tileAtlases().size(), 4u);
+    const auto before = model.document().snapshot();
+    CHECK_FALSE(model.importTiledTileset(
+        (directory / "broken.tsx").string(), &warnings, &error));
+    CHECK_FALSE(error.empty());
+    CHECK_TRUE(model.document().snapshot() == before);
+    std::filesystem::remove_all(directory);
+}
+
 TEST_CASE(ImageCollectionPreservesSparseIdsRegionsAndAnimation)
 {
     const std::string collection = R"({"firstgid":1,"name":"Props","tilewidth":16,"tileheight":16,"tilecount":2,"columns":0,"tiles":[{"id":0,"class":"Wall","image":"a.png","imagewidth":32,"imageheight":16,"x":16,"y":0,"width":16,"height":16,"properties":[{"name":"ayTileId","value":"10"},{"name":"ayCollisionFlags","value":"5"}],"animation":[{"tileid":3,"duration":120}]},{"id":3,"class":"Lamp","image":"b.png","imagewidth":32,"imageheight":32,"x":0,"y":16,"width":16,"height":16,"properties":[{"name":"ayTileId","value":"13"}]}]})";

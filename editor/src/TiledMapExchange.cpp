@@ -717,18 +717,12 @@ std::string relativeImagePath(const TilemapDocument& document,
 
 } // namespace
 
-bool importTiledMapDocument(const std::string& path,
-                            TilemapDocument& destination,
-                            TiledMapExchangeReport* report,
-                            std::string* error)
+static bool importTiledMapRoot(const Json& root,
+                               const std::filesystem::path& mapPath,
+                               TilemapDocument& destination,
+                               TiledMapExchangeReport* report,
+                               std::string* error)
 {
-    if (report != nullptr) report->warnings.clear();
-    if (error != nullptr) error->clear();
-    const std::filesystem::path mapPath =
-        std::filesystem::absolute(std::filesystem::u8path(path))
-            .lexically_normal();
-    Json root;
-    if (!readJson(mapPath, root, error)) return false;
     try {
         if (root.value("orientation", std::string("orthogonal"))
             != "orthogonal") {
@@ -1094,6 +1088,171 @@ bool importTiledMapDocument(const std::string& path,
         return true;
     } catch (const std::exception& exception) {
         setError(error, std::string("Invalid Tiled map fields: ")
+            + exception.what());
+        return false;
+    }
+}
+
+bool importTiledMapDocument(const std::string& path,
+                            TilemapDocument& destination,
+                            TiledMapExchangeReport* report,
+                            std::string* error)
+{
+    if (report != nullptr) report->warnings.clear();
+    if (error != nullptr) error->clear();
+    const std::filesystem::path mapPath =
+        std::filesystem::absolute(std::filesystem::u8path(path))
+            .lexically_normal();
+    Json root;
+    if (!readJson(mapPath, root, error)) return false;
+    return importTiledMapRoot(root, mapPath, destination, report, error);
+}
+
+bool importTiledTilesetAssets(const std::string& path,
+                              TilemapDocument& destination,
+                              TiledMapExchangeReport* report,
+                              std::string* error)
+{
+    if (report != nullptr) report->warnings.clear();
+    if (error != nullptr) error->clear();
+    if (destination.cols() == 0u || destination.rows() == 0u) {
+        setError(error, "Create or open a tilemap before importing a tileset.");
+        return false;
+    }
+    try {
+        const std::filesystem::path source = std::filesystem::absolute(
+            std::filesystem::u8path(path)).lexically_normal();
+        std::string extension = source.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+            [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        if (extension != ".tsx" && extension != ".tsj"
+            && extension != ".json") {
+            setError(error, "Choose a Tiled TSX or JSON tileset.");
+            return false;
+        }
+        const auto utf8Name = source.filename().u8string();
+        const std::string sourceName(utf8Name.begin(), utf8Name.end());
+        Json root = {
+            {"orientation", "orthogonal"}, {"width", 1u}, {"height", 1u},
+            {"tilewidth", 1u}, {"tileheight", 1u},
+            {"tilesets", Json::array({Json{{"firstgid", 1u},
+                                            {"source", sourceName}}})},
+            {"layers", Json::array({Json{{"type", "tilelayer"},
+                                          {"name", "Import"},
+                                          {"width", 1u}, {"height", 1u},
+                                          {"data", Json::array({0u})}}})},
+        };
+        TilemapDocument parsed;
+        if (!importTiledMapRoot(root, source, parsed, report, error)) {
+            return false;
+        }
+        const TilemapDocument::Snapshot imported = parsed.snapshot();
+        TilemapDocument::Snapshot merged = destination.snapshot();
+        if (imported.tileAssets.empty()
+            || imported.tileAssets.size() > TilemapDocument::kMaxTileAssets
+                - merged.tileAssets.size()
+            || imported.tileAtlases.size() > TilemapDocument::kMaxAtlasSources
+                - merged.tileAtlases.size()
+            || merged.assetFolders.size() >= TilemapDocument::kMaxAssetFolders) {
+            setError(error, "The imported tileset exceeds the tilemap asset budget.");
+            return false;
+        }
+
+        std::set<uint32_t> usedAtlasIds;
+        for (const auto& [id, atlas] : merged.tileAtlases) usedAtlasIds.insert(id);
+        std::set<uint32_t> usedTileIds;
+        usedTileIds.insert(merged.defaultTileId);
+        for (const auto& [id, asset] : merged.tileAssets) usedTileIds.insert(id);
+        for (const auto& [id, flags] : merged.collisionFlags) usedTileIds.insert(id);
+        for (const auto& [id, frames] : merged.animations) {
+            usedTileIds.insert(id);
+            for (const auto& frame : frames) usedTileIds.insert(frame.tileId);
+        }
+        for (const auto& layer : merged.layers) {
+            usedTileIds.insert(layer.tiles.begin(), layer.tiles.end());
+        }
+        for (const auto& [id, stamp] : merged.tileStamps) {
+            for (const auto& cell : stamp.cells) usedTileIds.insert(cell.tileId);
+        }
+        for (const auto& [id, terrain] : merged.terrains) {
+            usedTileIds.insert(terrain.fallbackTileId);
+            for (const auto& rule : terrain.rules) usedTileIds.insert(rule.tileId);
+        }
+        auto allocate = [](std::set<uint32_t>& used, uint32_t preferred,
+                           uint64_t& cursor) -> std::optional<uint32_t> {
+            if (preferred != 0u && used.insert(preferred).second) {
+                return preferred;
+            }
+            while (cursor <= UINT32_MAX
+                   && used.contains(static_cast<uint32_t>(cursor))) {
+                ++cursor;
+            }
+            if (cursor > UINT32_MAX) return std::nullopt;
+            const uint32_t result = static_cast<uint32_t>(cursor++);
+            used.insert(result);
+            return result;
+        };
+
+        uint64_t nextAtlasId = 1u;
+        std::map<uint32_t, uint32_t> atlasRemap;
+        for (const auto& [oldId, sourceAtlas] : imported.tileAtlases) {
+            const auto newId = allocate(usedAtlasIds, oldId, nextAtlasId);
+            if (!newId) {
+                setError(error, "No atlas ID is available for the tileset.");
+                return false;
+            }
+            TileAtlasSource atlas = sourceAtlas;
+            atlas.atlasId = *newId;
+            merged.tileAtlases.emplace(*newId, std::move(atlas));
+            atlasRemap.emplace(oldId, *newId);
+        }
+
+        const auto utf8Stem = source.stem().u8string();
+        const std::string folderBase = "Tiles/"
+            + std::string(utf8Stem.begin(), utf8Stem.end());
+        std::string folder = folderBase;
+        for (uint32_t suffix = 2u;
+             std::find(merged.assetFolders.begin(), merged.assetFolders.end(),
+                       folder) != merged.assetFolders.end(); ++suffix) {
+            folder = folderBase + " " + std::to_string(suffix);
+        }
+        merged.assetFolders.push_back(folder);
+
+        uint64_t nextTileId = 1u;
+        std::map<uint32_t, uint32_t> tileRemap;
+        bool remappedTileIds = false;
+        for (const auto& [oldId, sourceAsset] : imported.tileAssets) {
+            const auto newId = allocate(usedTileIds, oldId, nextTileId);
+            if (!newId) {
+                setError(error, "No tile ID is available for the tileset.");
+                return false;
+            }
+            TileAssetEntry asset = sourceAsset;
+            asset.tileId = *newId;
+            asset.atlasId = atlasRemap.at(sourceAsset.atlasId);
+            asset.folder = folder;
+            merged.tileAssets.emplace(*newId, std::move(asset));
+            tileRemap.emplace(oldId, *newId);
+            remappedTileIds = remappedTileIds || oldId != *newId;
+        }
+        for (const auto& [oldId, flags] : imported.collisionFlags) {
+            merged.collisionFlags.emplace(tileRemap.at(oldId), flags);
+        }
+        for (const auto& [oldId, sourceFrames] : imported.animations) {
+            std::vector<TileAnimationFrame> frames = sourceFrames;
+            for (auto& frame : frames) frame.tileId = tileRemap.at(frame.tileId);
+            merged.animations.emplace(tileRemap.at(oldId), std::move(frames));
+        }
+        TilemapDocument candidate = destination;
+        candidate.restore(merged, true);
+        destination = std::move(candidate);
+        if (remappedTileIds) {
+            appendWarning(report,
+                "Occupied AY Tile IDs were remapped for the imported tileset.");
+        }
+        return true;
+    } catch (const std::exception& exception) {
+        setError(error, std::string("Cannot import Tiled tileset: ")
             + exception.what());
         return false;
     }

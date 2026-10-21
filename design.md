@@ -2211,6 +2211,23 @@ The line tool does not edit shadow masks or create antialiased geometry.
 
 ---
 
+### 13.63 Import a Tiled tileset into an existing authoring map (2026-10-22)
+
+The editor can import an external Tiled TSX or JSON tileset as assets without
+replacing the open map. It reuses the full-map Tiled parser on an in-memory
+single-cell map so grid and image-collection source paths, local IDs, collision
+properties, and animations have the same interpretation as full-map import.
+The imported asset set is then merged into a copy of the current document:
+atlas IDs and tile IDs are remapped only when occupied, animation references
+follow the remap, and the imported assets go into one unique `Tiles/<name>`
+folder. Existing layers, terrain rules, stamps, dimensions and shadow masks
+are preserved. The merge checks source and destination budgets and publishes
+the copied document only after the complete import succeeds; model history
+records one undo step. The standalone editor provides a file picker for this
+workflow. This does not import Tiled map layers or native Wang rules.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

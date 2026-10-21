@@ -75,6 +75,9 @@ public:
     bool importTiledMap(const std::string& path,
                         std::vector<std::string>* warnings = nullptr,
                         std::string* error = nullptr);
+    bool importTiledTileset(const std::string& path,
+                            std::vector<std::string>* warnings = nullptr,
+                            std::string* error = nullptr);
     bool exportTiledMap(const std::string& path,
                         std::vector<std::string>* warnings = nullptr,
                         std::string* error = nullptr) const;

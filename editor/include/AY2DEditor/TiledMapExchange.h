@@ -31,6 +31,18 @@ bool importTiledMapDocument(const std::string& path,
                             std::string* error = nullptr);
 
 /**
+ * Add a standalone TSX/JSON Tiled tileset to an existing authoring map.
+ * Grid and image-collection assets, collision flags and animations are merged
+ * as one set. Occupied atlas/tile IDs are remapped with animation references;
+ * existing map cells and authoring definitions stay unchanged. On failure the
+ * destination is unchanged.
+ */
+bool importTiledTilesetAssets(const std::string& path,
+                              TilemapDocument& destination,
+                              TiledMapExchangeReport* report = nullptr,
+                              std::string* error = nullptr);
+
+/**
  * Export supported authoring fields as finite Tiled JSON array layers.
  * Regions atlas tiles become one image-collection tileset with normalized
  * local IDs and source rectangles; Grid atlases remain grid tilesets.

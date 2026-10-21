@@ -76,6 +76,9 @@ public:
     void setAtlasPathPicker(PathPicker picker) {
         _atlasPathPicker = std::move(picker);
     }
+    void setTilesetPathPicker(PathPicker picker) {
+        _tilesetPathPicker = std::move(picker);
+    }
     void setAtlasImageLoader(AtlasImageLoader loader) {
         _atlasImageLoader = std::move(loader);
     }
@@ -88,7 +91,9 @@ public:
     void onKeyUp(int keyCode);
 
 private:
-    enum class DeferredAction { None, Open, Save, SaveAs, ChooseAtlas };
+    enum class DeferredAction {
+        None, Open, Save, SaveAs, ChooseAtlas, ImportTileset
+    };
 
     void wireChrome();
     void newFromFields();
@@ -164,6 +169,7 @@ private:
     PathPicker _openPicker;
     PathPicker _savePicker;
     PathPicker _atlasPathPicker;
+    PathPicker _tilesetPathPicker;
     AtlasImageLoader _atlasImageLoader;
     TitleUpdater _titleUpdater;
     DiscardConfirmation _discardConfirmation;

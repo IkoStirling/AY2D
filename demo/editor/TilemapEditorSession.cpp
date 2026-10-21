@@ -713,6 +713,9 @@ void TilemapEditorSession::wireChrome()
     bind("btn_import_sheet", [this]() {
         openAtlasImportDialog();
     });
+    bind("btn_import_tiled_tileset", [this]() {
+        _deferred = DeferredAction::ImportTileset;
+    });
     bind("btn_atlas_frame", [this]() {
         if (_atlasPicker != nullptr) _atlasPicker->frameAtlas();
     });
@@ -978,6 +981,22 @@ void TilemapEditorSession::pumpDeferred()
         if (!path.empty()) saveAs(path);
     } else if (action == DeferredAction::ChooseAtlas) {
         chooseAtlasSource();
+    } else if (action == DeferredAction::ImportTileset
+               && _tilesetPathPicker) {
+        const std::string path = _tilesetPathPicker();
+        if (path.empty()) return;
+        const size_t before = _model.document().tileAssets().size();
+        std::vector<std::string> warnings;
+        std::string error;
+        if (!_model.importTiledTileset(path, &warnings, &error)) {
+            setStatus(L"Tileset import failed: " + widenAscii(error));
+            return;
+        }
+        syncAll();
+        const size_t imported = _model.document().tileAssets().size() - before;
+        setStatus(L"Imported " + std::to_wstring(imported)
+            + L" Tiled tiles" + (warnings.empty() ? L""
+                : L"; " + widenAscii(warnings.front())));
     }
 }
 
