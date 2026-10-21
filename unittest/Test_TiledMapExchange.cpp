@@ -514,6 +514,58 @@ TEST_CASE(AyTerrainAndStampMetadataRoundTripAndTiledEdits)
     std::remove(kMapPath);
 }
 
+TEST_CASE(SemanticStampUsesVersionTwoMetadataAndRejectsUnknownTerrain)
+{
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,3,4])"),
+        model, error, warnings));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Path";
+    terrain.fallbackTileId = 1u;
+    CHECK_TRUE(model.document().setTerrainDefinition(terrain));
+    TileStampDefinition stamp;
+    stamp.stampId = 3u;
+    stamp.name = "Path end";
+    stamp.cells = {{0, 0, 2u, 7u}, {1, 0, 3u}};
+    CHECK_TRUE(model.document().setTileStamp(stamp));
+    const char* path = "ay2d_tiled_semantic_stamp.tmj";
+    CHECK_TRUE(model.exportTiledMap(path, &warnings, &error));
+    nlohmann::json tiled;
+    {
+        std::ifstream input(path);
+        input >> tiled;
+    }
+    nlohmann::json metadata;
+    for (const auto& property : tiled.at("properties")) {
+        if (property.at("name") == "ayEditorMetadata") {
+            metadata = nlohmann::json::parse(
+                property.at("value").get<std::string>());
+        }
+    }
+    CHECK_INT_EQ(metadata.at("version").get<uint32_t>(), 2u);
+    CHECK_INT_EQ(metadata.at("stamps")[0].at("cells")[0]
+        .at("terrainId").get<uint32_t>(), 7u);
+    TilemapEditorModel imported;
+    CHECK_TRUE(imported.importTiledMap(path, &warnings, &error));
+    CHECK_TRUE(*imported.document().tileStamp(3u) == stamp);
+
+    const auto before = imported.document().snapshot();
+    metadata["stamps"][0]["cells"][0]["terrainId"] = 99u;
+    for (auto& property : tiled["properties"]) {
+        if (property.at("name") == "ayEditorMetadata") {
+            property["value"] = metadata.dump();
+        }
+    }
+    writeFile(path, tiled.dump());
+    CHECK_FALSE(imported.importTiledMap(path, &warnings, &error));
+    CHECK_TRUE(imported.document().snapshot() == before);
+    std::remove(path);
+    std::remove(kMapPath);
+}
+
 TEST_CASE(AyEditorMetadataRequiresExportableTileReferences)
 {
     TilemapEditorModel model;

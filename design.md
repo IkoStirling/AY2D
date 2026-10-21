@@ -2287,6 +2287,28 @@ modes preview the exact perimeter and use O and Shift+O respectively.
 
 ---
 
+### 13.68 Semantic terrain cells in reusable Stamps (2026-10-22)
+
+`TileStampCell` may carry a nonzero `terrainId` beside its source `tileId`.
+Selection-to-Stamp capture keeps the terrain provenance, including cells whose
+resolved tile equals the document default. The tile remains a preview/fallback
+reference; stamping a terrain cell writes the terrain ID at its destination
+and resolves against the destination's neighbors once after the whole Stamp.
+Manual cells still write tile IDs and clear destination terrain provenance.
+Out-of-map cells are skipped and the whole gesture is one undo step. Stamp
+definitions reject unknown terrain references; removing a terrain definition
+also removes/updates any Stamp references under the same document invariant.
+
+Native authoring JSON writes optional `terrainId` on semantic cells and reads
+older cells as manual. Native load parses terrain definitions before validating
+Stamps. Tiled `ayEditorMetadata` version 2 carries semantic Stamp cells; version
+1 remains readable and is still exported for documents without semantic Stamp
+cells. Version 2 rejects missing terrain references instead of silently
+flattening them. Runtime cooked tile data remains resolved tile IDs and is
+unchanged by this authoring extension.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

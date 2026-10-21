@@ -337,11 +337,15 @@ bool TilemapEditorModel::saveSelectionAsStamp(uint32_t stampId,
         for (uint32_t col = 0u; col < source.cols; ++col) {
             const uint32_t tileId = source.tiles[
                 static_cast<size_t>(row) * source.cols + col];
-            if (skipDefaultTiles && tileId == _document.defaultTileId()) {
+            const uint32_t terrainId = source.terrainIds[
+                static_cast<size_t>(row) * source.cols + col];
+            if (skipDefaultTiles && tileId == _document.defaultTileId()
+                && terrainId == 0u) {
                 continue;
             }
             stamp.cells.push_back({static_cast<int32_t>(col),
-                                   static_cast<int32_t>(row), tileId});
+                                   static_cast<int32_t>(row), tileId,
+                                   terrainId});
         }
     }
     if (stamp.cells.empty()) return false;
@@ -484,22 +488,7 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
         accepted = _document.paintTerrain(col, row, _selectedTerrainId);
         break;
     case PaintTool::Stamp:
-        if (const TileStampDefinition* stamp =
-                _document.tileStamp(_selectedStampId)) {
-            for (const TileStampCell& cell : stamp->cells) {
-                const int64_t targetCol = static_cast<int64_t>(col)
-                    + cell.offsetCol;
-                const int64_t targetRow = static_cast<int64_t>(row)
-                    + cell.offsetRow;
-                if (targetCol < 0 || targetRow < 0
-                    || targetCol >= _document.cols()
-                    || targetRow >= _document.rows()) continue;
-                accepted = _document.paint(
-                    static_cast<uint32_t>(targetCol),
-                    static_cast<uint32_t>(targetRow), cell.tileId)
-                    || accepted;
-            }
-        }
+        accepted = _document.paintStamp(col, row, _selectedStampId) > 0u;
         break;
     case PaintTool::Shadow:
         accepted = _document.paintShadow(col, row, _selectedShadowMask);

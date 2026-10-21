@@ -135,6 +135,8 @@ struct TileStampCell {
     int32_t offsetCol = 0;
     int32_t offsetRow = 0;
     uint32_t tileId = 0u;
+    // Nonzero keeps semantic terrain provenance; tileId remains a preview.
+    uint32_t terrainId = 0u;
 
     bool operator==(const TileStampCell&) const = default;
 };
@@ -294,6 +296,9 @@ public:
     bool relinkTileAtlasSources(
         const std::map<uint32_t, std::string>& sourcePaths);
     bool setTileStamp(TileStampDefinition definition);
+    // Paints a mixed manual/terrain Stamp with one neighbor resolution pass.
+    uint32_t paintStamp(uint32_t firstCol, uint32_t firstRow,
+                        uint32_t stampId) noexcept;
     bool removeTileStamp(uint32_t stampId);
     [[nodiscard]] const std::vector<std::string>& assetFolders() const noexcept {
         return _state.assetFolders;

@@ -238,6 +238,55 @@ TEST_CASE(TileStampIsValidatedPersistedAndPaintedAsOneGesture)
     std::remove(path);
 }
 
+TEST_CASE(SemanticStampKeepsTerrainAndResolvesAtDestination)
+{
+    const char* path = "ay2d_editor_semantic_stamp.aytilemap.json";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(6u, 3u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(5u, "Marker"));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Path";
+    terrain.fallbackTileId = 20u;
+    terrain.rules = {{TerrainNeighbor_South, TerrainNeighbor_South, 21u}};
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    CHECK_TRUE(model.document().paintTerrain(0u, 1u, 7u));
+    CHECK_TRUE(model.document().paintTerrain(0u, 0u, 7u));
+    CHECK_INT_EQ(model.document().tileAt(0u, 0u), 21u);
+    CHECK_TRUE(model.document().paint(1u, 0u, 5u));
+    CHECK_TRUE(model.setSelection(0u, 0u, 1u, 0u));
+    CHECK_TRUE(model.saveSelectionAsStamp(9u, "Path marker"));
+    const TileStampDefinition* stamp = model.document().tileStamp(9u);
+    CHECK_NOT_NULL(stamp);
+    CHECK_INT_EQ(stamp->cells.size(), 2u);
+    CHECK_INT_EQ(stamp->cells[0].terrainId, 7u);
+    CHECK_INT_EQ(stamp->cells[0].tileId, 21u);
+    CHECK_INT_EQ(stamp->cells[1].terrainId, 0u);
+    TileStampDefinition invalid = *stamp;
+    invalid.stampId = 10u;
+    invalid.cells[0].terrainId = 99u;
+    CHECK_FALSE(model.setTileStamp(invalid));
+    CHECK_TRUE(model.setSelectedStampId(9u));
+    model.setTool(PaintTool::Stamp);
+    CHECK_TRUE(model.applyAt(3u, 0u));
+    CHECK_INT_EQ(model.document().terrainAt(3u, 0u), 7u);
+    CHECK_INT_EQ(model.document().tileAt(3u, 0u), 20u);
+    CHECK_INT_EQ(model.document().tileAt(4u, 0u), 5u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().terrainAt(3u, 0u), 0u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileAt(3u, 0u), 20u);
+    CHECK_TRUE(model.save(path));
+
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_INT_EQ(loaded.tileStamp(9u)->cells[0].terrainId, 7u);
+    CHECK_TRUE(loaded.removeTerrainDefinition(7u));
+    CHECK_INT_EQ(loaded.tileStamp(9u)->cells[0].terrainId, 0u);
+    CHECK_INT_EQ(loaded.tileStamp(9u)->cells[0].tileId, 21u);
+    std::remove(path);
+}
+
 TEST_CASE(TileShadowMasksAreIndependentPersistedAndUndoable)
 {
     const char* path = "ay2d_editor_shadows.aytilemap.json";

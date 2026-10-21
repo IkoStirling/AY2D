@@ -340,7 +340,9 @@ bool importEditorMetadata(const Json& properties,
         return false;
     if (!encoded) return true;
     const Json metadata = Json::parse(*encoded);
-    if (!metadata.is_object() || metadata.value("version", 0u) != 1u
+    const uint32_t metadataVersion = metadata.is_object()
+        ? metadata.value("version", 0u) : 0u;
+    if ((metadataVersion != 1u && metadataVersion != 2u)
         || !metadata.contains("terrains") || !metadata.at("terrains").is_array()
         || !metadata.contains("stamps") || !metadata.at("stamps").is_array()) {
         setError(error, "AY Tiled editor metadata has an unsupported version or shape.");
@@ -418,11 +420,15 @@ bool importEditorMetadata(const Json& properties,
             cell.offsetCol = item.value("offsetCol", 0);
             cell.offsetRow = item.value("offsetRow", 0);
             cell.tileId = item.value("tileId", 0u);
+            cell.terrainId = item.value("terrainId", 0u);
             if (cell.offsetCol < -TilemapDocument::kMaxStampOffset
                 || cell.offsetCol > TilemapDocument::kMaxStampOffset
                 || cell.offsetRow < -TilemapDocument::kMaxStampOffset
                 || cell.offsetRow > TilemapDocument::kMaxStampOffset
                 || !snapshot.tileAssets.contains(cell.tileId)
+                || (cell.terrainId != 0u
+                    && (metadataVersion == 1u
+                        || !snapshot.terrains.contains(cell.terrainId)))
                 || !offsets.emplace(cell.offsetCol, cell.offsetRow).second) {
                 setError(error, "AY Tiled Stamp has an invalid cell or tile reference.");
                 return false;
@@ -1532,7 +1538,15 @@ bool exportTiledMapDocument(const TilemapDocument& document,
              {"value", Json(document.shadowMasks()).dump()}}});
 
         if (!document.terrains().empty() || !document.tileStamps().empty()) {
-            Json metadata = {{"version", 1u}, {"terrains", Json::array()},
+            bool semanticStamps = false;
+            for (const auto& [stampId, stamp] : document.tileStamps()) {
+                (void)stampId;
+                for (const TileStampCell& cell : stamp.cells) {
+                    semanticStamps = semanticStamps || cell.terrainId != 0u;
+                }
+            }
+            Json metadata = {{"version", semanticStamps ? 2u : 1u},
+                             {"terrains", Json::array()},
                              {"stamps", Json::array()}};
             const auto exportable = [&](uint32_t tileId) {
                 return tileId == 0u || tileToGid.contains(tileId);
@@ -1565,10 +1579,14 @@ bool exportTiledMapDocument(const TilemapDocument& document,
                         setError(error, "AY Stamp tile has no Tiled atlas cell.");
                         return false;
                     }
-                    entry["cells"].push_back({
+                    Json cellEntry = {
                         {"offsetCol", cell.offsetCol},
                         {"offsetRow", cell.offsetRow},
-                        {"tileId", cell.tileId}});
+                        {"tileId", cell.tileId}};
+                    if (cell.terrainId != 0u) {
+                        cellEntry["terrainId"] = cell.terrainId;
+                    }
+                    entry["cells"].push_back(std::move(cellEntry));
                 }
                 metadata["stamps"].push_back(std::move(entry));
             }
