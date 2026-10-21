@@ -492,8 +492,13 @@
                   { "type": "HBox", "id": "row_stamp_transform", "size": { "h": 30 }, "slot": { "height": 30 }, "spacing": 5, "children": [
                     { "type": "Button", "id": "btn_stamp_flip_h", "style": "__tme_command", "text": "Stamp H", "size": { "w": 72, "h": 30 }, "slot": { "width": 72 } },
                     { "type": "Button", "id": "btn_stamp_flip_v", "style": "__tme_command", "text": "Stamp V", "size": { "w": 72, "h": 30 }, "slot": { "width": 72 } },
-                    { "type": "Button", "id": "btn_stamp_rotate", "style": "__tme_command", "text": "Stamp R", "size": { "w": 72, "h": 30 }, "slot": { "width": 72 } },
-                    { "type": "Button", "id": "btn_stamp_delete", "style": "__tme_command", "text": "Delete", "size": { "w": 68, "h": 30 }, "slot": { "width": 68 } }
+                    { "type": "Button", "id": "btn_stamp_rotate", "style": "__tme_command", "text": "Stamp R", "size": { "w": 72, "h": 30 }, "slot": { "width": 72 } }
+                  ] },
+                  { "type": "HBox", "id": "row_stamp_manage", "size": { "h": 30 }, "slot": { "height": 30 }, "spacing": 5, "children": [
+                    { "type": "TextInput", "id": "prop_stamp_name", "style": "__tme_input", "text": "", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } },
+                    { "type": "Button", "id": "btn_stamp_rename", "style": "__tme_command", "text": "Rename", "size": { "w": 68, "h": 30 }, "slot": { "width": 68 } },
+                    { "type": "Button", "id": "btn_stamp_duplicate", "style": "__tme_command", "text": "Copy", "size": { "w": 54, "h": 30 }, "slot": { "width": 54 } },
+                    { "type": "Button", "id": "btn_stamp_delete", "style": "__tme_command", "text": "Delete", "size": { "w": 60, "h": 30 }, "slot": { "width": 60 } }
                   ] },
                   { "type": "TextLabel", "id": "section_help", "style": "__tme_accent", "text": "QUICK HELP", "size": { "h": 22 }, "slot": { "height": 22 } },
                   { "type": "TextLabel", "id": "lbl_help", "style": "__tme_muted", "text": "Left drag paints continuously\nM selects · Ctrl+C/X/V · Delete · arrows move\nSpace + drag pans  ·  Wheel zooms", "size": { "h": 58 }, "slot": { "height": 58 } }

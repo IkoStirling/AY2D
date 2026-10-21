@@ -914,6 +914,32 @@ bool TilemapEditorModel::removeTileStamp(uint32_t stampId)
     return commitSnapshot(before);
 }
 
+bool TilemapEditorModel::duplicateSelectedStamp()
+{
+    const TileStampDefinition* selected = _document.tileStamp(_selectedStampId);
+    if (selected == nullptr) return false;
+    uint32_t nextId = 1u;
+    for (const auto& [stampId, definition] : _document.tileStamps()) {
+        (void)definition;
+        if (stampId != nextId) break;
+        ++nextId;
+    }
+    TileStampDefinition copy = *selected;
+    copy.stampId = nextId;
+    copy.name += " Copy";
+    return setTileStamp(std::move(copy));
+}
+
+bool TilemapEditorModel::renameSelectedStamp(std::string name)
+{
+    const TileStampDefinition* selected = _document.tileStamp(_selectedStampId);
+    if (selected == nullptr || name.empty() || selected->name == name)
+        return false;
+    TileStampDefinition changed = *selected;
+    changed.name = std::move(name);
+    return setTileStamp(std::move(changed));
+}
+
 bool TilemapEditorModel::setSelectedShadowMask(uint8_t mask) noexcept
 {
     if ((mask & ~ShadowMask_All) != 0u) return false;

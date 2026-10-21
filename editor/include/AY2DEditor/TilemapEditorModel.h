@@ -186,6 +186,10 @@ public:
         const std::map<uint32_t, std::string>& sourcePaths);
     bool setTileStamp(TileStampDefinition definition);
     bool removeTileStamp(uint32_t stampId);
+    // Duplicate the selected definition under an unused ID, preserving every
+    // cell's terrain provenance. Both actions create one undo step.
+    bool duplicateSelectedStamp();
+    bool renameSelectedStamp(std::string name);
     bool setShadowColor(uint32_t rgba);
     bool setTerrainDefinition(TerrainDefinition definition);
     bool removeTerrainDefinition(uint32_t terrainId);

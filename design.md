@@ -2329,20 +2329,6 @@ against destination neighbors only when painted. The preview is read-only.
 
 ---
 
-### 13.73 Bounded all-contact tile AABB sweep (2026-10-22)
-
-`TilemapCollisionQueryAdapter::sweepAabbAll` shares the same continuous
-cell-contact geometry as the first-hit `sweepAabb` query. It returns every
-masked contact sorted by fraction, then row and column, including strict
-initial overlap at fraction zero and contact at the movement endpoint. A
-valid miss or empty mask succeeds with an empty vector. The caller-supplied
-1..4096 hit limit bounds output storage; invalid geometry, overflow and
-allocation failure clear the vector and return false. No velocity, response
-or actor state is changed. Both sweep variants now use one candidate walker,
-so the finite-input and contact semantics stay aligned.
-
----
-
 ### 13.X Future versions (template)
 
 ---
@@ -5576,6 +5562,31 @@ could terminate the process on allocation failure. It now propagates
 executable injects one failed global allocation into each operation and then
 verifies a normal retry. This updates the historical §13.23 statement that
 `diff` was the only throwing snapshot method.
+
+---
+
+### 13.73 Bounded all-contact tile AABB sweep (2026-10-22)
+
+`TilemapCollisionQueryAdapter::sweepAabbAll` shares the same continuous
+cell-contact geometry as the first-hit `sweepAabb` query. It returns every
+masked contact sorted by fraction, then row and column, including strict
+initial overlap at fraction zero and contact at the movement endpoint. A
+valid miss or empty mask succeeds with an empty vector. The caller-supplied
+1..4096 hit limit bounds output storage; invalid geometry, overflow and
+allocation failure clear the vector and return false. No velocity, response
+or actor state is changed. Both sweep variants now use one candidate walker,
+so the finite-input and contact semantics stay aligned.
+
+---
+
+### 13.74 Saved Stamp copy and rename (2026-10-22)
+
+The standalone Saved Stamps panel can copy the selected definition to the
+first free positive ID and edit its name. Copying retains every tile ID,
+offset and terrain provenance; the new copy becomes selected, leaving the
+source available for other variants. Both edits use one model snapshot and
+undo step, and the existing author JSON and Tiled AY metadata persist the
+result without a schema change. Empty or unchanged names are no-ops.
 
 ---
 

@@ -341,6 +341,51 @@ TEST_CASE(SelectedStampTransformsPreserveTerrainAndUndoAsOneEdit)
     CHECK_INT_EQ(model.document().tileStamp(5u)->cells[0].offsetCol, -4096);
 }
 
+TEST_CASE(DuplicateAndRenameSavedStampPreservesSemanticCells)
+{
+    const char* path = "ay2d_editor_copied_stamp.aytilemap.json";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 3u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(2u, "Terrain art"));
+    CHECK_TRUE(model.ensureTileAsset(3u, "Marker"));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Path";
+    terrain.fallbackTileId = 2u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    TileStampDefinition stamp;
+    stamp.stampId = 4u;
+    stamp.name = "Corner";
+    stamp.cells = {{0, 0, 2u, 7u}, {1, 0, 3u, 0u}};
+    CHECK_TRUE(model.setTileStamp(stamp));
+
+    CHECK_TRUE(model.duplicateSelectedStamp());
+    const uint32_t copiedId = model.selectedStampId();
+    CHECK_TRUE(copiedId != 0u && copiedId != 4u);
+    CHECK_TRUE(model.document().tileStamp(copiedId)->name == "Corner Copy");
+    CHECK_INT_EQ(model.document().tileStamp(copiedId)->cells[0].terrainId, 7u);
+    CHECK_TRUE(model.document().tileStamp(4u)->name == "Corner");
+    CHECK_FALSE(model.renameSelectedStamp(""));
+    CHECK_FALSE(model.renameSelectedStamp("Corner Copy"));
+    CHECK_TRUE(model.renameSelectedStamp("Entrance"));
+    CHECK_TRUE(model.document().tileStamp(copiedId)->name == "Entrance");
+    CHECK_TRUE(model.undo());
+    CHECK_TRUE(model.document().tileStamp(copiedId)->name == "Corner Copy");
+    CHECK_TRUE(model.redo());
+    CHECK_TRUE(model.document().tileStamp(copiedId)->name == "Entrance");
+    CHECK_TRUE(model.save(path));
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_TRUE(loaded.tileStamp(copiedId)->name == "Entrance");
+    CHECK_INT_EQ(loaded.tileStamp(copiedId)->cells[0].terrainId, 7u);
+    std::remove(path);
+
+    CHECK_TRUE(model.undo());
+    CHECK_TRUE(model.undo());
+    CHECK_TRUE(model.document().tileStamp(copiedId) == nullptr);
+    CHECK_TRUE(model.document().tileStamp(4u)->name == "Corner");
+}
+
 TEST_CASE(ReplaceManualTilesStaysOnActiveLayerAndKeepsTerrain)
 {
     TilemapEditorModel model;

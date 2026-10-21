@@ -694,6 +694,24 @@ void TilemapEditorSession::wireChrome()
         setStatus(changed ? L"Saved Stamp rotated clockwise"
                           : L"Stamp cannot rotate within its offset budget");
     });
+    bind("btn_stamp_rename", [this]() {
+        const auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_stamp_name"));
+        const bool changed = input != nullptr
+            && _model.renameSelectedStamp(utf8(input->getText()));
+        if (changed) syncAll();
+        setStatus(changed ? L"Saved Stamp renamed"
+                          : L"Select a Stamp and enter a different name");
+    });
+    bind("btn_stamp_duplicate", [this]() {
+        const bool changed = _model.duplicateSelectedStamp();
+        if (changed) {
+            syncAll();
+            setTool(PaintTool::Stamp);
+        }
+        setStatus(changed ? L"Saved Stamp copied"
+                          : L"Select a Stamp or free a Stamp slot first");
+    });
     bind("btn_stamp_delete", [this]() {
         const uint32_t id = _model.selectedStampId();
         const bool changed = id != 0u && _model.removeTileStamp(id);
@@ -1349,6 +1367,11 @@ void TilemapEditorSession::syncStamps()
         ? -1 : static_cast<int>(std::distance(
             _visibleStampIds.begin(), selected)));
     _updatingStamps = false;
+    if (auto* input = dynamic_cast<ayt::ui::TextInput*>(
+            _ui->findById("prop_stamp_name"))) {
+        const TileStampDefinition* stamp = _model.document().tileStamp(selectedId);
+        input->setText(stamp == nullptr ? L"" : wideUtf8(stamp->name));
+    }
 }
 
 std::vector<AutoTileRule> TilemapEditorSession::editableTerrainRules() const
