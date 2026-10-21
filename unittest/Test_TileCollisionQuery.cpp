@@ -16,6 +16,8 @@
 
 #include "AYTest.h"
 
+#include <limits>
+
 using namespace ayt::ay2d;
 
 TEST_SUITE(TileCollisionQuerySuite)
@@ -411,6 +413,63 @@ TEST_SUITE(TileCollisionQuerySuite)
         CHECK_FLOAT_EQ(hit.t, 100.0f, 1e-6f);
         CHECK_FLOAT_EQ(hit.point.x, 0.0f, 1e-6f);
         CHECK_FLOAT_EQ(hit.point.y, 16.0f, 1e-6f);
+    }
+
+    TEST_CASE(AdapterRaycastRejectsInvalidFloatingInputsAndGrid) {
+        Tilemap map;
+        map.cols = 4u;
+        map.rows = 4u;
+        map.tileWidth = map.tileHeight = 32u;
+        map.setTile(TileCoord{0, 0}, 7u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        Ray2D ray;
+        ray.origin = {16.0f, 16.0f};
+        ray.direction = {1.0f, 0.0f};
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        const float inf = (std::numeric_limits<float>::infinity)();
+
+        CHECK_FALSE(query.raycast(ray, nan).hit);
+        CHECK_FALSE(query.raycast(ray, -1.0f).hit);
+        ray.tMin = -1.0f;
+        CHECK_FALSE(query.raycast(ray, 100.0f).hit);
+        ray.tMin = inf;
+        CHECK_FALSE(query.raycast(ray, 100.0f).hit);
+        ray.tMin = 0.0f;
+        ray.origin.x = nan;
+        CHECK_FALSE(query.raycast(ray, 100.0f).hit);
+        ray.origin = {16.0f, 16.0f};
+        ray.direction.y = inf;
+        CHECK_FALSE(query.raycast(ray, 100.0f).hit);
+        ray.direction = {1.0f, 0.0f};
+        map.cellOrigin.y = nan;
+        CHECK_FALSE(query.raycast(ray, 100.0f).hit);
+        map.cellOrigin.y = 0.0f;
+        map.cols = static_cast<uint32_t>((std::numeric_limits<int32_t>::max)()) + 1u;
+        CHECK_FALSE(query.raycast(ray, 100.0f).hit);
+    }
+
+    TEST_CASE(AdapterRaycastDistantOriginAndUpperParallelBoundary) {
+        Tilemap map;
+        map.cols = 4u;
+        map.rows = 4u;
+        map.tileWidth = map.tileHeight = 32u;
+        map.setTile(TileCoord{0, 0}, 7u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        Ray2D ray;
+        ray.origin = {-1.0e9f, 16.0f};
+        ray.direction = {1.0f, 0.0f};
+        const RaycastHit2D distant = query.raycast(ray, 1.0e9f + 1000.0f);
+        CHECK_TRUE(distant.hit);
+        CHECK_TRUE(distant.cell.x == 0 && distant.cell.y == 0);
+
+        ray.origin = {128.0f, 16.0f};
+        ray.direction = {0.0f, 1.0f};
+        CHECK_FALSE(query.raycast(ray, 100.0f).hit);
+        ray.origin = {1.0e30f, 16.0f};
+        ray.direction = {-1.0f, 0.0f};
+        CHECK_FALSE(query.raycast(ray, 1000.0f).hit);
     }
 
 TEST_SUITE_END

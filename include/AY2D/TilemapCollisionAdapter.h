@@ -60,6 +60,8 @@ public:
     //
     // Degenerate `ray.direction == (0, 0)`: returns the no-hit
     // sentinel (L-3D-3).
+    // Non-finite inputs, negative distances, and grid dimensions beyond
+    // TileCoord's int32 range also return no-hit without narrowing to int32.
     //
     // Origin OOB: intersects the ray with the grid AABB and starts
     // from the true entry cell; a ray pointing away misses

@@ -89,12 +89,11 @@ inline constexpr CollisionFlags kAnyCollisionFlags =
 // switch to `ayt::physics::Ray2D` via a deprecation alias.
 struct Ray2D {
     ayt::math::FVector2 origin    { 0.0f, 0.0f };
-    // Direction is **not** validated as unit-length here; callers
-    // are responsible for normalising (per §8.1 doc). The
-    // placeholder adapter ignores the magnitude today (always
-    // miss); a future axis-aligned tile-grid walker will assert.
+    // Direction need not be unit length: the tile-grid adapter returns
+    // parametric t for the original vector. Non-finite components and a
+    // zero vector are rejected as no-hit.
     ayt::math::FVector2 direction { 1.0f, 0.0f };
-    float               tMin      = 0.0f;
+    float               tMin      = 0.0f; // finite and nonnegative
 
     // Sample the ray at parametric distance `t` (>= tMin). The
     // caller multiplies `direction` by `t` and adds `origin`.

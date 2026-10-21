@@ -5301,4 +5301,21 @@ unchanged.
 
 ---
 
+### 13.57 Finite tile-grid ray input boundary (2026-10-22)
+
+`TilemapCollisionQueryAdapter::raycast` rejects non-finite origin/direction,
+negative or non-finite `tMin`, negative or non-finite maximum distance,
+non-finite cell origin, and a grid whose dimensions cannot fit `TileCoord`.
+It returns the normal no-hit sentinel without converting NaN/infinity or an
+out-of-range floating value to int32. An origin outside the grid first
+intersects the grid AABB, then maps only the in-grid entry point to a cell;
+this retains legitimate rays from distant but finite points. Entry and
+in-grid cell conversion use bounded double arithmetic before narrowing to
+`TileCoord`, avoiding undefined float-to-int conversions for large coordinates.
+Normal finite rays retain existing parametric `t`, mask, and DDA behavior.
+This is a query validation slice; it does not change world/cell math helpers
+used by editor selection elsewhere.
+
+---
+
 ### 13.X Future versions (template)
