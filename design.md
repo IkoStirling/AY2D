@@ -5696,4 +5696,16 @@ at least one Tile ID changes. The selection remains available for another edit.
 
 ---
 
+### 13.82 Atomic manual Tile flood fill (2026-10-22)
+
+The original `TilemapDocument::floodFill` pushed neighbors into an allocating
+queue while replacing tiles. A late allocation failure could leave only part
+of a connected area painted and terrain provenance partly cleared. It now
+collects the four-connected source Tile ID region first, then writes tiles
+and clears terrain provenance in one non-allocating pass. Allocation failure
+returns zero and leaves the document unchanged; a retry can complete the same
+fill. The existing source-ID connectivity and terrain refresh semantics remain.
+
+---
+
 ### 13.X Future versions (template)

@@ -10,7 +10,6 @@
 #include <filesystem>
 #include <limits>
 #include <new>
-#include <queue>
 #include <set>
 #include <utility>
 
@@ -768,23 +767,35 @@ uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
     if (replaced == tileId && terrainAt(col, row) == 0u) {
         return 0u;
     }
-    std::queue<std::pair<uint32_t, uint32_t>> pending;
-    std::vector<uint8_t> visited(
-        static_cast<size_t>(_state.cols) * _state.rows, 0u);
-    pending.push({col, row});
+    const size_t cellCount = static_cast<size_t>(_state.cols) * _state.rows;
+    std::vector<uint8_t> visited;
+    std::vector<size_t> region;
+    try {
+        visited.assign(cellCount, 0u);
+        region.push_back(indexOf(col, row));
+        visited[region.front()] = 1u;
+        for (size_t cursor = 0u; cursor < region.size(); ++cursor) {
+            const size_t index = region[cursor];
+            const uint32_t x = static_cast<uint32_t>(index % _state.cols);
+            const uint32_t y = static_cast<uint32_t>(index / _state.cols);
+            const auto enqueue = [&](uint32_t nx, uint32_t ny) {
+                const size_t next = indexOf(nx, ny);
+                if (visited[next] != 0u) return;
+                visited[next] = 1u;
+                if (tileAt(nx, ny) == replaced) region.push_back(next);
+            };
+            if (x > 0u) enqueue(x - 1u, y);
+            if (x + 1u < _state.cols) enqueue(x + 1u, y);
+            if (y > 0u) enqueue(x, y - 1u);
+            if (y + 1u < _state.rows) enqueue(x, y + 1u);
+        }
+    } catch (const std::bad_alloc&) {
+        return 0u;
+    }
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
     uint32_t changed = 0u;
     bool clearedTerrain = false;
-    while (!pending.empty()) {
-        const auto [x, y] = pending.front();
-        pending.pop();
-        if (x >= _state.cols || y >= _state.rows) {
-            continue;
-        }
-        const size_t index = indexOf(x, y);
-        if (visited[index] != 0u) continue;
-        visited[index] = 1u;
-        if (tileAt(x, y) != replaced) continue;
-        TilemapLayer& layer = _state.layers[_state.activeLayer];
+    for (const size_t index : region) {
         const bool hadTerrain = layer.terrainIds[index] != 0u;
         if (layer.tiles[index] != tileId || hadTerrain) {
             layer.tiles[index] = tileId;
@@ -792,10 +803,6 @@ uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
             clearedTerrain = clearedTerrain || hadTerrain;
             ++changed;
         }
-        if (x > 0u) pending.push({x - 1u, y});
-        if (x + 1u < _state.cols) pending.push({x + 1u, y});
-        if (y > 0u) pending.push({x, y - 1u});
-        if (y + 1u < _state.rows) pending.push({x, y + 1u});
     }
     if (clearedTerrain) changed += refreshTerrains(_state.activeLayer);
     _dirty = _dirty || changed > 0u;

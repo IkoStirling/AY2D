@@ -1,6 +1,7 @@
 #include <AY2D/World2D.h>
 #include <AY2D/World2DSnapshot.h>
 #include <AY2D/TilemapCollisionAdapter.h>
+#include <AY2DEditor/TilemapDocument.h>
 
 #include <atomic>
 #include <cstdio>
@@ -107,6 +108,35 @@ int main()
     if (!query.raycastAll(ray, 8.0f, rayHits) || rayHits.size() != 2u) {
         std::puts("Ray allocation failure blocked retry");
         return 9;
+    }
+    ayt::ay2d::editor::TilemapDocument editorMap;
+    if (!editorMap.create(64u, 64u, 16u, 16u, 0u)) return 10;
+    observedAllocations.store(0);
+    countAllocations.store(true);
+    const uint32_t probeCount = editorMap.floodFill(0u, 0u, 1u);
+    countAllocations.store(false);
+    const int fillAllocations = observedAllocations.load();
+    if (probeCount != 4096u || fillAllocations < 4) {
+        std::puts("Could not identify region-growth allocation");
+        return 11;
+    }
+    if (!editorMap.create(64u, 64u, 16u, 16u, 0u)) return 12;
+    allocationsBeforeFailure.store(fillAllocations / 2);
+    if (editorMap.floodFill(0u, 0u, 1u) != 0u) {
+        std::puts("Failed fill reported a partial region");
+        return 13;
+    }
+    for (uint32_t row = 0u; row < 64u; ++row) {
+        for (uint32_t col = 0u; col < 64u; ++col) {
+            if (editorMap.tileAt(col, row) != 0u) {
+                std::puts("Failed fill changed a tile before region collection");
+                return 14;
+            }
+        }
+    }
+    if (editorMap.floodFill(0u, 0u, 1u) != 4096u) {
+        std::puts("Failed fill blocked retry");
+        return 15;
     }
     std::puts("World2D allocation failure checks passed");
     return 0;
