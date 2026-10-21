@@ -5335,4 +5335,20 @@ must validate inputs themselves; this remains a convenience math API.
 
 ---
 
+### 13.59 Read-only tile AABB overlap (2026-10-22)
+
+`TilemapCollisionQueryAdapter::overlapAabb` examines the half-open world-space
+rectangle against the finite tile grid without allocating or mutating tiles.
+It rejects non-finite/degenerate bounds, invalid grid geometry, and cell
+conversions outside TileRect's int32 range with a no-hit result. Bounds may
+extend past the grid and are clamped after conversion. It walks cells in
+ascending row, then column order and reports the first cell whose effective
+per-tile collision flags intersect a requested mask, plus that cell's tile ID.
+`None`/`Empty` masks and unloaded/empty flag tables do not report a hit. This
+is a discrete placement/area inspection query: it does not calculate contact
+depth, normal, or a continuous sweep, and does not replace the existing ray
+query or physics controller.
+
+---
+
 ### 13.X Future versions (template)

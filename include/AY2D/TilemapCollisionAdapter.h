@@ -18,6 +18,13 @@
 
 namespace ayt::ay2d {
 
+struct TileOverlapHit2D {
+    bool hit = false;
+    TileCoord cell{};
+    uint32_t tileId = 0u;
+    CollisionFlags flags = CollisionFlags::None;
+};
+
 class TilemapCollisionQueryAdapter final : public ITileCollisionQuery {
 public:
     explicit TilemapCollisionQueryAdapter(const Tilemap& map) noexcept
@@ -74,6 +81,15 @@ public:
     [[nodiscard]] RaycastHit2D raycast(
         Ray2D ray, float maxDistance,
         CollisionFlags mask) const noexcept override;
+
+    // Read-only half-open world AABB query. Returns the first matching tile
+    // in ascending row/column order, including its effective tile ID and
+    // collision flags. Invalid bounds, an empty mask, or no collision returns
+    // the default no-hit result. This is discrete overlap, not a sweep.
+    [[nodiscard]] TileOverlapHit2D overlapAabb(
+        ayt::math::FVector2 worldMin,
+        ayt::math::FVector2 worldMax,
+        CollisionFlags mask = kAnyCollisionFlags) const noexcept;
 
     // Re-target the adapter at a different tilemap. The previous
     // tilemap is not modified (this is a pointer swap, not a copy).

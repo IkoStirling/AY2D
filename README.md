@@ -11,6 +11,8 @@ AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正�
 `worldToCell` 与 `aabbOverlappingCells` 的通用坐标转换也会拒绝非有限或
 超出 32 位格坐标范围的输入，分别返回零格与空矩形；有效负坐标不被裁切。
 超大 `TileRect` 的 `area` 最多返回 `INT64_MAX`，不会整数溢出。
+`TilemapCollisionQueryAdapter::overlapAabb` 可按碰撞标记检查有限瓦片地图
+与世界坐标矩形的重叠，返回第一个格、有效图块 ID 与标记，供放置或区域检查使用。
 
 ## 公开接口
 

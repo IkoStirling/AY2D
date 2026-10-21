@@ -294,4 +294,36 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
     return RaycastHit2D{};
 }
 
+TileOverlapHit2D TilemapCollisionQueryAdapter::overlapAabb(
+    ayt::math::FVector2 worldMin,
+    ayt::math::FVector2 worldMax,
+    CollisionFlags mask) const noexcept {
+    if (_map == nullptr || _map->tileWidth == 0u || _map->tileHeight == 0u
+        || _map->cols == 0u || _map->rows == 0u
+        || _map->cols > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
+        || _map->rows > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
+        || !std::isfinite(_map->cellOrigin.x)
+        || !std::isfinite(_map->cellOrigin.y)) return {};
+    const CollisionFlags activeMask = mask & kAnyCollisionFlags;
+    if (activeMask == CollisionFlags::None) return {};
+    TileRect cells = aabbOverlappingCells(worldMin, worldMax,
+        _map->cellOrigin, static_cast<float>(_map->tileWidth),
+        static_cast<float>(_map->tileHeight));
+    if (isEmpty(cells)) return {};
+    cells = clampToGrid(cells, _map->cols, _map->rows);
+    for (int64_t row = cells.y0; row < cells.y1; ++row) {
+        for (int64_t col = cells.x0; col < cells.x1; ++col) {
+            const TileCoord cell{static_cast<int32_t>(col),
+                                 static_cast<int32_t>(row)};
+            const CollisionFlags flags = static_cast<CollisionFlags>(
+                _map->flagsAtRaw(cell));
+            if (flags != CollisionFlags::Empty
+                && (flags & activeMask) != CollisionFlags::None) {
+                return {true, cell, _map->getTile(cell), flags};
+            }
+        }
+    }
+    return {};
+}
+
 } // namespace ayt::ay2d

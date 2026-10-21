@@ -472,4 +472,72 @@ TEST_SUITE(TileCollisionQuerySuite)
         CHECK_FALSE(query.raycast(ray, 1000.0f).hit);
     }
 
+    TEST_CASE(AdapterAabbOverlapFindsFirstMaskedTile) {
+        Tilemap map;
+        map.cols = 4u;
+        map.rows = 4u;
+        map.tileWidth = map.tileHeight = 32u;
+        map.cellOrigin = {10.0f, 20.0f};
+        map.setTile(TileCoord{1, 1}, 7u);
+        map.setTile(TileCoord{2, 1}, 8u);
+        map.setTile(TileCoord{0, 2}, 8u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Hazard;
+        map.tileCollisionFlags[8u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+
+        const auto hazard = query.overlapAabb({42.0f, 52.0f},
+            {74.0f, 84.0f}, CollisionFlags::Hazard);
+        CHECK_TRUE(hazard.hit);
+        CHECK_INT_EQ(hazard.cell.x, 1);
+        CHECK_INT_EQ(hazard.cell.y, 1);
+        CHECK_INT_EQ(hazard.tileId, 7u);
+        CHECK_TRUE(hazard.flags == CollisionFlags::Hazard);
+        CHECK_FALSE(query.overlapAabb({42.0f, 52.0f},
+            {74.0f, 84.0f}, CollisionFlags::Solid).hit);
+
+        const auto solid = query.overlapAabb({42.0f, 52.0f},
+            {106.0f, 84.0f}, CollisionFlags::Solid);
+        CHECK_TRUE(solid.hit);
+        CHECK_INT_EQ(solid.cell.x, 2);
+        CHECK_INT_EQ(solid.cell.y, 1);
+        CHECK_INT_EQ(solid.tileId, 8u);
+        const auto clipped = query.overlapAabb({-20.0f, -20.0f},
+            {74.0f, 84.0f}, CollisionFlags::Hazard);
+        CHECK_TRUE(clipped.hit);
+        CHECK_INT_EQ(clipped.cell.x, 1);
+        CHECK_INT_EQ(clipped.cell.y, 1);
+        const auto rowOrder = query.overlapAabb({10.0f, 20.0f},
+            {106.0f, 116.0f}, CollisionFlags::Solid);
+        CHECK_TRUE(rowOrder.hit);
+        CHECK_INT_EQ(rowOrder.cell.x, 2);
+        CHECK_INT_EQ(rowOrder.cell.y, 1);
+    }
+
+    TEST_CASE(AdapterAabbOverlapRejectsInvalidAndEmptyRegions) {
+        Tilemap map;
+        map.cols = 2u;
+        map.rows = 2u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.setTile(TileCoord{0, 0}, 7u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        CHECK_FALSE(query.overlapAabb({nan, 0.0f}, {16.0f, 16.0f}).hit);
+        CHECK_FALSE(query.overlapAabb({0.0f, 0.0f},
+            {1.0e20f, 16.0f}).hit);
+        CHECK_FALSE(query.overlapAabb({16.0f, 16.0f},
+            {16.0f, 32.0f}).hit);
+        CHECK_FALSE(query.overlapAabb({32.0f, 0.0f},
+            {48.0f, 16.0f}).hit);
+        CHECK_FALSE(query.overlapAabb({0.0f, 0.0f},
+            {16.0f, 16.0f}, CollisionFlags::Empty).hit);
+        map.tileWidth = 0u;
+        CHECK_FALSE(query.overlapAabb({0.0f, 0.0f},
+            {16.0f, 16.0f}).hit);
+        map.tileWidth = 16u;
+        map.cellOrigin.x = nan;
+        CHECK_FALSE(query.overlapAabb({0.0f, 0.0f},
+            {16.0f, 16.0f}).hit);
+    }
+
 TEST_SUITE_END
