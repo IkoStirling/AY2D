@@ -94,6 +94,17 @@ public:
         Ray2D ray, float maxDistance,
         CollisionFlags mask) const noexcept override;
 
+    /** Collect masked ray hits in grid traversal order, nearest first.
+     * Corner ties follow the ray walker's X-before-Y rule. A valid miss or
+     * empty mask succeeds with an empty result. Invalid ray/map, maxHits
+     * outside 1..4096, overflow or allocation failure return false and
+     * clear out. Distances use the original unnormalized ray direction.
+     */
+    [[nodiscard]] bool raycastAll(
+        Ray2D ray, float maxDistance, std::vector<RaycastHit2D>& out,
+        CollisionFlags mask = kAnyCollisionFlags,
+        uint32_t maxHits = 256u) const noexcept;
+
     // Read-only half-open world AABB query. Returns the first matching tile
     // in ascending row/column order, including its effective tile ID and
     // collision flags. Invalid bounds, an empty mask, or no collision returns

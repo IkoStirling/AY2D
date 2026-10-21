@@ -93,6 +93,21 @@ int main()
         std::puts("Sweep allocation failure blocked retry");
         return 7;
     }
+    ayt::ay2d::Ray2D ray;
+    ray.origin = {8.0f, 8.0f};
+    ray.direction = {1.0f, 0.0f};
+    map.setTile(ayt::ay2d::TileCoord{0, 0}, 7u);
+    std::vector<ayt::ay2d::RaycastHit2D> rayHits;
+    // Let the first result allocate, then reject growth for the second hit.
+    allocationsBeforeFailure.store(1);
+    if (query.raycastAll(ray, 8.0f, rayHits) || !rayHits.empty()) {
+        std::puts("Ray allocation failure leaked partial hits");
+        return 8;
+    }
+    if (!query.raycastAll(ray, 8.0f, rayHits) || rayHits.size() != 2u) {
+        std::puts("Ray allocation failure blocked retry");
+        return 9;
+    }
     std::puts("World2D allocation failure checks passed");
     return 0;
 }

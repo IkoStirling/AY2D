@@ -5590,4 +5590,18 @@ result without a schema change. Empty or unchanged names are no-ops.
 
 ---
 
+### 13.75 Bounded all-hit tile ray query (2026-10-22)
+
+`TilemapCollisionQueryAdapter::raycastAll` reports every masked tile visited
+by the existing DDA ray walk, in traversal order. The first-hit and all-hit
+entry points now share one walker, including true out-of-bounds grid entry,
+the original unnormalized direction's parameter distance, `tMin` skipping,
+inclusive maximum distance, and X-before-Y corner ties. A valid miss or
+empty mask returns success and an empty vector. Invalid input/map, a hit
+limit outside 1..4096, overflow or allocation failure returns false and
+clears the output. It remains a CPU geometry query without collision
+response; callers can resolve each returned cell to its tile ID separately.
+
+---
+
 ### 13.X Future versions (template)

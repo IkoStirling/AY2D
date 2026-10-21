@@ -540,6 +540,81 @@ TEST_SUITE(TileCollisionQuerySuite)
             {16.0f, 16.0f}).hit);
     }
 
+    TEST_CASE(AdapterRaycastAllOrdersFiltersAndRejectsOverflow) {
+        Tilemap map;
+        map.cols = 4u;
+        map.rows = 1u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.setTile(TileCoord{1, 0}, 7u);
+        map.setTile(TileCoord{2, 0}, 8u);
+        map.setTile(TileCoord{3, 0}, 8u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Hazard;
+        map.tileCollisionFlags[8u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        Ray2D ray;
+        ray.origin = {8.0f, 8.0f};
+        ray.direction = {2.0f, 0.0f};
+        std::vector<RaycastHit2D> hits;
+
+        CHECK_TRUE(query.raycastAll(ray, 20.0f, hits));
+        CHECK_INT_EQ(hits.size(), 3u);
+        CHECK_TRUE(hits[0].t == 4.0f && hits[0].point.x == 16.0f);
+        CHECK_INT_EQ(hits[0].cell.x, 1);
+        CHECK_TRUE(hits[1].t == 12.0f && hits[1].point.x == 32.0f);
+        CHECK_INT_EQ(hits[1].cell.x, 2);
+        CHECK_TRUE(hits[2].t == 20.0f && hits[2].point.x == 48.0f);
+        CHECK_INT_EQ(hits[2].cell.x, 3);
+        CHECK_TRUE(query.raycastAll(ray, 12.0f, hits));
+        CHECK_INT_EQ(hits.size(), 2u);
+        CHECK_TRUE(query.raycastAll(ray, 20.0f, hits,
+            CollisionFlags::Hazard));
+        CHECK_INT_EQ(hits.size(), 1u);
+        CHECK_INT_EQ(hits[0].cell.x, 1);
+        ray.tMin = 10.0f;
+        CHECK_TRUE(query.raycastAll(ray, 20.0f, hits));
+        CHECK_INT_EQ(hits.size(), 2u);
+        CHECK_INT_EQ(hits[0].cell.x, 2);
+        ray.tMin = 0.0f;
+        CHECK_TRUE(query.raycastAll(ray, 20.0f, hits,
+            CollisionFlags::None));
+        CHECK_TRUE(hits.empty());
+        CHECK_FALSE(query.raycastAll(ray, 20.0f, hits,
+            kAnyCollisionFlags, 2u));
+        CHECK_TRUE(hits.empty());
+        CHECK_FALSE(query.raycastAll(ray, 20.0f, hits,
+            kAnyCollisionFlags, 0u));
+        CHECK_TRUE(hits.empty());
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        ray.origin.x = nan;
+        CHECK_FALSE(query.raycastAll(ray, 20.0f, hits));
+        CHECK_TRUE(hits.empty());
+    }
+
+    TEST_CASE(AdapterRaycastAllStartsAtTrueGridEntry) {
+        Tilemap map;
+        map.cols = 3u;
+        map.rows = 1u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.setTile(TileCoord{0, 0}, 7u);
+        map.setTile(TileCoord{2, 0}, 7u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        Ray2D ray;
+        ray.origin = {-16.0f, 8.0f};
+        ray.direction = {1.0f, 0.0f};
+        std::vector<RaycastHit2D> hits;
+        CHECK_TRUE(query.raycastAll(ray, 48.0f, hits));
+        CHECK_INT_EQ(hits.size(), 2u);
+        CHECK_TRUE(hits[0].t == 16.0f);
+        CHECK_INT_EQ(hits[0].cell.x, 0);
+        CHECK_TRUE(hits[0].normal.x == -1.0f);
+        CHECK_TRUE(hits[1].t == 48.0f);
+        CHECK_INT_EQ(hits[1].cell.x, 2);
+        ray.direction = {-1.0f, 0.0f};
+        CHECK_TRUE(query.raycastAll(ray, 48.0f, hits));
+        CHECK_TRUE(hits.empty());
+    }
+
     TEST_CASE(AdapterAabbOverlapAllOrdersFiltersAndRejectsOverflow) {
         Tilemap map;
         map.cols = 4u;

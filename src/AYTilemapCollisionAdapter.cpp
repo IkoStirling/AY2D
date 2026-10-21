@@ -81,8 +81,12 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(Ray2D ray, float maxDistance)
     return raycast(ray, maxDistance, kAnyCollisionFlags);
 }
 
-RaycastHit2D TilemapCollisionQueryAdapter::raycast(
-    Ray2D ray, float maxDistance, CollisionFlags mask) const noexcept {
+namespace {
+
+template <typename Visitor>
+bool visitRaycastCandidates(const Tilemap* map, Ray2D ray,
+                            float maxDistance, CollisionFlags mask,
+                            Visitor&& visit) {
     // §8.1 + §13.35 — Amanatides-Woo 2D DDA walker (in-AY2D, geometry
     // only; no collision resolver per §8.2). Early-exit predicate =
     // `flagsAtRaw(c) != CollisionFlags::Empty` (L-3D-1).
@@ -94,28 +98,28 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
         || !std::isfinite(ray.tMin) || ray.tMin < 0.0f
         || !std::isfinite(maxDistance) || maxDistance < 0.0f
         || (ray.direction.x == 0.0f && ray.direction.y == 0.0f)) {
-        return RaycastHit2D{};
+        return false;
     }
-    if (_map == nullptr) return RaycastHit2D{};
+    if (map == nullptr) return false;
     if (mask == CollisionFlags::None || mask == CollisionFlags::Empty) {
-        return RaycastHit2D{};
+        return true;
     }
-    if (ray.tMin > maxDistance) return RaycastHit2D{};
-    if (_map->tileWidth == 0u || _map->tileHeight == 0u) return RaycastHit2D{};
+    if (ray.tMin > maxDistance) return false;
+    if (map->tileWidth == 0u || map->tileHeight == 0u) return false;
 
-    const uint32_t cols = _map->cols;
-    const uint32_t rows = _map->rows;
+    const uint32_t cols = map->cols;
+    const uint32_t rows = map->rows;
     if (cols == 0u || rows == 0u
         || cols > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
         || rows > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())) {
-        return RaycastHit2D{};
+        return false;
     }
 
-    const float tileW = static_cast<float>(_map->tileWidth);
-    const float tileH = static_cast<float>(_map->tileHeight);
-    const ayt::math::FVector2 cellOrigin = _map->cellOrigin;
+    const float tileW = static_cast<float>(map->tileWidth);
+    const float tileH = static_cast<float>(map->tileHeight);
+    const ayt::math::FVector2 cellOrigin = map->cellOrigin;
     if (!std::isfinite(cellOrigin.x) || !std::isfinite(cellOrigin.y))
-        return RaycastHit2D{};
+        return false;
 
     // L-3D-2: walker normalizes internally for DDA bookkeeping; the
     // returned `hit.t` is along the ORIGINAL `ray.direction` (so
@@ -134,7 +138,7 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
     const float gridMaxY = gridMinY + static_cast<float>(rows) * tileH;
     if (!std::isfinite(gridMaxX) || !std::isfinite(gridMaxY)
         || gridMaxX <= gridMinX || gridMaxY <= gridMinY) {
-        return RaycastHit2D{};
+        return false;
     }
     const bool originInside = ray.origin.x >= gridMinX
         && ray.origin.x < gridMaxX && ray.origin.y >= gridMinY
@@ -148,11 +152,11 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
         if (!intersectSlab(ray.origin.x, dx, gridMinX, gridMaxX, tEnter, tExit)
             || !intersectSlab(ray.origin.y, dy, gridMinY, gridMaxY, tEnter, tExit)
             || tExit < ray.tMin) {
-            return RaycastHit2D{};
+            return true;
         }
 
         firstT = std::fmax(tEnter, ray.tMin);
-        if (firstT > maxDistance || firstT > tExit) return RaycastHit2D{};
+        if (firstT > maxDistance || firstT > tExit) return true;
 
         if (firstT == tEnter) {
             float enterX = -std::numeric_limits<float>::infinity();
@@ -176,7 +180,7 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
 
         ayt::math::FVector2 entry = ray.pointAt(firstT);
         if (!std::isfinite(entry.x) || !std::isfinite(entry.y))
-            return RaycastHit2D{};
+            return false;
         if (dx != 0.0f) {
             entry.x = std::nextafter(entry.x,
                                      dx > 0.0f
@@ -227,7 +231,7 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
     // t is monotone and never precedes tMin.
     RaycastHit2D hit{};
     hit.cell  = cell;
-    hit.flags = static_cast<CollisionFlags>(_map->flagsAtRaw(cell));
+    hit.flags = static_cast<CollisionFlags>(map->flagsAtRaw(cell));
     if (hit.flags != CollisionFlags::Empty
         && (hit.flags & mask) != CollisionFlags::None) {
         if (firstT <= maxDistance) {
@@ -236,7 +240,7 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
             hit.point = ray.pointAt(hit.t);
             hit.normal = entryNormal;
         }
-        return hit;
+        if (hit.hit && !visit(hit)) return true;
     }
 
     float tNextX = tMaxX;
@@ -279,7 +283,7 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
         }
         const TileCoord next{curX, curY};
         if (!isCellInWorldBounds(next, cols, rows)) break;
-        const CollisionFlags f = static_cast<CollisionFlags>(_map->flagsAtRaw(next));
+        const CollisionFlags f = static_cast<CollisionFlags>(map->flagsAtRaw(next));
         if (f != CollisionFlags::Empty
             && (f & mask) != CollisionFlags::None) {
             hit.hit   = true;
@@ -290,10 +294,53 @@ RaycastHit2D TilemapCollisionQueryAdapter::raycast(
             hit.normal = xWon
                 ? ayt::math::FVector2{-static_cast<float>(stepX), 0.0f}
                 : ayt::math::FVector2{0.0f, -static_cast<float>(stepY)};
-            return hit;
+            if (!visit(hit)) return true;
         }
     }
-    return RaycastHit2D{};
+    return true;
+}
+
+} // namespace
+
+RaycastHit2D TilemapCollisionQueryAdapter::raycast(
+    Ray2D ray, float maxDistance, CollisionFlags mask) const noexcept {
+    RaycastHit2D first{};
+    (void)visitRaycastCandidates(_map, ray, maxDistance, mask,
+        [&first](const RaycastHit2D& hit) noexcept {
+            first = hit;
+            return false;
+        });
+    return first;
+}
+
+bool TilemapCollisionQueryAdapter::raycastAll(
+    Ray2D ray, float maxDistance, std::vector<RaycastHit2D>& out,
+    CollisionFlags mask, uint32_t maxHits) const noexcept {
+    out.clear();
+    if (maxHits == 0u || maxHits > 4096u) return false;
+    bool overflow = false;
+    try {
+        const bool valid = visitRaycastCandidates(_map, ray, maxDistance,
+            mask, [&out, maxHits, &overflow](const RaycastHit2D& hit) {
+                if (out.size() == maxHits) {
+                    overflow = true;
+                    return false;
+                }
+                out.push_back(hit);
+                return true;
+            });
+        if (!valid || overflow) {
+            out.clear();
+            return false;
+        }
+        return true;
+    } catch (const std::bad_alloc&) {
+        out.clear();
+        return false;
+    } catch (const std::length_error&) {
+        out.clear();
+        return false;
+    }
 }
 
 TileOverlapHit2D TilemapCollisionQueryAdapter::overlapAabb(
