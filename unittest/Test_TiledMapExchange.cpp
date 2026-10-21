@@ -360,4 +360,126 @@ TEST_CASE(DirectImportFailurePreservesDestination)
     std::remove(kMapPath);
 }
 
+TEST_CASE(AyTerrainAndStampMetadataRoundTripAndTiledEdits)
+{
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,3,4])"),
+        model, error, warnings));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Coast";
+    terrain.fallbackTileId = 1u;
+    terrain.rules = {{TerrainNeighbor_East, TerrainNeighbor_East, 2u}};
+    CHECK_TRUE(model.document().setTerrainDefinition(terrain));
+    CHECK_TRUE(model.document().paintTerrain(0u, 0u, 7u));
+    CHECK_TRUE(model.document().paintTerrain(1u, 0u, 7u));
+    CHECK_TRUE(model.document().addLayer("Decor"));
+    CHECK_TRUE(model.document().setActiveLayer(1u));
+    CHECK_TRUE(model.document().paintTerrain(1u, 1u, 7u));
+    TileStampDefinition stamp;
+    stamp.stampId = 3u;
+    stamp.name = "Gate";
+    stamp.cells = {{0, 0, 3u}, {1, 0, 4u}};
+    CHECK_TRUE(model.document().setTileStamp(stamp));
+
+    const char* exportPath = "ay2d_tiled_editor_metadata.tmj";
+    CHECK_TRUE(model.exportTiledMap(exportPath, &warnings, &error));
+    CHECK_TRUE(error.empty());
+    CHECK_TRUE(warnings.empty());
+    nlohmann::json tiled;
+    {
+        std::ifstream input(exportPath);
+        input >> tiled;
+    }
+    CHECK_TRUE(tiled.at("layers")[0].contains("properties"));
+    CHECK_TRUE(tiled.at("layers")[1].contains("properties"));
+    CHECK_INT_EQ(tiled.at("layers")[0].at("data").size(), 4u);
+
+    TilemapEditorModel roundTrip;
+    CHECK_TRUE(roundTrip.importTiledMap(exportPath, &warnings, &error));
+    CHECK_TRUE(error.empty());
+    CHECK_TRUE(warnings.empty());
+    const TerrainDefinition* restored =
+        roundTrip.document().terrainDefinition(7u);
+    CHECK_NOT_NULL(restored);
+    CHECK_TRUE(*restored == terrain);
+    CHECK_INT_EQ(roundTrip.document().terrainAtLayer(0u, 0u, 0u), 7u);
+    CHECK_INT_EQ(roundTrip.document().terrainAtLayer(0u, 1u, 0u), 7u);
+    CHECK_INT_EQ(roundTrip.document().terrainAtLayer(1u, 1u, 1u), 7u);
+    CHECK_TRUE(*roundTrip.document().tileStamp(3u) == stamp);
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 0u, 0u),
+        model.document().tileAtLayer(0u, 0u, 0u));
+
+    // Bottom-left AY cell is index 2 in Tiled's top-first tile array.
+    tiled["layers"][0]["data"][2] = 4u;
+    writeFile(exportPath, tiled.dump());
+    TilemapEditorModel edited;
+    CHECK_TRUE(edited.importTiledMap(exportPath, &warnings, &error));
+    CHECK_FALSE(warnings.empty());
+    CHECK_INT_EQ(edited.document().tileAtLayer(0u, 0u, 0u), 4u);
+    CHECK_INT_EQ(edited.document().terrainAtLayer(0u, 0u, 0u), 0u);
+    CHECK_INT_EQ(edited.document().terrainAtLayer(0u, 1u, 0u), 7u);
+
+    auto malformedLayer = tiled;
+    malformedLayer["layers"][0]["properties"][0]["value"] = "[7]";
+    writeFile(exportPath, malformedLayer.dump());
+    const auto unchanged = edited.document().snapshot();
+    CHECK_FALSE(edited.importTiledMap(exportPath, &warnings, &error));
+    CHECK_FALSE(error.empty());
+    CHECK_TRUE(edited.document().snapshot() == unchanged);
+
+    // A malformed metadata version refuses the whole import transaction.
+    const auto before = roundTrip.document().snapshot();
+    for (auto& property : tiled["properties"]) {
+        if (property.at("name") == "ayEditorMetadata") {
+            auto metadata = nlohmann::json::parse(
+                property.at("value").get<std::string>());
+            metadata["version"] = 99;
+            property["value"] = metadata.dump();
+        }
+    }
+    writeFile(exportPath, tiled.dump());
+    CHECK_FALSE(roundTrip.importTiledMap(exportPath, &warnings, &error));
+    CHECK_FALSE(error.empty());
+    CHECK_TRUE(roundTrip.document().snapshot() == before);
+    std::remove(exportPath);
+    std::remove(kMapPath);
+}
+
+TEST_CASE(AyEditorMetadataRequiresExportableTileReferences)
+{
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,3,4])"),
+        model, error, warnings));
+    TerrainDefinition terrain;
+    terrain.terrainId = 9u;
+    terrain.name = "Unmapped";
+    terrain.fallbackTileId = 999u;
+    CHECK_TRUE(model.document().setTerrainDefinition(terrain));
+    const char* exportPath = "ay2d_tiled_unmapped_metadata.tmj";
+    CHECK_FALSE(model.exportTiledMap(exportPath, &warnings, &error));
+    CHECK_FALSE(error.empty());
+    CHECK_FALSE(std::filesystem::exists(exportPath));
+    std::remove(kMapPath);
+}
+
+TEST_CASE(NativeWangSetWarnsWithoutInventingAyTerrainRules)
+{
+    const std::string tileset = R"({"firstgid":1,"name":"Grid","image":"grid.png","imagewidth":32,"imageheight":32,"tilewidth":16,"tileheight":16,"tilecount":4,"columns":2,"wangsets":[{"name":"Edge","type":"edge","colors":[{"name":"Ground","color":"#ffffff","tile":0}],"wangtiles":[{"tileid":0,"wangid":[1,0,1,0,1,0,1,0]}]}]})";
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,3,4])", tileset),
+        model, error, warnings));
+    CHECK_TRUE(error.empty());
+    CHECK_FALSE(warnings.empty());
+    CHECK_TRUE(model.document().terrains().empty());
+    checkFourCells(model);
+    std::remove(kMapPath);
+}
+
 TEST_SUITE_END

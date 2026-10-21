@@ -5243,4 +5243,26 @@ production Scene rendering still uses AYEntity/AYResource ownership.
 
 ---
 
+### 13.54 Tiled exchange of AY editor metadata (2026-10-22)
+
+Tiled has no native representation for AY's neighbor-mask TerrainDefinition or
+reusable Stamp. The TMJ exchange stores versioned `ayEditorMetadata` as a map
+string property and each layer's AY row-major `ayTerrainIds` as a layer string
+property. The normal Tiled tile array remains the resolved visible art, so
+Tiled can display and edit it without understanding AY rules. On import,
+metadata must have version 1, valid terrain/rule/stamp shapes and limits, and
+tile references that exist in the imported tilesets. Duplicate IDs and invalid
+per-layer provenance fail the import without replacing the destination. A
+Tiled-edited tile inconsistent with its saved terrain rule drops only that
+cell's provenance with a warning; its visible tile is retained. Native Wang
+Sets remain unconverted and produce an explicit import warning.
+
+Export refuses a terrain or Stamp referencing a tile that cannot be exported,
+instead of saving a broken AY authoring definition. An ordinary Tiled map with
+no AY properties imports as before; native Tiled Wang Sets are not equated
+with AY neighbor rules. The property payload is editor metadata, not a new
+runtime format or a claim that Tiled edits AY Terrain/Stamp definitions.
+
+---
+
 ### 13.X Future versions (template)

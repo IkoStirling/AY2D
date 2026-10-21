@@ -59,6 +59,8 @@ ctest --test-dir <build-dir> -R AY2D
   组可见性、多个网格或图片集合 tileset、碰撞和序列帧，也可将当前地图导出为可由
   Tiled 打开的 `.tmj`；图片集合的分图及源矩形可往返，导出时会统一其 tileset 分组
   和局部 ID；AY 阴影通过自定义属性无损往返；
+  AY 自动地形规则、各层地形格来源及可复用 Stamp 也通过版本化自定义属性往返，
+  Tiled 仍直接显示已解析的图块，但不会原生编辑这些 AY 规则；
 - AYEditor 主工作区的自由矩形切片：在导入弹窗的大幅原图上直接拖出整数像素区域，提交前可撤销
   最近区域或清空；导入后 Source Sheet 继续按真实区域选取；
 - AYEditor 主工作区的可复用组合 Stamp：在规则网格 Source Sheet 上框选多个格生成地图内 Stamp，

@@ -19,6 +19,9 @@ struct TiledMapExchangeReport {
  * Inline, external JSON, and TSX image-collection tilesets are supported;
  * their per-tile images become Regions atlas sources. Sparse local IDs are
  * accepted, but references to undefined collection tiles are rejected.
+ * AY editor Terrain/Stamp definitions and per-layer terrain provenance are
+ * restored from versioned custom properties when present. Native Tiled Wang
+ * Sets are not treated as AY neighbor-mask rules.
  * On failure, destination is unchanged and error describes the rejection.
  * Per-cell Tiled flip flags are currently dropped with a warning.
  */
@@ -31,6 +34,8 @@ bool importTiledMapDocument(const std::string& path,
  * Export supported authoring fields as finite Tiled JSON array layers.
  * Regions atlas tiles become one image-collection tileset with normalized
  * local IDs and source rectangles; Grid atlases remain grid tilesets.
+ * AY Terrain/Stamp authoring data is retained in versioned custom map and
+ * layer properties while ordinary Tiled tile arrays show resolved art.
  */
 bool exportTiledMapDocument(const TilemapDocument& source,
                             const std::string& path,

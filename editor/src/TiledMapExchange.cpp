@@ -18,6 +18,7 @@
 #include <sstream>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace ayt::ay2d::editor {
@@ -89,6 +90,7 @@ struct TilesetData {
     uint32_t columns = 0u;
     uint32_t margin = 0u;
     uint32_t spacing = 0u;
+    bool hasWangSets = false;
     Json tiles = Json::array();
 };
 
@@ -129,6 +131,7 @@ bool parseTsx(const std::filesystem::path& path, TilesetData& result,
     result.columns = uintAttribute(tileset, "columns").value_or(0u);
     result.margin = uintAttribute(tileset, "margin").value_or(0u);
     result.spacing = uintAttribute(tileset, "spacing").value_or(0u);
+    result.hasWangSets = static_cast<bool>(tileset.child("wangsets"));
     result.image = image.attribute("source").value();
     result.imageWidth = uintAttribute(image, "width").value_or(0u);
     result.imageHeight = uintAttribute(image, "height").value_or(0u);
@@ -205,6 +208,8 @@ bool parseTilesetJson(const Json& root, const std::filesystem::path& owner,
     result.columns = root.value("columns", 0u);
     result.margin = root.value("margin", 0u);
     result.spacing = root.value("spacing", 0u);
+    result.hasWangSets = root.contains("wangsets")
+        && !root.at("wangsets").empty();
     result.tiles = root.value("tiles", Json::array());
     return true;
 }
@@ -286,6 +291,151 @@ void appendWarning(TiledMapExchangeReport* report, const std::string& text)
         == report->warnings.end()) {
         report->warnings.push_back(text);
     }
+}
+
+bool stringProperty(const Json& properties, std::string_view name,
+                    std::optional<std::string>& result, std::string* error)
+{
+    result.reset();
+    if (!properties.is_array()) {
+        setError(error, "Tiled properties must be an array.");
+        return false;
+    }
+    for (const Json& property : properties) {
+        if (!property.is_object()
+            || property.value("name", std::string{}) != name) continue;
+        if (result || !property.contains("value")
+            || !property.at("value").is_string()) {
+            setError(error, "AY Tiled editor metadata property is duplicated or not a string.");
+            return false;
+        }
+        result = property.at("value").get<std::string>();
+    }
+    return true;
+}
+
+using TerrainTileIndex = std::unordered_map<uint32_t,
+    std::unordered_set<uint32_t>>;
+
+TerrainTileIndex indexTerrainTiles(
+    const std::map<uint32_t, TerrainDefinition>& terrains)
+{
+    TerrainTileIndex index;
+    for (const auto& [terrainId, terrain] : terrains) {
+        auto& tiles = index[terrainId];
+        tiles.insert(terrain.fallbackTileId);
+        for (const AutoTileRule& rule : terrain.rules) {
+            tiles.insert(rule.tileId);
+        }
+    }
+    return index;
+}
+
+bool importEditorMetadata(const Json& properties,
+                          TilemapDocument::Snapshot& snapshot,
+                          std::string* error)
+{
+    std::optional<std::string> encoded;
+    if (!stringProperty(properties, "ayEditorMetadata", encoded, error))
+        return false;
+    if (!encoded) return true;
+    const Json metadata = Json::parse(*encoded);
+    if (!metadata.is_object() || metadata.value("version", 0u) != 1u
+        || !metadata.contains("terrains") || !metadata.at("terrains").is_array()
+        || !metadata.contains("stamps") || !metadata.at("stamps").is_array()) {
+        setError(error, "AY Tiled editor metadata has an unsupported version or shape.");
+        return false;
+    }
+    const Json& terrains = metadata.at("terrains");
+    const Json& stamps = metadata.at("stamps");
+    if (terrains.size() > TilemapDocument::kMaxTileAssets
+        || stamps.size() > TilemapDocument::kMaxTileStamps) {
+        setError(error, "AY Tiled editor metadata exceeds the authoring budget.");
+        return false;
+    }
+    size_t totalRules = 0u;
+    for (const Json& source : terrains) {
+        if (!source.is_object() || !source.contains("rules")
+            || !source.at("rules").is_array()) {
+            setError(error, "AY Tiled terrain definition is malformed.");
+            return false;
+        }
+        TerrainDefinition terrain;
+        terrain.terrainId = source.value("terrainId", 0u);
+        terrain.name = source.value("name", std::string{});
+        terrain.fallbackTileId = source.value("fallbackTileId", 0u);
+        if (terrain.terrainId == 0u || terrain.name.empty()
+            || (terrain.fallbackTileId != 0u
+                && !snapshot.tileAssets.contains(terrain.fallbackTileId))) {
+            setError(error, "AY Tiled terrain has an invalid ID, name or tile reference.");
+            return false;
+        }
+        totalRules += source.at("rules").size();
+        if (totalRules > TilemapDocument::kMaxTileAssets) {
+            setError(error, "AY Tiled terrain rules exceed the authoring budget.");
+            return false;
+        }
+        std::set<std::pair<uint8_t, uint8_t>> patterns;
+        for (const Json& item : source.at("rules")) {
+            const uint32_t match = item.value("matchMask", 256u);
+            const uint32_t neighbors = item.value("neighborMask", 256u);
+            const uint32_t tile = item.value("tileId", 0u);
+            if (match > 255u || neighbors > 255u
+                || (neighbors & ~match) != 0u
+                || (tile != 0u && !snapshot.tileAssets.contains(tile))
+                || !patterns.emplace(static_cast<uint8_t>(match),
+                                     static_cast<uint8_t>(neighbors)).second) {
+                setError(error, "AY Tiled terrain rule is invalid or duplicated.");
+                return false;
+            }
+            terrain.rules.push_back({static_cast<uint8_t>(match),
+                                     static_cast<uint8_t>(neighbors), tile});
+        }
+        if (!snapshot.terrains.emplace(terrain.terrainId,
+                                       std::move(terrain)).second) {
+            setError(error, "AY Tiled terrain IDs are duplicated.");
+            return false;
+        }
+    }
+    for (const Json& source : stamps) {
+        if (!source.is_object() || !source.contains("cells")
+            || !source.at("cells").is_array()
+            || source.at("cells").empty()
+            || source.at("cells").size() > TilemapDocument::kMaxStampCells) {
+            setError(error, "AY Tiled Stamp is empty or malformed.");
+            return false;
+        }
+        TileStampDefinition stamp;
+        stamp.stampId = source.value("stampId", 0u);
+        stamp.name = source.value("name", std::string{});
+        if (stamp.stampId == 0u || stamp.name.empty()) {
+            setError(error, "AY Tiled Stamp has an invalid ID or name.");
+            return false;
+        }
+        std::set<std::pair<int32_t, int32_t>> offsets;
+        for (const Json& item : source.at("cells")) {
+            TileStampCell cell;
+            cell.offsetCol = item.value("offsetCol", 0);
+            cell.offsetRow = item.value("offsetRow", 0);
+            cell.tileId = item.value("tileId", 0u);
+            if (cell.offsetCol < -TilemapDocument::kMaxStampOffset
+                || cell.offsetCol > TilemapDocument::kMaxStampOffset
+                || cell.offsetRow < -TilemapDocument::kMaxStampOffset
+                || cell.offsetRow > TilemapDocument::kMaxStampOffset
+                || !snapshot.tileAssets.contains(cell.tileId)
+                || !offsets.emplace(cell.offsetCol, cell.offsetRow).second) {
+                setError(error, "AY Tiled Stamp has an invalid cell or tile reference.");
+                return false;
+            }
+            stamp.cells.push_back(cell);
+        }
+        if (!snapshot.tileStamps.emplace(stamp.stampId,
+                                          std::move(stamp)).second) {
+            setError(error, "AY Tiled Stamp IDs are duplicated.");
+            return false;
+        }
+    }
+    return true;
 }
 
 bool importCollectionTileset(
@@ -674,6 +824,10 @@ bool importTiledMapDocument(const std::string& path,
             if (!loadTileset(tilesetEntry, mapPath, tileset, report, error)) {
                 return false;
             }
+            if (tileset.hasWangSets) {
+                appendWarning(report,
+                    "Tiled Wang Sets were not converted to AY neighbor-mask terrains; visible tiles were imported.");
+            }
             if (tileset.image.empty()) {
                 if (!importCollectionTileset(tileset, firstGid, snapshot,
                     gidToTile, internalIds, atlasId, error)) return false;
@@ -815,6 +969,11 @@ bool importTiledMapDocument(const std::string& path,
             }
         }
 
+        if (!importEditorMetadata(root.value("properties", Json::array()),
+                                  snapshot, error)) return false;
+        const TerrainTileIndex terrainTiles = indexTerrainTiles(
+            snapshot.terrains);
+
         bool warnedFlip = false;
         auto writeData = [&](TilemapLayer& layer, const Json& data,
                              std::string_view encoding,
@@ -883,6 +1042,32 @@ bool importTiledMapDocument(const std::string& path,
                     sourceLayer.value("height", rows))) {
                 return false;
             }
+            std::optional<std::string> terrainIds;
+            if (!stringProperty(sourceLayer.value("properties", Json::array()),
+                                "ayTerrainIds", terrainIds, error)) return false;
+            if (terrainIds) {
+                const Json stored = Json::parse(*terrainIds);
+                if (!stored.is_array() || stored.size() != cellCount) {
+                    setError(error, "AY Tiled layer terrain IDs do not match the grid.");
+                    return false;
+                }
+                for (size_t index = 0u; index < cellCount; ++index) {
+                    const uint32_t terrainId = stored[index].get<uint32_t>();
+                    if (terrainId == 0u) continue;
+                    const auto found = terrainTiles.find(terrainId);
+                    if (found == terrainTiles.end()) {
+                        setError(error, "AY Tiled layer refers to an unknown terrain.");
+                        return false;
+                    }
+                    const uint32_t tileId = layer.tiles[index];
+                    if (found->second.contains(tileId)) {
+                        layer.terrainIds[index] = terrainId;
+                    } else {
+                        appendWarning(report,
+                            "A Tiled-edited tile no longer matches its AY terrain; its terrain provenance was dropped.");
+                    }
+                }
+            }
             snapshot.layers.push_back(std::move(layer));
         }
 
@@ -925,14 +1110,6 @@ bool exportTiledMapDocument(const TilemapDocument& document,
         std::filesystem::absolute(std::filesystem::u8path(path))
             .lexically_normal();
     try {
-        if (!document.terrains().empty()) {
-            appendWarning(report,
-                "AY auto-terrain authoring rules are not represented by Tiled; resolved tiles were exported.");
-        }
-        if (!document.tileStamps().empty()) {
-            appendWarning(report,
-                "AY reusable Stamp definitions are editor metadata and were not exported to Tiled.");
-        }
         Json root = {
             {"compressionlevel", -1}, {"height", document.rows()},
             {"infinite", false}, {"layers", Json::array()},
@@ -1136,6 +1313,8 @@ bool exportTiledMapDocument(const TilemapDocument& document,
             root["tilesets"].push_back(std::move(collection));
         }
 
+        const TerrainTileIndex terrainTiles = indexTerrainTiles(
+            document.terrains());
         uint32_t layerId = 1u;
         for (const TilemapLayer& layer : document.layers()) {
             Json data = Json::array();
@@ -1156,18 +1335,88 @@ bool exportTiledMapDocument(const TilemapDocument& document,
                     }
                 }
             }
-            root["layers"].push_back({
+            Json tiledLayer = {
                 {"data", std::move(data)}, {"height", document.rows()},
                 {"id", layerId++}, {"name", layer.name},
                 {"opacity", 1.0}, {"type", "tilelayer"},
                 {"visible", layer.visible}, {"width", document.cols()},
-                {"x", 0}, {"y", 0}});
+                {"x", 0}, {"y", 0}};
+            if (std::any_of(layer.terrainIds.begin(), layer.terrainIds.end(),
+                            [](uint32_t id) { return id != 0u; })) {
+                if (layer.terrainIds.size() != layer.tiles.size()) {
+                    setError(error, "AY terrain provenance does not match its layer grid.");
+                    return false;
+                }
+                for (size_t index = 0u; index < layer.terrainIds.size(); ++index) {
+                    const uint32_t terrainId = layer.terrainIds[index];
+                    if (terrainId == 0u) continue;
+                    const auto found = terrainTiles.find(terrainId);
+                    if (found == terrainTiles.end()) {
+                        setError(error, "AY terrain provenance refers to an unknown definition.");
+                        return false;
+                    }
+                    if (!found->second.contains(layer.tiles[index])) {
+                        setError(error, "AY terrain provenance disagrees with its visible tile.");
+                        return false;
+                    }
+                }
+                tiledLayer["properties"] = Json::array({
+                    {{"name", "ayTerrainIds"}, {"type", "string"},
+                     {"value", Json(layer.terrainIds).dump()}}});
+            }
+            root["layers"].push_back(std::move(tiledLayer));
         }
         root["properties"] = Json::array({
             {{"name", "ayShadowColor"}, {"type", "string"},
              {"value", std::to_string(document.shadowColor())}},
             {{"name", "ayShadowMasks"}, {"type", "string"},
              {"value", Json(document.shadowMasks()).dump()}}});
+
+        if (!document.terrains().empty() || !document.tileStamps().empty()) {
+            Json metadata = {{"version", 1u}, {"terrains", Json::array()},
+                             {"stamps", Json::array()}};
+            const auto exportable = [&](uint32_t tileId) {
+                return tileId == 0u || tileToGid.contains(tileId);
+            };
+            for (const auto& [terrainId, terrain] : document.terrains()) {
+                if (!exportable(terrain.fallbackTileId)) {
+                    setError(error, "AY terrain fallback tile has no Tiled atlas cell.");
+                    return false;
+                }
+                Json entry = {{"terrainId", terrainId}, {"name", terrain.name},
+                              {"fallbackTileId", terrain.fallbackTileId},
+                              {"rules", Json::array()}};
+                for (const AutoTileRule& rule : terrain.rules) {
+                    if (!exportable(rule.tileId)) {
+                        setError(error, "AY terrain rule tile has no Tiled atlas cell.");
+                        return false;
+                    }
+                    entry["rules"].push_back({
+                        {"matchMask", rule.matchMask},
+                        {"neighborMask", rule.neighborMask},
+                        {"tileId", rule.tileId}});
+                }
+                metadata["terrains"].push_back(std::move(entry));
+            }
+            for (const auto& [stampId, stamp] : document.tileStamps()) {
+                Json entry = {{"stampId", stampId}, {"name", stamp.name},
+                              {"cells", Json::array()}};
+                for (const TileStampCell& cell : stamp.cells) {
+                    if (!tileToGid.contains(cell.tileId)) {
+                        setError(error, "AY Stamp tile has no Tiled atlas cell.");
+                        return false;
+                    }
+                    entry["cells"].push_back({
+                        {"offsetCol", cell.offsetCol},
+                        {"offsetRow", cell.offsetRow},
+                        {"tileId", cell.tileId}});
+                }
+                metadata["stamps"].push_back(std::move(entry));
+            }
+            root["properties"].push_back({
+                {"name", "ayEditorMetadata"}, {"type", "string"},
+                {"value", metadata.dump()}});
+        }
 
         std::error_code directoryError;
         std::filesystem::create_directories(mapPath.parent_path(), directoryError);
