@@ -476,6 +476,56 @@ TEST_CASE(DocumentLineClearsTerrainProvenanceAndRefreshesNeighbor)
     CHECK_INT_EQ(document.tileAt(1u, 1u), 7u);
 }
 
+TEST_CASE(DocumentTerrainLineWritesProvenanceAndResolvesNeighborsOnce)
+{
+    TilemapDocument document;
+    CHECK_TRUE(document.create(5u, 3u, 16u, 16u, 0u));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Road";
+    terrain.fallbackTileId = 20u;
+    terrain.rules = {{TerrainNeighbor_East, TerrainNeighbor_East, 21u}};
+    CHECK_TRUE(document.setTerrainDefinition(terrain));
+    CHECK_TRUE(document.paintTerrainLine(0u, 0u, 3u, 0u, 7u) >= 4u);
+    for (uint32_t col = 0u; col < 4u; ++col) {
+        CHECK_INT_EQ(document.terrainAt(col, 0u), 7u);
+        CHECK_INT_EQ(document.tileAt(col, 0u), col < 3u ? 21u : 20u);
+    }
+    CHECK_INT_EQ(document.terrainAt(4u, 0u), 0u);
+    CHECK_TRUE(document.paintTerrainLine(3u, 0u, 3u, 2u, 7u) >= 2u);
+    CHECK_INT_EQ(document.terrainAt(3u, 2u), 7u);
+    CHECK_INT_EQ(document.paintTerrainLine(0u, 0u, 3u, 0u, 7u), 0u);
+    const auto before = document.snapshot();
+    CHECK_INT_EQ(document.paintTerrainLine(0u, 0u, 5u, 0u, 7u), 0u);
+    CHECK_INT_EQ(document.paintTerrainLine(0u, 0u, 3u, 0u, 99u), 0u);
+    CHECK_TRUE(document.snapshot() == before);
+}
+
+TEST_CASE(ModelTerrainLineIsOneUndoableGesture)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(5u, 3u, 16u, 16u, 0u));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Road";
+    terrain.fallbackTileId = 20u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    model.setSelectedTerrainId(7u);
+    model.setTool(PaintTool::TerrainLine);
+    model.beginGesture();
+    CHECK_TRUE(model.applyTerrainLine(0u, 0u, 4u, 2u));
+    CHECK_TRUE(model.endGesture());
+    CHECK_INT_EQ(model.document().terrainAt(0u, 0u), 7u);
+    CHECK_INT_EQ(model.document().terrainAt(2u, 1u), 7u);
+    CHECK_INT_EQ(model.document().terrainAt(4u, 2u), 7u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().terrainAt(0u, 0u), 0u);
+    CHECK_INT_EQ(model.document().terrainAt(4u, 2u), 0u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().terrainAt(2u, 1u), 7u);
+    CHECK_FALSE(model.applyTerrainLine(0u, 0u, 4u, 2u));
+}
+
 TEST_CASE(ModelSelectionCopiesCutsPastesMovesAndDeletesAsSingleCommands)
 {
     TilemapEditorModel model;

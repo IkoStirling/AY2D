@@ -475,6 +475,9 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
         accepted = _document.floodFillTerrain(
             col, row, _selectedTerrainId) > 0u;
         break;
+    case PaintTool::TerrainLine:
+        accepted = _document.paintTerrain(col, row, _selectedTerrainId);
+        break;
     case PaintTool::Stamp:
         if (const TileStampDefinition* stamp =
                 _document.tileStamp(_selectedStampId)) {
@@ -529,6 +532,19 @@ bool TilemapEditorModel::applyLine(uint32_t firstCol,
     if (implicitGesture) beginGesture();
     const bool changed = _document.paintLine(
         firstCol, firstRow, lastCol, lastRow, _selectedTileId) > 0u;
+    if (implicitGesture) endGesture();
+    return changed;
+}
+
+bool TilemapEditorModel::applyTerrainLine(uint32_t firstCol,
+                                          uint32_t firstRow,
+                                          uint32_t lastCol,
+                                          uint32_t lastRow)
+{
+    const bool implicitGesture = !_gestureActive;
+    if (implicitGesture) beginGesture();
+    const bool changed = _document.paintTerrainLine(
+        firstCol, firstRow, lastCol, lastRow, _selectedTerrainId) > 0u;
     if (implicitGesture) endGesture();
     return changed;
 }

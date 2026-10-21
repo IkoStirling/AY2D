@@ -369,6 +369,7 @@
                       { "type": "Button", "id": "btn_terrain_fill", "style": "__tme_command", "text": "Fill Area", "size": { "w": 74, "h": 30 }, "slot": { "width": 74 } }
                     ]
                   },
+                  { "type": "Button", "id": "btn_terrain_line", "style": "__tme_command", "text": "Use Line  Shift+L", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "TextLabel", "id": "section_map", "style": "__tme_accent", "text": "MAP", "size": { "h": 22 }, "slot": { "height": 22 } },
                   {
                     "type": "HBox",

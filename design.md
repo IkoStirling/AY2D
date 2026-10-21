@@ -2247,6 +2247,19 @@ whole-map pass.
 
 ---
 
+### 13.65 Semantic terrain line brush (2026-10-22)
+
+The standalone editor gains Terrain Line beside the manual tile Line tool.
+Dragging previews the same inclusive Bresenham cells; release writes the
+selected terrain ID as provenance to those cells, then resolves variants and
+neighbor edges once for the active layer. A missing terrain definition or an
+endpoint outside the finite document changes nothing. Existing provenance
+already equal to the selected terrain is a no-op, including undo history.
+The model treats the line as one gesture and one undo step. Manual tile Line
+continues clearing terrain provenance; the two tools remain distinct.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

@@ -557,6 +557,31 @@ uint32_t TilemapDocument::paintLine(uint32_t firstCol, uint32_t firstRow,
     return changed;
 }
 
+uint32_t TilemapDocument::paintTerrainLine(
+    uint32_t firstCol, uint32_t firstRow,
+    uint32_t lastCol, uint32_t lastRow,
+    uint32_t terrainId) noexcept
+{
+    if (firstCol >= _state.cols || firstRow >= _state.rows
+        || lastCol >= _state.cols || lastRow >= _state.rows
+        || terrainDefinition(terrainId) == nullptr) return 0u;
+
+    uint32_t changed = 0u;
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    forEachTileLineCell(firstCol, firstRow, lastCol, lastRow,
+        [&](uint32_t col, uint32_t row) {
+            uint32_t& provenance = layer.terrainIds[indexOf(col, row)];
+            if (provenance == terrainId) return;
+            provenance = terrainId;
+            ++changed;
+        });
+    if (changed > 0u) {
+        changed += refreshTerrains(_state.activeLayer);
+        _dirty = true;
+    }
+    return changed;
+}
+
 uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
                                     uint32_t tileId)
 {

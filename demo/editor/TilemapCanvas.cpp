@@ -328,7 +328,8 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
         markDirty();
         return true;
     }
-    if (_model.tool() == PaintTool::Line) {
+    if (_model.tool() == PaintTool::Line
+        || _model.tool() == PaintTool::TerrainLine) {
         _lineDrawing = true;
         _lineStart = _hover;
         _lineCurrent = _hover;
@@ -411,11 +412,19 @@ bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
     if (event.mouseButton == 0 && _lineDrawing) {
         _lineDrawing = false;
         const TileCell end = clampToDocument(_lineCurrent);
-        _model.applyLine(
-            static_cast<uint32_t>(_lineStart.x),
-            static_cast<uint32_t>(_lineStart.y),
-            static_cast<uint32_t>(end.x),
-            static_cast<uint32_t>(end.y));
+        if (_model.tool() == PaintTool::TerrainLine) {
+            _model.applyTerrainLine(
+                static_cast<uint32_t>(_lineStart.x),
+                static_cast<uint32_t>(_lineStart.y),
+                static_cast<uint32_t>(end.x),
+                static_cast<uint32_t>(end.y));
+        } else {
+            _model.applyLine(
+                static_cast<uint32_t>(_lineStart.x),
+                static_cast<uint32_t>(_lineStart.y),
+                static_cast<uint32_t>(end.x),
+                static_cast<uint32_t>(end.y));
+        }
         const bool changed = _model.endGesture();
         _lineStart = {-1, -1};
         _lineCurrent = {-1, -1};
@@ -563,6 +572,10 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             break;
         case PaintTool::TerrainFill:
             text = L"TERRAIN FILL  ·  rule "
+                + std::to_wstring(_model.selectedTerrainId());
+            break;
+        case PaintTool::TerrainLine:
+            text = L"TERRAIN LINE  ·  rule "
                 + std::to_wstring(_model.selectedTerrainId());
             break;
         case PaintTool::Stamp:
@@ -817,8 +830,15 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             preview, {0.48f, 0.76f, 1.0f, 1.0f}, 2.0f);
     } else if (_lineDrawing && isInDocument(_lineStart)
         && isInDocument(_lineCurrent)) {
+        uint32_t previewTileId = _model.selectedTileId();
+        if (_model.tool() == PaintTool::TerrainLine) {
+            if (const TerrainDefinition* terrain = doc.terrainDefinition(
+                    _model.selectedTerrainId())) {
+                previewTileId = terrain->fallbackTileId;
+            }
+        }
         const ayt::math::FVector4 color = withAlpha(
-            tilePreviewColor(doc, _model.selectedTileId()), 0.24f);
+            tilePreviewColor(doc, previewTileId), 0.24f);
         forEachTileLineCell(
             static_cast<uint32_t>(_lineStart.x),
             static_cast<uint32_t>(_lineStart.y),
@@ -874,6 +894,7 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
         if (_model.tool() == PaintTool::Eraser) {
             previewColor = {0.92f, 0.33f, 0.30f, 1.0f};
         } else if (_model.tool() == PaintTool::Terrain
+                   || _model.tool() == PaintTool::TerrainLine
                    || _model.tool() == PaintTool::TerrainFill) {
             const TerrainDefinition* terrain = doc.terrainDefinition(
                 _model.selectedTerrainId());
