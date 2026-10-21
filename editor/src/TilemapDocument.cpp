@@ -582,6 +582,37 @@ uint32_t TilemapDocument::paintTerrainLine(
     return changed;
 }
 
+uint32_t TilemapDocument::paintTerrainRect(
+    uint32_t firstCol, uint32_t firstRow,
+    uint32_t lastCol, uint32_t lastRow,
+    uint32_t terrainId) noexcept
+{
+    if (_state.cols == 0u || _state.rows == 0u
+        || terrainDefinition(terrainId) == nullptr) return 0u;
+    const uint32_t minCol = std::min(firstCol, lastCol);
+    const uint32_t minRow = std::min(firstRow, lastRow);
+    if (minCol >= _state.cols || minRow >= _state.rows) return 0u;
+    const uint32_t maxCol = std::min(std::max(firstCol, lastCol),
+                                     _state.cols - 1u);
+    const uint32_t maxRow = std::min(std::max(firstRow, lastRow),
+                                     _state.rows - 1u);
+    uint32_t changed = 0u;
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    for (uint32_t row = minRow; row <= maxRow; ++row) {
+        for (uint32_t col = minCol; col <= maxCol; ++col) {
+            uint32_t& provenance = layer.terrainIds[indexOf(col, row)];
+            if (provenance == terrainId) continue;
+            provenance = terrainId;
+            ++changed;
+        }
+    }
+    if (changed > 0u) {
+        changed += refreshTerrains(_state.activeLayer);
+        _dirty = true;
+    }
+    return changed;
+}
+
 uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
                                     uint32_t tileId)
 {

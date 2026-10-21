@@ -2260,6 +2260,19 @@ continues clearing terrain provenance; the two tools remain distinct.
 
 ---
 
+### 13.66 Semantic terrain rectangle brush (2026-10-22)
+
+Terrain Rectangle reuses the inclusive filled-rectangle drag and preview of
+the manual Rectangle tool, including clipping to finite document bounds. It
+writes the selected terrain as provenance across the clipped region and
+resolves all affected terrain variants once after the full write. Invalid
+terrain, a rectangle wholly outside the map, or an already matching region
+does not change the document or create undo history. The model records a
+successful drag as one gesture. Manual Rectangle continues writing raw tile
+IDs and clearing terrain provenance.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

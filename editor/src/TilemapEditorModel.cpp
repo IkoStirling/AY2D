@@ -478,6 +478,9 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
     case PaintTool::TerrainLine:
         accepted = _document.paintTerrain(col, row, _selectedTerrainId);
         break;
+    case PaintTool::TerrainRectangle:
+        accepted = _document.paintTerrain(col, row, _selectedTerrainId);
+        break;
     case PaintTool::Stamp:
         if (const TileStampDefinition* stamp =
                 _document.tileStamp(_selectedStampId)) {
@@ -544,6 +547,19 @@ bool TilemapEditorModel::applyTerrainLine(uint32_t firstCol,
     const bool implicitGesture = !_gestureActive;
     if (implicitGesture) beginGesture();
     const bool changed = _document.paintTerrainLine(
+        firstCol, firstRow, lastCol, lastRow, _selectedTerrainId) > 0u;
+    if (implicitGesture) endGesture();
+    return changed;
+}
+
+bool TilemapEditorModel::applyTerrainRectangle(uint32_t firstCol,
+                                               uint32_t firstRow,
+                                               uint32_t lastCol,
+                                               uint32_t lastRow)
+{
+    const bool implicitGesture = !_gestureActive;
+    if (implicitGesture) beginGesture();
+    const bool changed = _document.paintTerrainRect(
         firstCol, firstRow, lastCol, lastRow, _selectedTerrainId) > 0u;
     if (implicitGesture) endGesture();
     return changed;

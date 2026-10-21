@@ -20,6 +20,7 @@ enum class PaintTool : uint8_t {
     Terrain,
     TerrainFill,
     TerrainLine,
+    TerrainRectangle,
     Stamp,
     Shadow,
 };
@@ -136,6 +137,8 @@ public:
                    uint32_t lastCol, uint32_t lastRow);
     bool applyTerrainLine(uint32_t firstCol, uint32_t firstRow,
                           uint32_t lastCol, uint32_t lastRow);
+    bool applyTerrainRectangle(uint32_t firstCol, uint32_t firstRow,
+                               uint32_t lastCol, uint32_t lastRow);
     bool endGesture();
     void cancelGesture();
 

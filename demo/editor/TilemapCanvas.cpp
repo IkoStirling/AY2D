@@ -321,7 +321,8 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
         return true;
     }
     _model.beginGesture();
-    if (_model.tool() == PaintTool::Rectangle) {
+    if (_model.tool() == PaintTool::Rectangle
+        || _model.tool() == PaintTool::TerrainRectangle) {
         _rectangleDrawing = true;
         _rectangleStart = _hover;
         _rectangleCurrent = _hover;
@@ -395,11 +396,19 @@ bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
     if (event.mouseButton == 0 && _rectangleDrawing) {
         _rectangleDrawing = false;
         const TileCell end = clampToDocument(_rectangleCurrent);
-        _model.applyRectangle(
-            static_cast<uint32_t>(_rectangleStart.x),
-            static_cast<uint32_t>(_rectangleStart.y),
-            static_cast<uint32_t>(end.x),
-            static_cast<uint32_t>(end.y));
+        if (_model.tool() == PaintTool::TerrainRectangle) {
+            _model.applyTerrainRectangle(
+                static_cast<uint32_t>(_rectangleStart.x),
+                static_cast<uint32_t>(_rectangleStart.y),
+                static_cast<uint32_t>(end.x),
+                static_cast<uint32_t>(end.y));
+        } else {
+            _model.applyRectangle(
+                static_cast<uint32_t>(_rectangleStart.x),
+                static_cast<uint32_t>(_rectangleStart.y),
+                static_cast<uint32_t>(end.x),
+                static_cast<uint32_t>(end.y));
+        }
         const bool changed = _model.endGesture();
         _rectangleStart = {-1, -1};
         _rectangleCurrent = {-1, -1};
@@ -576,6 +585,10 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             break;
         case PaintTool::TerrainLine:
             text = L"TERRAIN LINE  ·  rule "
+                + std::to_wstring(_model.selectedTerrainId());
+            break;
+        case PaintTool::TerrainRectangle:
+            text = L"TERRAIN RECTANGLE  ·  rule "
                 + std::to_wstring(_model.selectedTerrainId());
             break;
         case PaintTool::Stamp:
@@ -823,8 +836,15 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             {static_cast<float>(maxX + 1) * tw,
              static_cast<float>(minY) * th});
         const ayt::math::FRectangle preview = normalizedRect(a, b, offset);
+        uint32_t previewTileId = _model.selectedTileId();
+        if (_model.tool() == PaintTool::TerrainRectangle) {
+            if (const TerrainDefinition* terrain = doc.terrainDefinition(
+                    _model.selectedTerrainId())) {
+                previewTileId = terrain->fallbackTileId;
+            }
+        }
         const ayt::math::FVector4 color =
-            tilePreviewColor(doc, _model.selectedTileId());
+            tilePreviewColor(doc, previewTileId);
         renderer.drawRect(preview, withAlpha(color, 0.24f));
         renderer.drawBorderRect(
             preview, {0.48f, 0.76f, 1.0f, 1.0f}, 2.0f);
@@ -895,6 +915,7 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             previewColor = {0.92f, 0.33f, 0.30f, 1.0f};
         } else if (_model.tool() == PaintTool::Terrain
                    || _model.tool() == PaintTool::TerrainLine
+                   || _model.tool() == PaintTool::TerrainRectangle
                    || _model.tool() == PaintTool::TerrainFill) {
             const TerrainDefinition* terrain = doc.terrainDefinition(
                 _model.selectedTerrainId());

@@ -370,6 +370,7 @@
                     ]
                   },
                   { "type": "Button", "id": "btn_terrain_line", "style": "__tme_command", "text": "Use Line  Shift+L", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "Button", "id": "btn_terrain_rectangle", "style": "__tme_command", "text": "Use Rectangle  Shift+R", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "TextLabel", "id": "section_map", "style": "__tme_accent", "text": "MAP", "size": { "h": 22 }, "slot": { "height": 22 } },
                   {
                     "type": "HBox",
