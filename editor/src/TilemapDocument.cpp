@@ -524,15 +524,39 @@ bool TilemapDocument::paint(uint32_t col, uint32_t row,
 uint32_t TilemapDocument::replaceManualTiles(
     uint32_t fromTileId, uint32_t toTileId) noexcept
 {
-    if (fromTileId == toTileId || _state.layers.empty()) return 0u;
+    if (_state.cols == 0u || _state.rows == 0u) return 0u;
+    return replaceManualTilesInRect(
+        0u, 0u, _state.cols - 1u, _state.rows - 1u,
+        fromTileId, toTileId);
+}
+
+uint32_t TilemapDocument::replaceManualTilesInRect(
+    uint32_t firstCol, uint32_t firstRow,
+    uint32_t lastCol, uint32_t lastRow,
+    uint32_t fromTileId, uint32_t toTileId) noexcept
+{
+    if (fromTileId == toTileId || _state.layers.empty()
+        || _state.cols == 0u || _state.rows == 0u) return 0u;
+    const uint32_t minCol = std::min(firstCol, lastCol);
+    const uint32_t minRow = std::min(firstRow, lastRow);
+    if (minCol >= _state.cols || minRow >= _state.rows) return 0u;
+    const uint32_t maxCol = std::min(std::max(firstCol, lastCol),
+                                     _state.cols - 1u);
+    const uint32_t maxRow = std::min(std::max(firstRow, lastRow),
+                                     _state.rows - 1u);
     TilemapLayer& layer = _state.layers[_state.activeLayer];
-    if (layer.tiles.size() != layer.terrainIds.size()) return 0u;
+    const size_t cellCount = static_cast<size_t>(_state.cols) * _state.rows;
+    if (layer.tiles.size() != cellCount
+        || layer.terrainIds.size() != cellCount) return 0u;
     uint32_t changed = 0u;
-    for (size_t index = 0u; index < layer.tiles.size(); ++index) {
-        if (layer.tiles[index] != fromTileId
-            || layer.terrainIds[index] != 0u) continue;
-        layer.tiles[index] = toTileId;
-        ++changed;
+    for (uint32_t row = minRow; row <= maxRow; ++row) {
+        for (uint32_t col = minCol; col <= maxCol; ++col) {
+            const size_t index = indexOf(col, row);
+            if (layer.tiles[index] != fromTileId
+                || layer.terrainIds[index] != 0u) continue;
+            layer.tiles[index] = toTileId;
+            ++changed;
+        }
     }
     _dirty = _dirty || changed != 0u;
     return changed;

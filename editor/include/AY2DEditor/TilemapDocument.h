@@ -238,6 +238,12 @@ public:
     // terrain definition are left intact even if their resolved tile matches.
     [[nodiscard]] uint32_t replaceManualTiles(
         uint32_t fromTileId, uint32_t toTileId) noexcept;
+    // Inclusive clipped replacement on the active layer. Semantic terrain
+    // cells are excluded even if their resolved tile matches the source.
+    [[nodiscard]] uint32_t replaceManualTilesInRect(
+        uint32_t firstCol, uint32_t firstRow,
+        uint32_t lastCol, uint32_t lastRow,
+        uint32_t fromTileId, uint32_t toTileId) noexcept;
     uint32_t paintRect(uint32_t firstCol, uint32_t firstRow,
                        uint32_t lastCol, uint32_t lastRow,
                        uint32_t tileId) noexcept;

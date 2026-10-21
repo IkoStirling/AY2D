@@ -800,6 +800,24 @@ void TilemapEditorSession::wireChrome()
         setStatus(changed ? L"Manual tiles replaced on active layer"
                           : L"No matching manual tiles on active layer");
     });
+    bind("btn_selection_replace_tiles", [this]() {
+        if (!_model.selection().valid) {
+            setStatus(L"Select a map region before replacing tiles");
+            return;
+        }
+        uint32_t fromTileId = 0u;
+        uint32_t toTileId = 0u;
+        if (!readTileId(_ui, "prop_replace_from", fromTileId)
+            || !readTileId(_ui, "prop_replace_to", toTileId)) {
+            setStatus(L"Enter valid From and To tile IDs");
+            return;
+        }
+        const bool changed = _model.replaceManualTilesInSelection(
+            fromTileId, toTileId);
+        if (changed) syncAll();
+        setStatus(changed ? L"Manual tiles replaced inside selection"
+                          : L"No matching manual tiles inside selection");
+    });
     bind("btn_asset_add_folder", [this]() { addAssetFolder(); });
     bind("btn_asset_move_here", [this]() {
         moveSelectedTileToCurrentFolder();

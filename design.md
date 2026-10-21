@@ -2329,24 +2329,6 @@ against destination neighbors only when painted. The preview is read-only.
 
 ---
 
-### 13.80 Connected semantic-shadow fill (2026-10-22)
-
-The standalone editor can now replace a four-connected area whose cells share
-the clicked shadow mask. The selected quadrant mask, including zero for clear,
-becomes the replacement. This operates on the map-wide shadow plane only; it
-does not change layer tiles or terrain provenance. The region is collected
-before writing so an allocation failure cannot leave a partially filled map.
-The model records the fill as one undo step. A toolbar action exposes the mode
-and the canvas shows the chosen mask at the hovered cell; AYEditor currently
-retains its existing shadow brush and selector without this fill action.
-
-The standalone editor also has an inclusive, map-clipped shadow rectangle.
-It changes only mask bytes that differ from the selected value, previews the
-drag bounds, and commits the whole region as one undo step. Choosing another
-quadrant mask in the selector preserves the active fill or rectangle mode.
-
----
-
 ### 13.X Future versions (template)
 
 ---
@@ -5682,6 +5664,35 @@ returns Empty for missing/out-of-range cells. `TilemapCollisionQueryAdapter`
 provides read-only CPU ray, overlap and sweep geometry, without a response
 solver. This note corrects entry-point comments; it does not change runtime
 ownership, query behavior, or public SDK acquisition guidance.
+
+---
+
+### 13.80 Connected semantic-shadow fill and rectangles (2026-10-22)
+
+The standalone editor can replace a four-connected area whose cells share the
+clicked shadow mask. The selected quadrant mask, including zero for clear,
+becomes the replacement. This operates on the map-wide shadow plane only; it
+does not change layer tiles or terrain provenance. The region is collected
+before writing so an allocation failure cannot leave a partially filled map.
+The model records the fill as one undo step. A toolbar action exposes the mode
+and the canvas shows the chosen mask at the hovered cell; AYEditor currently
+retains its existing shadow brush and selector without this fill action.
+
+The standalone editor also has an inclusive, map-clipped shadow rectangle.
+It changes only mask bytes that differ from the selected value, previews the
+drag bounds, and commits the whole region as one undo step. Choosing another
+quadrant mask in the selector preserves the active fill or rectangle mode.
+
+---
+
+### 13.81 Selection-scoped manual Tile ID replacement (2026-10-22)
+
+The existing From/To fields now support a second command that replaces only
+manual tiles inside the current map selection on the active authoring layer.
+It shares the whole-layer replacement rule that semantic terrain provenance
+wins over a matching resolved Tile ID. The inclusive rectangle clips to the
+map, changes no other layer or shadow mask, and creates one undo step only when
+at least one Tile ID changes. The selection remains available for another edit.
 
 ---
 

@@ -178,6 +178,9 @@ public:
     // One undoable replacement on the active layer; semantic terrain cells
     // are excluded even when their resolved tile ID matches the source.
     bool replaceManualTiles(uint32_t fromTileId, uint32_t toTileId);
+    // Restrict manual Tile ID replacement to the current map selection.
+    bool replaceManualTilesInSelection(uint32_t fromTileId,
+                                       uint32_t toTileId);
     bool addAssetFolder(std::string path);
     bool ensureTileAsset(uint32_t tileId, std::string name = {},
                          std::string folder = "Tiles");

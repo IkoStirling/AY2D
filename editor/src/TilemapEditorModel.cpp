@@ -884,6 +884,18 @@ bool TilemapEditorModel::replaceManualTiles(
     return commitSnapshot(before);
 }
 
+bool TilemapEditorModel::replaceManualTilesInSelection(
+    uint32_t fromTileId, uint32_t toTileId)
+{
+    if (!_selection.valid) return false;
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (_document.replaceManualTilesInRect(
+            _selection.firstCol, _selection.firstRow,
+            _selection.lastCol, _selection.lastRow,
+            fromTileId, toTileId) == 0u) return false;
+    return commitSnapshot(before);
+}
+
 bool TilemapEditorModel::addAssetFolder(std::string path)
 {
     const TilemapDocument::Snapshot before = _document.snapshot();

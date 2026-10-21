@@ -481,6 +481,43 @@ TEST_CASE(ReplaceManualTilesStaysOnActiveLayerAndKeepsTerrain)
     CHECK_INT_EQ(model.document().tileAtLayer(0u, 2u, 0u), 3u);
 }
 
+TEST_CASE(ReplaceManualTilesCanTargetOnlySelectedRegion)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(4u, 2u, 16u, 16u, 0u));
+    CHECK_FALSE(model.replaceManualTilesInSelection(2u, 3u));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Ground";
+    terrain.fallbackTileId = 2u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    model.setSelectedTerrainId(7u);
+    model.setTool(PaintTool::Terrain);
+    CHECK_TRUE(model.applyAt(1u, 0u));
+    model.setSelectedTileId(2u);
+    model.setTool(PaintTool::Pencil);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.applyAt(2u, 0u));
+    CHECK_TRUE(model.addLayer("Other"));
+    CHECK_TRUE(model.setActiveLayer(1u));
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.setActiveLayer(0u));
+    CHECK_TRUE(model.setSelection(0u, 0u, 1u, 0u));
+    CHECK_TRUE(model.replaceManualTilesInSelection(2u, 3u));
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 3u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 1u, 0u), 2u);
+    CHECK_INT_EQ(model.document().terrainAtLayer(0u, 1u, 0u), 7u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 2u, 0u), 2u);
+    CHECK_INT_EQ(model.document().tileAtLayer(1u, 0u, 0u), 2u);
+    CHECK_FALSE(model.replaceManualTilesInSelection(2u, 3u));
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 2u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 3u);
+    CHECK_INT_EQ(model.document().replaceManualTilesInRect(
+        8u, 0u, 9u, 0u, 2u, 3u), 0u);
+}
+
 TEST_CASE(ShiftMapMovesLayersTerrainAndShadowsWithOneUndo)
 {
     const char* path = "ay2d_editor_shifted_map.aytilemap.json";
