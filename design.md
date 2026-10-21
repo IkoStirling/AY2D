@@ -5537,4 +5537,16 @@ runtime comparison token, not a serialized resource or network identity.
 
 ---
 
+### 13.71 Active-layer manual tile replacement (2026-10-22)
+
+The standalone editor exposes From/To Tile ID fields for a one-step bulk
+replacement on the active authoring layer. `TilemapDocument::replaceManualTiles`
+walks that layer's dense tile array without allocation and replaces matching
+IDs only when the parallel terrain provenance is zero. A resolved auto-terrain
+tile can share the source ID but remains owned by its terrain definition.
+No-op or malformed input creates no history step. The operation changes no
+file schema and leaves other layers, shadows and collision metadata intact.
+
+---
+
 ### 13.X Future versions (template)

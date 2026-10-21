@@ -225,6 +225,10 @@ public:
     [[nodiscard]] uint32_t tileAtLayer(size_t layer, uint32_t col,
                                        uint32_t row) const noexcept;
     bool paint(uint32_t col, uint32_t row, uint32_t tileId) noexcept;
+    // Replace manual tile IDs on the active layer only. Cells owned by a
+    // terrain definition are left intact even if their resolved tile matches.
+    [[nodiscard]] uint32_t replaceManualTiles(
+        uint32_t fromTileId, uint32_t toTileId) noexcept;
     uint32_t paintRect(uint32_t firstCol, uint32_t firstRow,
                        uint32_t lastCol, uint32_t lastRow,
                        uint32_t tileId) noexcept;

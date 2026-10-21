@@ -170,6 +170,9 @@ public:
     bool moveLayer(size_t index, int direction);
     bool renameLayer(size_t index, std::string name);
     bool setLayerVisible(size_t index, bool visible);
+    // One undoable replacement on the active layer; semantic terrain cells
+    // are excluded even when their resolved tile ID matches the source.
+    bool replaceManualTiles(uint32_t fromTileId, uint32_t toTileId);
     bool addAssetFolder(std::string path);
     bool ensureTileAsset(uint32_t tileId, std::string name = {},
                          std::string folder = "Tiles");

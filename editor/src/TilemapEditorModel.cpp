@@ -810,6 +810,16 @@ bool TilemapEditorModel::setLayerVisible(size_t index, bool visible)
     return commitSnapshot(before);
 }
 
+bool TilemapEditorModel::replaceManualTiles(
+    uint32_t fromTileId, uint32_t toTileId)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (_document.replaceManualTiles(fromTileId, toTileId) == 0u) {
+        return false;
+    }
+    return commitSnapshot(before);
+}
+
 bool TilemapEditorModel::addAssetFolder(std::string path)
 {
     const TilemapDocument::Snapshot before = _document.snapshot();

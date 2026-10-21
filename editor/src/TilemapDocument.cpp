@@ -476,6 +476,23 @@ bool TilemapDocument::paint(uint32_t col, uint32_t row,
     return true;
 }
 
+uint32_t TilemapDocument::replaceManualTiles(
+    uint32_t fromTileId, uint32_t toTileId) noexcept
+{
+    if (fromTileId == toTileId || _state.layers.empty()) return 0u;
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    if (layer.tiles.size() != layer.terrainIds.size()) return 0u;
+    uint32_t changed = 0u;
+    for (size_t index = 0u; index < layer.tiles.size(); ++index) {
+        if (layer.tiles[index] != fromTileId
+            || layer.terrainIds[index] != 0u) continue;
+        layer.tiles[index] = toTileId;
+        ++changed;
+    }
+    _dirty = _dirty || changed != 0u;
+    return changed;
+}
+
 bool TilemapDocument::paintTerrain(uint32_t col, uint32_t row,
                                    uint32_t terrainId) noexcept
 {

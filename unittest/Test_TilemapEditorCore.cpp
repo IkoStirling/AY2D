@@ -341,6 +341,45 @@ TEST_CASE(SelectedStampTransformsPreserveTerrainAndUndoAsOneEdit)
     CHECK_INT_EQ(model.document().tileStamp(5u)->cells[0].offsetCol, -4096);
 }
 
+TEST_CASE(ReplaceManualTilesStaysOnActiveLayerAndKeepsTerrain)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 2u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(2u, "Old"));
+    CHECK_TRUE(model.ensureTileAsset(3u, "New"));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Old art terrain";
+    terrain.fallbackTileId = 2u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    model.setSelectedTerrainId(7u);
+    model.setTool(PaintTool::Terrain);
+    CHECK_TRUE(model.applyAt(1u, 0u));
+    model.setTool(PaintTool::Pencil);
+    model.setSelectedTileId(2u);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.applyAt(2u, 0u));
+    CHECK_TRUE(model.addLayer("Objects"));
+    CHECK_TRUE(model.setActiveLayer(1u));
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.replaceManualTiles(2u, 3u));
+    CHECK_INT_EQ(model.document().tileAtLayer(1u, 0u, 0u), 3u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 2u);
+    CHECK_TRUE(model.setActiveLayer(0u));
+    CHECK_TRUE(model.replaceManualTiles(2u, 3u));
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 3u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 2u, 0u), 3u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 1u, 0u), 2u);
+    CHECK_INT_EQ(model.document().terrainAtLayer(0u, 1u, 0u), 7u);
+    CHECK_FALSE(model.replaceManualTiles(2u, 3u));
+    CHECK_FALSE(model.replaceManualTiles(3u, 3u));
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 2u);
+    CHECK_INT_EQ(model.document().tileAtLayer(1u, 0u, 0u), 3u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 2u, 0u), 3u);
+}
+
 TEST_CASE(TileShadowMasksAreIndependentPersistedAndUndoable)
 {
     const char* path = "ay2d_editor_shadows.aytilemap.json";

@@ -307,6 +307,11 @@
                       { "type": "Button", "id": "btn_layer_rename", "style": "__tme_command", "text": "Rename", "size": { "w": 68, "h": 30 }, "slot": { "width": 68 } }
                     ]
                   },
+                  { "type": "HBox", "id": "row_layer_replace", "size": { "h": 30 }, "slot": { "height": 30 }, "spacing": 5, "children": [
+                    { "type": "TextInput", "id": "prop_replace_from", "style": "__tme_input", "text": "", "placeholder": "From Tile ID", "size": { "w": 94, "h": 30 }, "slot": { "width": 94 } },
+                    { "type": "TextInput", "id": "prop_replace_to", "style": "__tme_input", "text": "", "placeholder": "To Tile ID", "size": { "w": 94, "h": 30 }, "slot": { "width": 94 } },
+                    { "type": "Button", "id": "btn_layer_replace_tiles", "style": "__tme_command", "text": "Replace", "size": { "w": 72, "h": 30 }, "slot": { "width": 72 } }
+                  ] },
                   { "type": "TextLabel", "id": "section_terrain", "style": "__tme_accent", "text": "AUTO TILE TERRAIN", "size": { "h": 22 }, "slot": { "height": 22 } },
                   { "type": "TextLabel", "id": "lbl_terrain_hint", "style": "__tme_muted", "text": "8-neighbor rules resolve logical terrain to tiles", "size": { "h": 20 }, "slot": { "height": 20 } },
                   { "type": "ListView", "id": "terrain_list", "style": "__tme_input", "size": { "h": 66 }, "slot": { "height": 66 }, "itemHeight": 24 },

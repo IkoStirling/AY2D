@@ -38,6 +38,26 @@
 namespace ayt::ay2d::editor {
 namespace {
 
+bool readTileId(ayt::ui::UIManager* ui, const char* field,
+                uint32_t& out)
+{
+    if (ui == nullptr) return false;
+    const auto* input = dynamic_cast<ayt::ui::TextInput*>(ui->findById(field));
+    if (input == nullptr || input->getText().empty()) return false;
+    const std::wstring& text = input->getText();
+    if (text.front() < L'0' || text.front() > L'9') return false;
+    try {
+        size_t read = 0u;
+        const unsigned long long value = std::stoull(text, &read, 10);
+        if (read != text.size()
+            || value > (std::numeric_limits<uint32_t>::max)()) return false;
+        out = static_cast<uint32_t>(value);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 constexpr std::array<uint8_t, 16> kShadowBrushMasks{
     ShadowMask_All,
     ShadowMask_TopLeft | ShadowMask_TopRight,
@@ -741,6 +761,19 @@ void TilemapEditorSession::wireChrome()
         }
     });
     bind("btn_layer_rename", [this]() { renameLayer(); });
+    bind("btn_layer_replace_tiles", [this]() {
+        uint32_t fromTileId = 0u;
+        uint32_t toTileId = 0u;
+        if (!readTileId(_ui, "prop_replace_from", fromTileId)
+            || !readTileId(_ui, "prop_replace_to", toTileId)) {
+            setStatus(L"Enter valid From and To tile IDs");
+            return;
+        }
+        const bool changed = _model.replaceManualTiles(fromTileId, toTileId);
+        if (changed) syncAll();
+        setStatus(changed ? L"Manual tiles replaced on active layer"
+                          : L"No matching manual tiles on active layer");
+    });
     bind("btn_asset_add_folder", [this]() { addAssetFolder(); });
     bind("btn_asset_move_here", [this]() {
         moveSelectedTileToCurrentFolder();
