@@ -1191,9 +1191,12 @@ bool TilemapDocument::setTileStamp(TileStampDefinition definition)
             || cell.offsetCol > kMaxStampOffset
             || cell.offsetRow < -kMaxStampOffset
             || cell.offsetRow > kMaxStampOffset
-            || !_state.tileAssets.contains(cell.tileId)
+            || (cell.tileId != _state.defaultTileId
+                && !_state.tileAssets.contains(cell.tileId))
             || (cell.terrainId != 0u
                 && !_state.terrains.contains(cell.terrainId))
+            || (cell.shadowMask
+                && (*cell.shadowMask & ~ShadowMask_All) != 0u)
             || !offsets.emplace(cell.offsetCol, cell.offsetRow).second) {
             return false;
         }
@@ -1214,6 +1217,7 @@ uint32_t TilemapDocument::paintStamp(uint32_t firstCol, uint32_t firstRow,
     if (stamp == nullptr || _state.cols == 0u || _state.rows == 0u) return 0u;
     TilemapLayer& layer = _state.layers[_state.activeLayer];
     uint32_t changed = 0u;
+    bool terrainOrTileChanged = false;
     for (const TileStampCell& cell : stamp->cells) {
         const int64_t col = static_cast<int64_t>(firstCol) + cell.offsetCol;
         const int64_t row = static_cast<int64_t>(firstRow) + cell.offsetRow;
@@ -1221,19 +1225,29 @@ uint32_t TilemapDocument::paintStamp(uint32_t firstCol, uint32_t firstRow,
             continue;
         const size_t index = indexOf(static_cast<uint32_t>(col),
                                      static_cast<uint32_t>(row));
+        bool cellChanged = false;
         if (cell.terrainId != 0u) {
-            if (layer.terrainIds[index] == cell.terrainId) continue;
-            layer.terrainIds[index] = cell.terrainId;
+            if (layer.terrainIds[index] != cell.terrainId) {
+                layer.terrainIds[index] = cell.terrainId;
+                cellChanged = terrainOrTileChanged = true;
+            }
         } else {
-            if (layer.tiles[index] == cell.tileId
-                && layer.terrainIds[index] == 0u) continue;
-            layer.tiles[index] = cell.tileId;
-            layer.terrainIds[index] = 0u;
+            if (layer.tiles[index] != cell.tileId
+                || layer.terrainIds[index] != 0u) {
+                layer.tiles[index] = cell.tileId;
+                layer.terrainIds[index] = 0u;
+                cellChanged = terrainOrTileChanged = true;
+            }
         }
-        ++changed;
+        if (cell.shadowMask
+            && _state.shadowMasks[index] != *cell.shadowMask) {
+            _state.shadowMasks[index] = *cell.shadowMask;
+            cellChanged = true;
+        }
+        if (cellChanged) ++changed;
     }
     if (changed > 0u) {
-        changed += refreshTerrains(_state.activeLayer);
+        if (terrainOrTileChanged) changed += refreshTerrains(_state.activeLayer);
         _dirty = true;
     }
     return changed;
@@ -1524,11 +1538,20 @@ bool TilemapDocument::load(const std::string& path, std::string* error)
                 return false;
             }
             for (const auto& cellJson : cellsJson) {
+                const uint32_t shadowMask = cellJson.value("shadowMask", 0u);
+                if (cellJson.contains("shadowMask")
+                    && shadowMask > ShadowMask_All) {
+                    setError(error, "A tile Stamp has an invalid shadow mask.");
+                    return false;
+                }
                 stamp.cells.push_back({
                     cellJson.value("offsetCol", 0),
                     cellJson.value("offsetRow", 0),
                     cellJson.value("tileId", 0u),
-                    cellJson.value("terrainId", 0u)});
+                    cellJson.value("terrainId", 0u),
+                    cellJson.contains("shadowMask")
+                        ? std::optional<uint8_t>{static_cast<uint8_t>(shadowMask)}
+                        : std::nullopt});
             }
             if (!loaded.setTileStamp(std::move(stamp))) {
                 setError(error, "A tile Stamp is invalid.");
@@ -1650,6 +1673,9 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
                 {"offsetRow", cell.offsetRow},
                 {"tileId", cell.tileId}};
             if (cell.terrainId != 0u) cellJson["terrainId"] = cell.terrainId;
+            if (cell.shadowMask) {
+                cellJson["shadowMask"] = *cell.shadowMask;
+            }
             stampJson["cells"].push_back(std::move(cellJson));
         }
         root["tileAssets"]["stamps"].push_back(std::move(stampJson));

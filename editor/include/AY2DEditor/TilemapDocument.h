@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -137,6 +138,9 @@ struct TileStampCell {
     uint32_t tileId = 0u;
     // Nonzero keeps semantic terrain provenance; tileId remains a preview.
     uint32_t terrainId = 0u;
+    // Present shadow quadrants replace the target, including explicit zero.
+    // Absent keeps shadows unchanged for legacy Stamp definitions.
+    std::optional<uint8_t> shadowMask;
 
     bool operator==(const TileStampCell&) const = default;
 };

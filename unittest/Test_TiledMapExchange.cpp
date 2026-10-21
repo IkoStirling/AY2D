@@ -514,6 +514,67 @@ TEST_CASE(AyTerrainAndStampMetadataRoundTripAndTiledEdits)
     std::remove(kMapPath);
 }
 
+TEST_CASE(ShadowStampUsesVersionThreeMetadataAndRejectsInvalidMask)
+{
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,3,4])"),
+        model, error, warnings));
+    TileStampDefinition stamp;
+    stamp.stampId = 9u;
+    stamp.name = "Shadow pair";
+    stamp.cells = {{0, 0, 3u}, {1, 0, 0u}};
+    stamp.cells[0].shadowMask = ShadowMask_TopLeft;
+    stamp.cells[1].shadowMask = ShadowMask_None;
+    CHECK_TRUE(model.document().setTileStamp(stamp));
+
+    const char* path = "ay2d_tiled_shadow_stamp.tmj";
+    CHECK_TRUE(model.exportTiledMap(path, &warnings, &error));
+    CHECK_TRUE(error.empty());
+    nlohmann::json tiled;
+    { std::ifstream input(path); input >> tiled; }
+    nlohmann::json metadata;
+    for (const auto& property : tiled.at("properties")) {
+        if (property.at("name") == "ayEditorMetadata") {
+            metadata = nlohmann::json::parse(
+                property.at("value").get<std::string>());
+        }
+    }
+    CHECK_INT_EQ(metadata.at("version").get<uint32_t>(), 3u);
+    const auto& cells = metadata.at("stamps").at(0).at("cells");
+    CHECK_INT_EQ(cells.at(0).at("shadowMask").get<uint32_t>(),
+        ShadowMask_TopLeft);
+    CHECK_INT_EQ(cells.at(1).at("shadowMask").get<uint32_t>(),
+        ShadowMask_None);
+
+    TilemapEditorModel restored;
+    CHECK_TRUE(restored.importTiledMap(path, &warnings, &error));
+    CHECK_TRUE(*restored.document().tileStamp(9u) == stamp);
+    const auto before = restored.document().snapshot();
+    metadata["stamps"][0]["cells"][0]["shadowMask"] = 16u;
+    for (auto& property : tiled["properties"]) {
+        if (property.at("name") == "ayEditorMetadata") {
+            property["value"] = metadata.dump();
+        }
+    }
+    writeFile(path, tiled.dump());
+    CHECK_FALSE(restored.importTiledMap(path, &warnings, &error));
+    CHECK_TRUE(restored.document().snapshot() == before);
+    metadata["stamps"][0]["cells"][0]["shadowMask"] = 1u;
+    metadata["version"] = 2u;
+    for (auto& property : tiled["properties"]) {
+        if (property.at("name") == "ayEditorMetadata") {
+            property["value"] = metadata.dump();
+        }
+    }
+    writeFile(path, tiled.dump());
+    CHECK_FALSE(restored.importTiledMap(path, &warnings, &error));
+    CHECK_TRUE(restored.document().snapshot() == before);
+    std::remove(path);
+    std::remove(kMapPath);
+}
+
 TEST_CASE(SemanticStampUsesVersionTwoMetadataAndRejectsUnknownTerrain)
 {
     TilemapEditorModel model;

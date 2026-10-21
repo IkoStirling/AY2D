@@ -74,6 +74,9 @@ bool transformStamp(TileStampDefinition& stamp, StampTransform transform)
             || row > TilemapDocument::kMaxStampOffset) return false;
         cell.offsetCol = static_cast<int32_t>(col);
         cell.offsetRow = static_cast<int32_t>(row);
+        if (cell.shadowMask) {
+            *cell.shadowMask = transformShadowMask(*cell.shadowMask, transform);
+        }
     }
     return true;
 }
@@ -415,13 +418,15 @@ bool TilemapEditorModel::saveSelectionAsStamp(uint32_t stampId,
                 static_cast<size_t>(row) * source.cols + col];
             const uint32_t terrainId = source.terrainIds[
                 static_cast<size_t>(row) * source.cols + col];
+            const uint8_t shadowMask = source.shadowMasks[
+                static_cast<size_t>(row) * source.cols + col];
             if (skipDefaultTiles && tileId == _document.defaultTileId()
-                && terrainId == 0u) {
+                && terrainId == 0u && shadowMask == ShadowMask_None) {
                 continue;
             }
             stamp.cells.push_back({static_cast<int32_t>(col),
                                    static_cast<int32_t>(row), tileId,
-                                   terrainId});
+                                   terrainId, shadowMask});
         }
     }
     if (stamp.cells.empty()) return false;

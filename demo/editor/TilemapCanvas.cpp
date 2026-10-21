@@ -970,6 +970,18 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
                     }
                     renderer.drawRect(preview, withAlpha(
                         tilePreviewColor(doc, tileId), 0.24f));
+                    if (cell.shadowMask) {
+                        if (*cell.shadowMask == ShadowMask_None) {
+                            renderer.drawBorderRect(insetRect(preview, 3.0f),
+                                {0.92f, 0.27f, 0.30f, 0.85f}, 1.0f);
+                        } else {
+                            ayt::math::FVector4 shadow = unpackPreviewColor(
+                                doc.shadowColor());
+                            shadow.w = std::max(shadow.w, 0.48f);
+                            drawShadowMask(renderer, preview,
+                                *cell.shadowMask, shadow);
+                        }
+                    }
                     renderer.drawBorderRect(preview,
                         cell.terrainId != 0u
                             ? ayt::math::FVector4{0.57f, 0.86f, 0.53f, 1.0f}

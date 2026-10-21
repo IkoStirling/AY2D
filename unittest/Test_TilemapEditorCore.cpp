@@ -341,6 +341,62 @@ TEST_CASE(SelectedStampTransformsPreserveTerrainAndUndoAsOneEdit)
     CHECK_INT_EQ(model.document().tileStamp(5u)->cells[0].offsetCol, -4096);
 }
 
+TEST_CASE(SavedStampCapturesPaintsAndRotatesShadowMasks)
+{
+    const char* path = "ay2d_editor_shadow_stamp.aytilemap.json";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 3u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(2u, "Marker"));
+    model.setSelectedTileId(2u);
+    model.setTool(PaintTool::Pencil);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.document().paintShadow(0u, 0u, ShadowMask_TopLeft));
+    CHECK_TRUE(model.document().paintShadow(1u, 0u, ShadowMask_BottomRight));
+    CHECK_TRUE(model.setSelection(0u, 0u, 1u, 0u));
+    CHECK_TRUE(model.saveSelectionAsStamp(5u, "Shaded pair"));
+    const TileStampDefinition* stamp = model.document().tileStamp(5u);
+    CHECK_NOT_NULL(stamp);
+    CHECK_INT_EQ(stamp->cells.size(), 2u);
+    CHECK_TRUE(stamp->cells[0].shadowMask == ShadowMask_TopLeft);
+    CHECK_TRUE(stamp->cells[1].shadowMask == ShadowMask_BottomRight);
+    CHECK_INT_EQ(stamp->cells[1].tileId, 0u);
+
+    CHECK_TRUE(model.document().paintShadow(1u, 2u, ShadowMask_TopRight));
+    model.setTool(PaintTool::Stamp);
+    CHECK_TRUE(model.applyAt(0u, 2u));
+    CHECK_INT_EQ(model.document().tileAt(0u, 2u), 2u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 2u), ShadowMask_TopLeft);
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 2u), ShadowMask_BottomRight);
+
+    TileStampDefinition legacy;
+    legacy.stampId = 6u;
+    legacy.name = "Legacy";
+    legacy.cells = {{0, 0, 2u}};
+    CHECK_TRUE(model.setTileStamp(legacy));
+    CHECK_TRUE(model.document().paintShadow(2u, 2u, ShadowMask_TopLeft));
+    CHECK_TRUE(model.document().paintStamp(2u, 2u, 6u) > 0u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 2u), ShadowMask_TopLeft);
+    TileStampDefinition clear = legacy;
+    clear.stampId = 7u;
+    clear.name = "Clear shadow";
+    clear.cells[0].shadowMask = ShadowMask_None;
+    CHECK_TRUE(model.setTileStamp(clear));
+    CHECK_TRUE(model.document().paintStamp(2u, 2u, 7u) > 0u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 2u), ShadowMask_None);
+    CHECK_TRUE(model.setSelectedStampId(5u));
+    CHECK_TRUE(model.rotateSelectedStampClockwise());
+    stamp = model.document().tileStamp(5u);
+    CHECK_TRUE(stamp->cells[0].shadowMask == ShadowMask_TopRight);
+    CHECK_TRUE(stamp->cells[1].shadowMask == ShadowMask_BottomLeft);
+    CHECK_TRUE(model.save(path));
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_TRUE(loaded.tileStamp(5u)->cells[0].shadowMask
+        == ShadowMask_TopRight);
+    CHECK_FALSE(loaded.tileStamp(6u)->cells[0].shadowMask.has_value());
+    std::remove(path);
+}
+
 TEST_CASE(DuplicateAndRenameSavedStampPreservesSemanticCells)
 {
     const char* path = "ay2d_editor_copied_stamp.aytilemap.json";

@@ -5632,4 +5632,23 @@ positions and quadrant directions; no author schema changes.
 
 ---
 
+### 13.78 Saved Stamp shadow quadrants (2026-10-22)
+
+`TileStampCell` now carries an optional four-quadrant shadow mask. Capturing a
+map selection records the shared shadow mask for each retained cell, including
+zero so a pasted Stamp can explicitly clear target shadow. A shadow-only cell
+with the default tile is retained even when ordinary empty tiles are skipped.
+An absent mask retains the old Stamp behavior: painting never touches shadow
+data. Flip/rotation remaps both offsets and quadrant directions; hover shows
+the proposed quadrant fill or clear. `paintStamp` updates tile/terrain and
+shadow as one edit and refreshes terrain only when tile provenance changes.
+
+Native author JSON uses an optional `shadowMask` field. Tiled AY editor
+metadata uses version 3 when any Stamp cell carries a mask, including zero;
+versions 1 and 2 remain readable and preserve their no-shadow semantics.
+Malformed masks or a shadow field in an older metadata version reject the
+import transaction. No cooked Tilemap or runtime resource field changes.
+
+---
+
 ### 13.X Future versions (template)
