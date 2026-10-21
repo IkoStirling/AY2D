@@ -284,6 +284,11 @@ bool TilemapEditorSession::attach(ayt::ui::UIManager& ui)
         setStatus(out.str());
     });
     _canvas->setOnTilePicked([this](uint32_t tileId) { selectTile(tileId); });
+    _canvas->setOnShadowMaskPicked([this](uint8_t mask) {
+        syncToolButtons();
+        syncCanvasHeader();
+        setStatus(L"Picked shadow mask: " + shadowBrushLabel(mask));
+    });
     _canvas->setOnColorSampled([this](const ayt::math::FVector4& color) {
         if (_colorPicker != nullptr) {
             _colorPicker->sampleColor(color);

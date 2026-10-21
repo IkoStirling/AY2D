@@ -47,6 +47,9 @@ public:
     void setOnTilePicked(std::function<void(uint32_t)> callback) {
         _onTilePicked = std::move(callback);
     }
+    void setOnShadowMaskPicked(std::function<void(uint8_t)> callback) {
+        _onShadowMaskPicked = std::move(callback);
+    }
     void setOnViewChanged(std::function<void(float)> callback) {
         _onViewChanged = std::move(callback);
     }
@@ -113,6 +116,7 @@ private:
     std::function<void()> _onEdited;
     std::function<void(TileCell)> _onHoverChanged;
     std::function<void(uint32_t)> _onTilePicked;
+    std::function<void(uint8_t)> _onShadowMaskPicked;
     std::function<void(float)> _onViewChanged;
     std::function<void(const ayt::math::FVector4&)> _onColorSampled;
 };

@@ -5682,6 +5682,9 @@ The standalone editor also has an inclusive, map-clipped shadow rectangle.
 It changes only mask bytes that differ from the selected value, previews the
 drag bounds, and commits the whole region as one undo step. Choosing another
 quadrant mask in the selector preserves the active fill or rectangle mode.
+Right-clicking an in-bounds cell while any shadow mode is active samples that
+cell's current mask into the selector without editing the map or leaving the
+active mode. Other tools keep right-click Tile ID sampling.
 
 ---
 
