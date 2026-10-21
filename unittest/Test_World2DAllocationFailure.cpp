@@ -3,6 +3,7 @@
 #include <AY2D/TilemapCollisionAdapter.h>
 #include <AY2DEditor/TilemapDocument.h>
 #include <AY2D/SpriteCulling.h>
+#include <AY2D/Tilemap.h>
 
 #include <atomic>
 #include <cstdio>
@@ -179,6 +180,63 @@ int main()
     if (emptyDraws.size() != 1u) {
         std::puts("Sprite output allocation retry failed");
         return 19;
+    }
+    ayt::ay2d::Tilemap single;
+    single.cols = single.rows = 4u;
+    single.defaultTileId = 2u;
+    allocationsBeforeFailure.store(0);
+    single.setTile(ayt::ay2d::TileCoord{1, 1}, 7u);
+    if (!single.tileIds16.empty() || single.getTile(ayt::ay2d::TileCoord{1, 1}) != 2u
+        || single.counters.tiles_resident.load() != 0u
+        || single.counters.tiles_mutated.load() != 0u) {
+        std::puts("Single tile allocation failure changed the map");
+        return 20;
+    }
+    single.setTile(ayt::ay2d::TileCoord{1, 1}, 7u);
+    if (single.getTile(ayt::ay2d::TileCoord{1, 1}) != 7u
+        || single.getTile(ayt::ay2d::TileCoord{0, 0}) != 2u) {
+        std::puts("Single tile allocation retry failed");
+        return 21;
+    }
+
+    ayt::ay2d::Tilemap ranged;
+    ranged.cols = ranged.rows = 4u;
+    ranged.defaultTileId = 3u;
+    const ayt::ay2d::TileRect area{1, 1, 3, 3};
+    allocationsBeforeFailure.store(0);
+    if (ayt::ay2d::setTileRange(ranged, area, 9u)
+        || !ranged.tileIds16.empty()
+        || ranged.counters.tiles_mutated.load() != 0u) {
+        std::puts("Range allocation failure changed the map");
+        return 22;
+    }
+    if (!ayt::ay2d::setTileRange(ranged, area, 9u)
+        || ranged.getTile(ayt::ay2d::TileCoord{1, 1}) != 9u
+        || ranged.getTile(ayt::ay2d::TileCoord{0, 0}) != 3u) {
+        std::puts("Range allocation retry failed");
+        return 23;
+    }
+
+    ayt::ay2d::Tilemap copySource;
+    copySource.cols = copySource.rows = 4u;
+    copySource.mode = ayt::ay2d::TileIdPackMode::Wide32;
+    copySource.setTile(ayt::ay2d::TileCoord{0, 0}, 100000u);
+    ayt::ay2d::Tilemap copyDestination;
+    copyDestination.cols = copyDestination.rows = 4u;
+    copyDestination.mode = ayt::ay2d::TileIdPackMode::Wide32;
+    allocationsBeforeFailure.store(0);
+    if (ayt::ay2d::copyTileRange(copyDestination,
+            {1, 1, 2, 2}, copySource, {0, 0})
+        || !copyDestination.tileIds32.empty()
+        || copyDestination.counters.tiles_mutated.load() != 0u) {
+        std::puts("Copy allocation failure changed the destination");
+        return 24;
+    }
+    if (!ayt::ay2d::copyTileRange(copyDestination,
+            {1, 1, 2, 2}, copySource, {0, 0})
+        || copyDestination.getTile(ayt::ay2d::TileCoord{1, 1}) != 100000u) {
+        std::puts("Copy allocation retry failed");
+        return 25;
     }
     std::puts("World2D allocation failure checks passed");
     return 0;

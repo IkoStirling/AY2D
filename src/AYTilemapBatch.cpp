@@ -27,32 +27,38 @@ namespace ayt::ay2d {
 namespace {
 
 // Lazily size the storage to `expected` cells, mirroring `setTile`'s
-// first-write path (design.md §14.2 + R-3D.4). Returns true iff
-// this call grew the storage (i.e. fired the lazy-fill).
-//
-// Out parameter `outExpected` always echoes the requested expected
-// slot count (cols * rows) so the caller can later bump
-// `tiles_resident` to the same value with a single store.
+// first-write path (design.md §14.2 + R-3D.4). Returns false on
+// allocation failure before any tile write; `grewStorage` reports
+// whether a successful call materialized the grid.
 bool ensureFirstWriteLazyFill(Tilemap& t,
                              size_t   expected,
                              uint32_t fillNarrow16,
-                             uint32_t fillWide32) noexcept {
-    bool grewStorage = false;
+                             uint32_t fillWide32,
+                             bool&    grewStorage) noexcept {
+    grewStorage = false;
     if (t.mode == TileIdPackMode::Narrow16) {
         if (t.tileIds16.size() != expected) {
             const uint16_t fill = (fillNarrow16 > 0xFFFFu)
                 ? uint16_t{0}
                 : static_cast<uint16_t>(fillNarrow16);
-            t.tileIds16.assign(expected, fill);
+            try {
+                t.tileIds16.assign(expected, fill);
+            } catch (...) {
+                return false;
+            }
             grewStorage = true;
         }
     } else {
         if (t.tileIds32.size() != expected) {
-            t.tileIds32.assign(expected, fillWide32);
+            try {
+                t.tileIds32.assign(expected, fillWide32);
+            } catch (...) {
+                return false;
+            }
             grewStorage = true;
         }
     }
-    return grewStorage;
+    return true;
 }
 
 // Bump the per-tilemap counters after a successful batch write.
@@ -115,8 +121,9 @@ bool setTileRange(Tilemap& t, TileRect r, uint32_t tileId) noexcept {
         ? (t.defaultTileId > 0xFFFFu ? uint32_t{0} : t.defaultTileId)
         : t.defaultTileId;
 
-    const bool grewStorage = ensureFirstWriteLazyFill(
-        t, expected, fill, fill);
+    bool grewStorage = false;
+    if (!ensureFirstWriteLazyFill(t, expected, fill, fill, grewStorage))
+        return false;
 
     if (t.mode == TileIdPackMode::Narrow16) {
         const uint16_t id16 = static_cast<uint16_t>(tileId);
@@ -217,8 +224,9 @@ bool copyTileRange(Tilemap&       dst,
     const uint32_t fill = dst.mode == TileIdPackMode::Narrow16
         ? (dst.defaultTileId > 0xFFFFu ? uint32_t{0} : dst.defaultTileId)
         : dst.defaultTileId;
-    const bool grewStorage = ensureFirstWriteLazyFill(
-        dst, dExpected, fill, fill);
+    bool grewStorage = false;
+    if (!ensureFirstWriteLazyFill(dst, dExpected, fill, fill, grewStorage))
+        return false;
 
     for (int64_t row = readY0; row < readY1; ++row) {
         const int64_t dRow = row + dShiftRow;

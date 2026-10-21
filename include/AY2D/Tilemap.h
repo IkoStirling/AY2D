@@ -105,8 +105,8 @@ struct Tilemap {
     // -----------------------------------------------------------------------
 
     // Set the tile-id at (col, row). Out-of-range writes are silently
-    // dropped (no allocation, no exception) — design.md §6.3 defaults
-    // take over for ECS drawability.
+    // dropped. A failed first-write allocation also leaves the tile
+    // and counters unchanged; this void/noexcept API cannot report it.
     void setTile(TileCoord cell, uint32_t tileId) noexcept {
         if (cols == 0 || rows == 0) return;
         if (cell.x < 0 || cell.y < 0) return;
@@ -127,13 +127,21 @@ struct Tilemap {
                 const uint16_t fill = (defaultTileId > 0xFFFFu)
                     ? uint16_t{0}
                     : static_cast<uint16_t>(defaultTileId);
-                tileIds16.assign(expected, fill);
+                try {
+                    tileIds16.assign(expected, fill);
+                } catch (...) {
+                    return;
+                }
                 firstWrite = true;
             }
             tileIds16[idx] = static_cast<uint16_t>(tileId);
         } else {
             if (tileIds32.size() != expected) {
-                tileIds32.assign(expected, defaultTileId);
+                try {
+                    tileIds32.assign(expected, defaultTileId);
+                } catch (...) {
+                    return;
+                }
                 firstWrite = true;
             }
             tileIds32[idx] = tileId;
@@ -334,7 +342,8 @@ void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept;
 // is a no-op (returns false, no counter delta). An empty rect
 // (`isEmpty(r) == true`) is also a no-op. Successful writes
 // (matching in-range overlap of ≥1 cell) return true and bump
-// `tiles_mutated` by 1.
+// `tiles_mutated` by 1. First-write allocation failure returns false
+// without changing tiles or counters.
 //
 // Defined in src/AYTilemapBatch.cpp.
 [[nodiscard]] bool setTileRange(Tilemap& t, TileRect r, uint32_t tileId) noexcept;
@@ -342,7 +351,8 @@ void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept;
 // Fill the entire grid with `tileId`. Logically equivalent to
 // `setTileRange(t, gridRect(t), tileId)`; exists as a separate
 // symbol so editor paint can express the intent directly. Always
-// one mutation event when the grid is sized and non-empty.
+// one mutation event when the grid is sized and non-empty, unless
+// first-write allocation fails (void/noexcept: then it is a no-op).
 //
 // Defined in src/AYTilemapBatch.cpp.
 void fillTile(Tilemap& t, uint32_t tileId) noexcept;
@@ -353,7 +363,8 @@ void fillTile(Tilemap& t, uint32_t tileId) noexcept;
 // copied. Width-mismatch (`src.mode != dst.mode`) is a contract
 // violation that returns false without writing or bumping counters
 // (mirrors `loadChunkFromSource` F-18 / §11.3). Successful copies
-// (matching mode + ≥1 cell) bump `tiles_mutated` by 1.
+// (matching mode + ≥1 cell) bump `tiles_mutated` by 1. First-write
+// allocation failure returns false without changing the destination.
 //
 // Defined in src/AYTilemapBatch.cpp.
 [[nodiscard]] bool copyTileRange(Tilemap&       dst,

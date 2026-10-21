@@ -5764,4 +5764,18 @@ production AYEntity Sprite render system.
 
 ---
 
+### 13.87 Tilemap first-write allocation failure (2026-10-22)
+
+`Tilemap::setTile` and the batch write/copy helpers perform lazy full-grid
+allocation inside `noexcept` functions. A failed vector assignment previously
+terminated the process. Those paths now catch allocation failure before tile
+writes: `setTile`/`fillTile` leave the map unchanged, while `setTileRange` and
+`copyTileRange` return false. Counters remain unchanged and a retry can write
+the same region. The void single-cell API cannot distinguish a rejected write
+from success, so callers needing an acknowledged edit should use or introduce
+a result-bearing operation. The fault-injection executable covers single,
+range and copy failures for both tile-id widths.
+
+---
+
 ### 13.X Future versions (template)
