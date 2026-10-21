@@ -1,6 +1,6 @@
 # AY2D
 
-AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正交相机、图集、瓦片动画、碰撞查询和分块流送能力。
+AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正交相机、图集、瓦片动画和碰撞查询。内存分块源可把多个 16×16 地图块按坐标装配进有限的 CPU Tilemap；磁盘异步流送及稀疏常驻仍待实现。
 
 ## 公开接口
 

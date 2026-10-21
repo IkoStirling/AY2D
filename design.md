@@ -5221,4 +5221,26 @@ runtime tile placement and image rendering require their own visual review.
 
 ---
 
+### 13.53 Coordinate-aware CPU chunk assembly (2026-10-22)
+
+The earlier Phase 2 `loadChunkFromSource` swap treated every delivered chunk
+as an entire Tilemap. That made sequential loads overwrite previous cells and
+made `ChunkCoord` ineffective. This revision fixes the finite CPU tool path:
+one chunk is a 16 by 16 row-major tile-ID payload, its coordinate determines
+the destination cell rectangle, and right/top edge chunks clip to the finite
+grid. A valid delivery patches only that rectangle; earlier chunks and edits
+outside it remain intact. The first delivery materializes the finite grid with
+`defaultTileId`, and `tiles_resident` then counts the full dense array.
+
+Mode mismatch, wrong payload width, mixed buffers, wrong delivered coordinate,
+negative/outside chunk coordinates, and allocation failure reject the delivery
+without changing tile storage or counters. The in-memory source retains its
+delivered payload; a malformed chunk may be corrected by a new source or after
+eviction. `loadState` records failure and a later delivery may succeed.
+`Loaded` means the most recent chunk delivery succeeded, not that every map
+chunk has arrived. This does not add disk/network IO or sparse CPU residency:
+production Scene rendering still uses AYEntity/AYResource ownership.
+
+---
+
 ### 13.X Future versions (template)

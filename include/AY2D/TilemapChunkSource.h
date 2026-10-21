@@ -36,10 +36,10 @@ public:
 
     // Try to retrieve a delivered chunk. Returns true iff the chunk
     // is currently cached AND fresh. `out` is only written when the
-    // return is true. The source retains ownership of the popped
-    // payload's underlying buffer (vectors are *moved* into `out`,
-    // so a second `tryGetChunk` call returns false; single-shot
-    // delivery is intentional).
+    // return is true. Delivery ownership is backend-specific: the
+    // in-memory source copies from its retained cache, so repeated
+    // reads work until eviction. An asynchronous source may consume
+    // a completed payload. Callers must not assume either behavior.
     [[nodiscard]] virtual bool tryGetChunk(ChunkCoord coord, ChunkData& out) noexcept = 0;
 
     // Returns true if the chunk is currently held in the source's

@@ -54,7 +54,7 @@ struct Tilemap {
     // Phase 3C (design.md §14): tile-dimension counters.
     // In-AY2D scope; mutated by setTile (first-write + subsequent
     // writes), resizeGrid, clear, and loadChunkFromSource success
-    // path. No-allocation rule: increments are std::atomic
+    // path. Counter updates themselves are std::atomic
     // fetch_add / store with relaxed ordering (counters are
     // telemetry, not sync points). Snapshot via `counters().snapshot()`.
     Ay2DCounters counters;
@@ -276,10 +276,12 @@ struct Tilemap {
     }
 };
 
-// Free function: pump a chunk delivery from `source` into `t`. Lives
-// outside the struct so future non-trivial paths (async pumps,
-// partial-up on width mismatch, dual-source merging) can grow into
-// separate .cpp bodies without churning the header.
+// Free function: patch a delivered 16x16 row-major chunk into a finite
+// Tilemap at `coord * 16`, clipping only at the right/top map edge. Other
+// chunks and cells remain unchanged; the first delivery materializes the
+// dense finite grid with defaultTileId. This is CPU assembly, not sparse IO.
+// Wrong mode/size/coord, outside coords, and allocation failure leave tile
+// storage and counters untouched and set loadState to Failed.
 //
 // Defined in src/AYTilemap.cpp. Returns true iff `t.loadState` ends
 // up as `Loaded`. A Failed / Loading transition may be retried later

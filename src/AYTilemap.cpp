@@ -23,12 +23,25 @@
 #include "AY2D/TileLoadState.h"
 #include "AY2D/TilemapChunkSource.h"
 
+#include <algorithm>
+#include <type_traits>
+
 namespace ayt::ay2d {
 
 bool loadChunkFromSource(Tilemap&             t,
                         ITilemapChunkSource* source,
                         ChunkCoord           coord) noexcept {
     if (source == nullptr) {
+        t.loadState = TileLoadState::Failed;
+        return false;
+    }
+    constexpr uint64_t kChunkSide = 16u;
+    const uint64_t startX = coord.x < 0 ? 0u
+        : static_cast<uint64_t>(coord.x) * kChunkSide;
+    const uint64_t startY = coord.y < 0 ? 0u
+        : static_cast<uint64_t>(coord.y) * kChunkSide;
+    if (coord.x < 0 || coord.y < 0 || t.cols == 0u || t.rows == 0u
+        || startX >= t.cols || startY >= t.rows) {
         t.loadState = TileLoadState::Failed;
         return false;
     }
@@ -63,21 +76,67 @@ bool loadChunkFromSource(Tilemap&             t,
         return false;
     }
 
-    // Width mismatch is a contract violation — do not partial-up.
-    if (chunk.mode != t.mode) {
+    // The source owns a whole 16x16 chunk even at a finite map edge. Validate
+    // before allocating a replacement grid so malformed data cannot partially
+    // overwrite an earlier delivery.
+    constexpr size_t kChunkCells = kChunkSide * kChunkSide;
+    const bool validPayload = chunk.mode == TileIdPackMode::Narrow16
+        ? chunk.tileIds16.size() == kChunkCells && chunk.tileIds32.empty()
+        : chunk.mode == TileIdPackMode::Wide32
+            && chunk.tileIds32.size() == kChunkCells && chunk.tileIds16.empty();
+    if (chunk.mode != t.mode || !validPayload
+        || chunk.coord.x != coord.x || chunk.coord.y != coord.y) {
         source->cancelChunk(handle);
         t.loadState = TileLoadState::Failed;
         return false;
     }
-
-    if (t.mode == TileIdPackMode::Narrow16) {
-        t.tileIds16 = std::move(chunk.tileIds16);
-    } else {
-        t.tileIds32 = std::move(chunk.tileIds32);
+    const size_t expected = static_cast<size_t>(t.cols)
+        * static_cast<size_t>(t.rows);
+    const size_t copyWidth = static_cast<size_t>(std::min<uint64_t>(
+        kChunkSide, t.cols - startX));
+    const size_t copyHeight = static_cast<size_t>(std::min<uint64_t>(
+        kChunkSide, t.rows - startY));
+    const auto apply = [&](auto& current, const auto& incoming,
+                           auto fill) {
+        if (!current.empty() && current.size() != expected) return false;
+        if (expected > current.max_size()) return false;
+        const auto patch = [&](auto& storage) {
+            for (size_t row = 0u; row < copyHeight; ++row) {
+                const size_t destination =
+                    (static_cast<size_t>(startY) + row) * t.cols
+                    + static_cast<size_t>(startX);
+                std::copy_n(incoming.data() + row * kChunkSide,
+                    copyWidth, storage.data() + destination);
+            }
+        };
+        if (current.empty()) {
+            using Storage = std::decay_t<decltype(current)>;
+            Storage next;
+            try {
+                next.assign(expected, fill);
+            } catch (...) {
+                return false;
+            }
+            patch(next);
+            current.swap(next);
+        } else {
+            patch(current);
+        }
+        return true;
+    };
+    const bool applied = t.mode == TileIdPackMode::Narrow16
+        ? apply(t.tileIds16, chunk.tileIds16,
+                t.defaultTileId > 0xffffu ? uint16_t{0}
+                    : static_cast<uint16_t>(t.defaultTileId))
+        : apply(t.tileIds32, chunk.tileIds32, t.defaultTileId);
+    if (!applied) {
+        source->cancelChunk(handle);
+        t.loadState = TileLoadState::Failed;
+        return false;
     }
     t.loadState = TileLoadState::Loaded;
     // Phase 3C (design.md §14.2): successful delivery bumps the
-    // resident count to the new vector size and counts as one
+    // resident count to the finite grid size and counts as one
     // mutation. Failure paths (null source / width mismatch /
     // handle invalid / tryGetChunk returns false) leave both
     // counters untouched — verified by Test_CountersWired.
