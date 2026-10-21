@@ -682,4 +682,61 @@ TEST_SUITE(TileCollisionQuerySuite)
             {8.0f, 8.0f}, {16.0f, 16.0f}).hit);
     }
 
+    TEST_CASE(AdapterAabbSweepAllOrdersFiltersAndRejectsOverflow) {
+        Tilemap map;
+        map.cols = 4u;
+        map.rows = 3u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.setTile(TileCoord{1, 0}, 7u);
+        map.setTile(TileCoord{1, 1}, 8u);
+        map.setTile(TileCoord{2, 1}, 8u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Hazard;
+        map.tileCollisionFlags[8u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        std::vector<TileSweepHit2D> hits;
+
+        CHECK_TRUE(query.sweepAabbAll({0.0f, 8.0f}, {8.0f, 24.0f},
+            {32.0f, 0.0f}, hits));
+        CHECK_INT_EQ(hits.size(), 3u);
+        CHECK_TRUE(hits[0].fraction == 0.25f);
+        CHECK_INT_EQ(hits[0].cell.x, 1);
+        CHECK_INT_EQ(hits[0].cell.y, 0);
+        CHECK_TRUE(hits[0].normal.x == -1.0f);
+        CHECK_TRUE(hits[1].fraction == 0.25f);
+        CHECK_INT_EQ(hits[1].cell.y, 1);
+        CHECK_TRUE(hits[2].fraction == 0.75f);
+        CHECK_INT_EQ(hits[2].cell.x, 2);
+
+        CHECK_TRUE(query.sweepAabbAll({0.0f, 8.0f}, {8.0f, 24.0f},
+            {32.0f, 0.0f}, hits, CollisionFlags::Solid));
+        CHECK_INT_EQ(hits.size(), 2u);
+        CHECK_INT_EQ(hits[0].tileId, 8u);
+        CHECK_TRUE(query.sweepAabbAll({0.0f, 8.0f}, {8.0f, 24.0f},
+            {8.0f, 0.0f}, hits));
+        CHECK_INT_EQ(hits.size(), 2u);
+        CHECK_TRUE(hits[0].fraction == 1.0f);
+        CHECK_TRUE(query.sweepAabbAll({17.0f, 17.0f}, {23.0f, 23.0f},
+            {0.0f, 0.0f}, hits));
+        CHECK_INT_EQ(hits.size(), 1u);
+        CHECK_TRUE(hits[0].fraction == 0.0f);
+        CHECK_TRUE(hits[0].normal.x == 0.0f && hits[0].normal.y == 0.0f);
+        CHECK_TRUE(query.sweepAabbAll({0.0f, 8.0f}, {8.0f, 24.0f},
+            {32.0f, 0.0f}, hits, CollisionFlags::None));
+        CHECK_TRUE(hits.empty());
+
+        CHECK_FALSE(query.sweepAabbAll({0.0f, 8.0f}, {8.0f, 24.0f},
+            {32.0f, 0.0f}, hits, kAnyCollisionFlags, 2u));
+        CHECK_TRUE(hits.empty());
+        CHECK_FALSE(query.sweepAabbAll({0.0f, 8.0f}, {8.0f, 24.0f},
+            {32.0f, 0.0f}, hits, kAnyCollisionFlags, 0u));
+        CHECK_TRUE(hits.empty());
+        CHECK_FALSE(query.sweepAabbAll({0.0f, 8.0f}, {8.0f, 24.0f},
+            {32.0f, 0.0f}, hits, kAnyCollisionFlags, 4097u));
+        CHECK_TRUE(hits.empty());
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        CHECK_FALSE(query.sweepAabbAll({nan, 8.0f}, {8.0f, 24.0f},
+            {32.0f, 0.0f}, hits));
+        CHECK_TRUE(hits.empty());
+    }
+
 TEST_SUITE_END

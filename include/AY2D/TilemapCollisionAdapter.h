@@ -125,6 +125,20 @@ public:
         ayt::math::FVector2 displacement,
         CollisionFlags mask = kAnyCollisionFlags) const noexcept;
 
+    /** Collect every masked cell touched by a moving AABB, ordered by contact
+     * fraction then row/column. Initial strict overlaps have fraction zero;
+     * endpoint contact is included. Valid empty queries return true with an
+     * empty result. Invalid input, maxHits outside 1..4096, overflow or
+     * allocation failure return false and clear out. No collision response.
+     */
+    [[nodiscard]] bool sweepAabbAll(
+        ayt::math::FVector2 worldMin,
+        ayt::math::FVector2 worldMax,
+        ayt::math::FVector2 displacement,
+        std::vector<TileSweepHit2D>& out,
+        CollisionFlags mask = kAnyCollisionFlags,
+        uint32_t maxHits = 256u) const noexcept;
+
     // Re-target the adapter at a different tilemap. The previous
     // tilemap is not modified (this is a pointer swap, not a copy).
     // `nullptr` is rejected — the adapter always references a real

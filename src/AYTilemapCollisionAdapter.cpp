@@ -23,6 +23,7 @@
 #include <cmath>
 #include <limits>
 #include <new>
+#include <stdexcept>
 
 namespace ayt::ay2d {
 
@@ -373,37 +374,41 @@ bool TilemapCollisionQueryAdapter::overlapAabbAll(
     }
 }
 
-TileSweepHit2D TilemapCollisionQueryAdapter::sweepAabb(
+namespace {
+
+template <typename Visitor>
+bool visitAabbSweepCandidates(
+    const Tilemap* map,
     ayt::math::FVector2 worldMin,
     ayt::math::FVector2 worldMax,
     ayt::math::FVector2 displacement,
-    CollisionFlags mask) const noexcept {
-    if (_map == nullptr || _map->tileWidth == 0u || _map->tileHeight == 0u
-        || _map->cols == 0u || _map->rows == 0u
-        || _map->cols > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
-        || _map->rows > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
-        || !std::isfinite(_map->cellOrigin.x)
-        || !std::isfinite(_map->cellOrigin.y)
+    CollisionFlags mask, Visitor&& visit) {
+    if (map == nullptr || map->tileWidth == 0u || map->tileHeight == 0u
+        || map->cols == 0u || map->rows == 0u
+        || map->cols > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
+        || map->rows > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
+        || !std::isfinite(map->cellOrigin.x)
+        || !std::isfinite(map->cellOrigin.y)
         || !std::isfinite(worldMin.x) || !std::isfinite(worldMin.y)
         || !std::isfinite(worldMax.x) || !std::isfinite(worldMax.y)
         || !std::isfinite(displacement.x) || !std::isfinite(displacement.y)
-        || worldMax.x <= worldMin.x || worldMax.y <= worldMin.y) return {};
+        || worldMax.x <= worldMin.x || worldMax.y <= worldMin.y) return false;
     const CollisionFlags activeMask = mask & kAnyCollisionFlags;
-    if (activeMask == CollisionFlags::None) return {};
+    if (activeMask == CollisionFlags::None) return true;
 
     const double minX = worldMin.x, minY = worldMin.y;
     const double maxX = worldMax.x, maxY = worldMax.y;
     const double dx = displacement.x, dy = displacement.y;
-    const double originX = _map->cellOrigin.x, originY = _map->cellOrigin.y;
-    const double width = _map->tileWidth, height = _map->tileHeight;
-    const double gridMaxX = originX + static_cast<double>(_map->cols) * width;
-    const double gridMaxY = originY + static_cast<double>(_map->rows) * height;
+    const double originX = map->cellOrigin.x, originY = map->cellOrigin.y;
+    const double width = map->tileWidth, height = map->tileHeight;
+    const double gridMaxX = originX + static_cast<double>(map->cols) * width;
+    const double gridMaxY = originY + static_cast<double>(map->rows) * height;
     const double broadMinX = (std::min)(minX, minX + dx);
     const double broadMinY = (std::min)(minY, minY + dy);
     const double broadMaxX = (std::max)(maxX, maxX + dx);
     const double broadMaxY = (std::max)(maxY, maxY + dy);
     if (broadMaxX < originX || broadMaxY < originY
-        || broadMinX > gridMaxX || broadMinY > gridMaxY) return {};
+        || broadMinX > gridMaxX || broadMinY > gridMaxY) return true;
 
     // One-cell padding retains exact boundary contact at t=0 or t=1.
     // Clamp in double before narrowing so distant finite inputs stay safe.
@@ -419,20 +424,18 @@ TileSweepHit2D TilemapCollisionQueryAdapter::sweepAabb(
         return static_cast<int32_t>((std::max)(0.0,
             (std::min)(index, static_cast<double>(count - 1u))));
     };
-    const int32_t x0 = lowCell(broadMinX, originX, width, _map->cols);
-    const int32_t x1 = highCell(broadMaxX, originX, width, _map->cols);
-    const int32_t y0 = lowCell(broadMinY, originY, height, _map->rows);
-    const int32_t y1 = highCell(broadMaxY, originY, height, _map->rows);
+    const int32_t x0 = lowCell(broadMinX, originX, width, map->cols);
+    const int32_t x1 = highCell(broadMaxX, originX, width, map->cols);
+    const int32_t y0 = lowCell(broadMinY, originY, height, map->rows);
+    const int32_t y1 = highCell(broadMaxY, originY, height, map->rows);
     const double infinity = (std::numeric_limits<double>::infinity)();
-    double bestT = infinity;
-    TileSweepHit2D best{};
 
     for (int64_t row = y0; row <= y1; ++row) {
         for (int64_t col = x0; col <= x1; ++col) {
             const TileCoord cell{static_cast<int32_t>(col),
                                  static_cast<int32_t>(row)};
             const CollisionFlags flags = static_cast<CollisionFlags>(
-                _map->flagsAtRaw(cell));
+                map->flagsAtRaw(cell));
             if ((flags & activeMask) == CollisionFlags::None) continue;
 
             const double tileMinX = originX + static_cast<double>(col) * width;
@@ -471,24 +474,81 @@ TileSweepHit2D TilemapCollisionQueryAdapter::sweepAabb(
             const double entry = (std::max)(entryX, entryY);
             const double exit = (std::min)(exitX, exitY);
             const double t = initialOverlap ? 0.0 : entry;
-            if ((!initialOverlap && (t < 0.0 || t > 1.0 || t > exit || exit < 0.0))
-                || t >= bestT) continue;
+            if (!initialOverlap && (t < 0.0 || t > 1.0 || t > exit || exit < 0.0))
+                continue;
             const double centerX = (minX + maxX) * 0.5 + dx * t;
             const double centerY = (minY + maxY) * 0.5 + dy * t;
             if (std::fabs(centerX) > (std::numeric_limits<float>::max)()
                 || std::fabs(centerY) > (std::numeric_limits<float>::max)()) continue;
-            bestT = t;
-            best.hit = true;
-            best.fraction = static_cast<float>(t);
-            best.cell = cell;
-            best.tileId = _map->getTile(cell);
-            best.flags = flags;
-            best.center = {static_cast<float>(centerX), static_cast<float>(centerY)};
-            best.normal = initialOverlap ? ayt::math::FVector2{}
+            TileSweepHit2D hit;
+            hit.hit = true;
+            hit.fraction = static_cast<float>(t);
+            hit.cell = cell;
+            hit.tileId = map->getTile(cell);
+            hit.flags = flags;
+            hit.center = {static_cast<float>(centerX), static_cast<float>(centerY)};
+            hit.normal = initialOverlap ? ayt::math::FVector2{}
                 : (entryX >= entryY ? normalX : normalY);
+            if (!visit(hit)) return true;
         }
     }
+    return true;
+}
+
+} // namespace
+
+TileSweepHit2D TilemapCollisionQueryAdapter::sweepAabb(
+    ayt::math::FVector2 worldMin,
+    ayt::math::FVector2 worldMax,
+    ayt::math::FVector2 displacement,
+    CollisionFlags mask) const noexcept {
+    TileSweepHit2D best{};
+    (void)visitAabbSweepCandidates(_map, worldMin, worldMax, displacement,
+        mask, [&best](const TileSweepHit2D& hit) noexcept {
+            if (!best.hit || hit.fraction < best.fraction) best = hit;
+            return true;
+        });
     return best;
+}
+
+bool TilemapCollisionQueryAdapter::sweepAabbAll(
+    ayt::math::FVector2 worldMin,
+    ayt::math::FVector2 worldMax,
+    ayt::math::FVector2 displacement,
+    std::vector<TileSweepHit2D>& out,
+    CollisionFlags mask, uint32_t maxHits) const noexcept {
+    out.clear();
+    if (maxHits == 0u || maxHits > 4096u) return false;
+    bool overflow = false;
+    try {
+        const bool valid = visitAabbSweepCandidates(_map, worldMin, worldMax,
+            displacement, mask,
+            [&out, maxHits, &overflow](const TileSweepHit2D& hit) {
+                if (out.size() == maxHits) {
+                    overflow = true;
+                    return false;
+                }
+                out.push_back(hit);
+                return true;
+            });
+        if (!valid || overflow) {
+            out.clear();
+            return false;
+        }
+        std::sort(out.begin(), out.end(),
+            [](const TileSweepHit2D& a, const TileSweepHit2D& b) noexcept {
+                if (a.fraction != b.fraction) return a.fraction < b.fraction;
+                if (a.cell.y != b.cell.y) return a.cell.y < b.cell.y;
+                return a.cell.x < b.cell.x;
+            });
+        return true;
+    } catch (const std::bad_alloc&) {
+        out.clear();
+        return false;
+    } catch (const std::length_error&) {
+        out.clear();
+        return false;
+    }
 }
 
 } // namespace ayt::ay2d

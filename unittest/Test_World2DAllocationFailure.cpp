@@ -1,5 +1,6 @@
 #include <AY2D/World2D.h>
 #include <AY2D/World2DSnapshot.h>
+#include <AY2D/TilemapCollisionAdapter.h>
 
 #include <atomic>
 #include <cstdio>
@@ -73,6 +74,24 @@ int main()
         || snapshot.entries[0].handle != accepted) {
         std::puts("Snapshot retry failed");
         return 5;
+    }
+    ayt::ay2d::Tilemap map;
+    map.cols = map.rows = 2u;
+    map.tileWidth = map.tileHeight = 16u;
+    map.setTile(ayt::ay2d::TileCoord{1, 0}, 7u);
+    map.tileCollisionFlags[7u] = ayt::ay2d::CollisionFlags::Solid;
+    ayt::ay2d::TilemapCollisionQueryAdapter query(map);
+    std::vector<ayt::ay2d::TileSweepHit2D> contacts;
+    allocationsBeforeFailure.store(0);
+    if (query.sweepAabbAll({0.0f, 0.0f}, {8.0f, 8.0f},
+            {8.0f, 0.0f}, contacts) || !contacts.empty()) {
+        std::puts("Sweep allocation failure leaked partial contacts");
+        return 6;
+    }
+    if (!query.sweepAabbAll({0.0f, 0.0f}, {8.0f, 8.0f},
+            {8.0f, 0.0f}, contacts) || contacts.size() != 1u) {
+        std::puts("Sweep allocation failure blocked retry");
+        return 7;
     }
     std::puts("World2D allocation failure checks passed");
     return 0;
