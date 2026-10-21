@@ -182,6 +182,51 @@ bool TilemapDocument::resize(uint32_t cols, uint32_t rows,
     return true;
 }
 
+bool TilemapDocument::shift(int32_t deltaCols, int32_t deltaRows)
+{
+    if (_state.cols == 0u || _state.rows == 0u
+        || (deltaCols == 0 && deltaRows == 0)
+        || static_cast<int64_t>(deltaCols) <= -static_cast<int64_t>(_state.cols)
+        || static_cast<int64_t>(deltaCols) >= static_cast<int64_t>(_state.cols)
+        || static_cast<int64_t>(deltaRows) <= -static_cast<int64_t>(_state.rows)
+        || static_cast<int64_t>(deltaRows) >= static_cast<int64_t>(_state.rows)) {
+        return false;
+    }
+    Snapshot next = _state;
+    const size_t cellCount = static_cast<size_t>(_state.cols) * _state.rows;
+    next.shadowMasks.assign(cellCount, ShadowMask_None);
+    for (TilemapLayer& layer : next.layers) {
+        layer.tiles.assign(cellCount, _state.defaultTileId);
+        layer.terrainIds.assign(cellCount, 0u);
+    }
+    for (uint32_t row = 0u; row < _state.rows; ++row) {
+        for (uint32_t col = 0u; col < _state.cols; ++col) {
+            const int64_t targetCol = static_cast<int64_t>(col) + deltaCols;
+            const int64_t targetRow = static_cast<int64_t>(row) + deltaRows;
+            if (targetCol < 0 || targetRow < 0
+                || targetCol >= _state.cols || targetRow >= _state.rows) {
+                continue;
+            }
+            const size_t source = indexOf(col, row);
+            const size_t target = static_cast<size_t>(targetRow) * _state.cols
+                + static_cast<size_t>(targetCol);
+            next.shadowMasks[target] = _state.shadowMasks[source];
+            for (size_t layerIndex = 0u; layerIndex < next.layers.size(); ++layerIndex) {
+                next.layers[layerIndex].tiles[target] =
+                    _state.layers[layerIndex].tiles[source];
+                next.layers[layerIndex].terrainIds[target] =
+                    _state.layers[layerIndex].terrainIds[source];
+            }
+        }
+    }
+    _state = std::move(next);
+    for (size_t layer = 0u; layer < _state.layers.size(); ++layer) {
+        refreshTerrains(layer);
+    }
+    _dirty = true;
+    return true;
+}
+
 bool TilemapDocument::setActiveLayer(size_t index) noexcept
 {
     if (index >= _state.layers.size()) {

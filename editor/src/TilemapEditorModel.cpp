@@ -717,6 +717,14 @@ bool TilemapEditorModel::resizeMap(uint32_t cols, uint32_t rows,
     return true;
 }
 
+bool TilemapEditorModel::shiftMap(int32_t deltaCols, int32_t deltaRows)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (!_document.shift(deltaCols, deltaRows)) return false;
+    clearSelection();
+    return commitSnapshot(before);
+}
+
 bool TilemapEditorModel::setCollisionFlags(uint32_t tileId, uint32_t flags)
 {
     const TilemapDocument::Snapshot before = _document.snapshot();

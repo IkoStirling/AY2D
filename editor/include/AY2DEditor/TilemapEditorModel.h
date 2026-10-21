@@ -159,6 +159,7 @@ public:
     bool resizeMap(uint32_t cols, uint32_t rows,
                    uint32_t tileWidth, uint32_t tileHeight,
                    uint32_t defaultTileId);
+    bool shiftMap(int32_t deltaCols, int32_t deltaRows);
     bool setCollisionFlags(uint32_t tileId, uint32_t flags);
     bool setAnimation(uint32_t tileId, std::vector<TileAnimationFrame> frames);
     [[nodiscard]] uint32_t animationPreviewTileId(

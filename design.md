@@ -5604,4 +5604,18 @@ response; callers can resolve each returned cell to its tile ID separately.
 
 ---
 
+### 13.76 Whole-map cell shift (2026-10-22)
+
+The standalone editor accepts signed whole-cell X/Y offsets to translate
+every authoring layer and the shared shadow mask at once. A shifted-out cell
+is clipped, while newly exposed cells use the document default tile and have
+no terrain provenance or shadow. The move preserves tile assets, layer order,
+visibility, collision data and Stamp definitions. After copying the source
+state into a new snapshot, it refreshes terrain variants at the new borders
+and commits one undo step. A zero offset or one that removes an entire axis is
+rejected. Allocation failure during preparation leaves the source document
+unchanged. The author file schema is unchanged.
+
+---
+
 ### 13.X Future versions (template)

@@ -425,6 +425,68 @@ TEST_CASE(ReplaceManualTilesStaysOnActiveLayerAndKeepsTerrain)
     CHECK_INT_EQ(model.document().tileAtLayer(0u, 2u, 0u), 3u);
 }
 
+TEST_CASE(ShiftMapMovesLayersTerrainAndShadowsWithOneUndo)
+{
+    const char* path = "ay2d_editor_shifted_map.aytilemap.json";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(4u, 3u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(2u, "Ground"));
+    CHECK_TRUE(model.ensureTileAsset(3u, "Object"));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Path";
+    terrain.fallbackTileId = 2u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    model.setSelectedTileId(2u);
+    model.setTool(PaintTool::Pencil);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    model.setSelectedTerrainId(7u);
+    model.setTool(PaintTool::Terrain);
+    CHECK_TRUE(model.applyAt(1u, 1u));
+    CHECK_TRUE(model.setSelectedShadowMask(ShadowMask_All));
+    model.setTool(PaintTool::Shadow);
+    CHECK_TRUE(model.applyAt(2u, 0u));
+    CHECK_TRUE(model.addLayer("Objects"));
+    CHECK_TRUE(model.setActiveLayer(1u));
+    model.setSelectedTileId(3u);
+    model.setTool(PaintTool::Pencil);
+    CHECK_TRUE(model.applyAt(1u, 0u));
+    CHECK_TRUE(model.applyAt(3u, 1u));
+    CHECK_TRUE(model.setSelection(0u, 0u, 1u, 1u));
+
+    CHECK_FALSE(model.shiftMap(0, 0));
+    CHECK_FALSE(model.shiftMap(4, 0));
+    CHECK_FALSE(model.shiftMap(0, -3));
+    CHECK_TRUE(model.shiftMap(1, 1));
+    CHECK_FALSE(model.selection().valid);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 1u, 1u), 2u);
+    CHECK_INT_EQ(model.document().terrainAtLayer(0u, 2u, 2u), 7u);
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 2u, 2u), 2u);
+    CHECK_INT_EQ(model.document().tileAtLayer(1u, 2u, 1u), 3u);
+    CHECK_INT_EQ(model.document().tileAtLayer(1u, 3u, 2u), 0u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(3u, 1u), ShadowMask_All);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 0u), ShadowMask_None);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 2u);
+    CHECK_INT_EQ(model.document().terrainAtLayer(0u, 1u, 1u), 7u);
+    CHECK_INT_EQ(model.document().tileAtLayer(1u, 3u, 1u), 3u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 0u), ShadowMask_All);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().terrainAtLayer(0u, 2u, 2u), 7u);
+    CHECK_TRUE(model.save(path));
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_INT_EQ(loaded.tileAtLayer(1u, 2u, 1u), 3u);
+    CHECK_INT_EQ(loaded.terrainAtLayer(0u, 2u, 2u), 7u);
+    CHECK_INT_EQ(loaded.shadowMaskAt(3u, 1u), ShadowMask_All);
+    std::remove(path);
+    CHECK_TRUE(model.shiftMap(-1, -1));
+    CHECK_INT_EQ(model.document().tileAtLayer(0u, 0u, 0u), 2u);
+    CHECK_INT_EQ(model.document().terrainAtLayer(0u, 1u, 1u), 7u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 0u), ShadowMask_All);
+    CHECK_INT_EQ(model.document().tileAtLayer(1u, 3u, 1u), 0u);
+}
+
 TEST_CASE(TileShadowMasksAreIndependentPersistedAndUndoable)
 {
     const char* path = "ay2d_editor_shadows.aytilemap.json";

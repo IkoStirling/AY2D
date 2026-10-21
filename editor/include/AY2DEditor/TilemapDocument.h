@@ -189,6 +189,11 @@ public:
     bool resize(uint32_t cols, uint32_t rows,
                 uint32_t tileWidth, uint32_t tileHeight,
                 uint32_t defaultTileId);
+    // Translate every layer and the shared shadow mask by whole cells.
+    // Cells shifted outside the canvas are clipped; exposed cells use the
+    // default tile and no terrain/shadow provenance. A zero or full-canvas
+    // shift is rejected. Existing state remains intact on allocation failure.
+    bool shift(int32_t deltaCols, int32_t deltaRows);
     bool load(const std::string& path, std::string* error = nullptr);
     bool save(const std::string& path = {}, std::string* error = nullptr);
 

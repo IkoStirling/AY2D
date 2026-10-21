@@ -608,6 +608,7 @@ void TilemapEditorSession::wireChrome()
             ? L"Shadow mask shown" : L"Shadow mask hidden");
     });
     bind("btn_apply_map", [this]() { applyMapSettings(); });
+    bind("btn_shift_map", [this]() { shiftMapFromFields(); });
     bind("btn_apply_shadow_color", [this]() {
         const uint32_t color = readUInt(
             "prop_shadow_color", _model.document().shadowColor());
@@ -1168,6 +1169,37 @@ void TilemapEditorSession::applyMapSettings()
     syncAll();
     _canvas->frameDocument();
     setStatus(L"Map settings applied; overlapping cells preserved");
+}
+
+void TilemapEditorSession::shiftMapFromFields()
+{
+    const auto parseOffset = [this](const char* id, int32_t& result) {
+        const auto* input = dynamic_cast<ayt::ui::TextInput*>(_ui->findById(id));
+        if (input == nullptr) return false;
+        try {
+            size_t parsed = 0u;
+            const long long value = std::stoll(input->getText(), &parsed, 10);
+            if (parsed != input->getText().size()
+                || value < (std::numeric_limits<int32_t>::min)()
+                || value > (std::numeric_limits<int32_t>::max)()) return false;
+            result = static_cast<int32_t>(value);
+            return true;
+        } catch (...) {
+            return false;
+        }
+    };
+    int32_t deltaCols = 0, deltaRows = 0;
+    if (!parseOffset("prop_shift_x", deltaCols)
+        || !parseOffset("prop_shift_y", deltaRows)) {
+        setStatus(L"Enter whole-cell X and Y shifts");
+        return;
+    }
+    if (!_model.shiftMap(deltaCols, deltaRows)) {
+        setStatus(L"Shift must be smaller than the map and nonzero");
+        return;
+    }
+    syncAll();
+    setStatus(L"All layers and shadows shifted; clipped edges can be undone");
 }
 
 void TilemapEditorSession::applyCollision()

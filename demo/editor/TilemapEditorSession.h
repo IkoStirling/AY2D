@@ -98,6 +98,7 @@ private:
     void wireChrome();
     void newFromFields();
     void applyMapSettings();
+    void shiftMapFromFields();
     void applyCollision();
     void applyAnimation();
     void addAnimationFrame();

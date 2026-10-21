@@ -435,6 +435,14 @@
                     ]
                   },
                   { "type": "Button", "id": "btn_apply_map", "style": "__tme_command", "text": "Apply map settings", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "lbl_shift_hint", "style": "__tme_muted", "text": "Shift all layers; cells at edges are clipped", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "HBox", "id": "row_shift_map", "size": { "h": 30 }, "slot": { "height": 30 }, "spacing": 5, "children": [
+                    { "type": "TextLabel", "id": "lbl_shift_x", "style": "__tme_label", "text": "X", "size": { "w": 22, "h": 30 }, "slot": { "width": 22 } },
+                    { "type": "TextInput", "id": "prop_shift_x", "style": "__tme_input", "text": "0", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } },
+                    { "type": "TextLabel", "id": "lbl_shift_y", "style": "__tme_label", "text": "Y", "size": { "w": 22, "h": 30 }, "slot": { "width": 22 } },
+                    { "type": "TextInput", "id": "prop_shift_y", "style": "__tme_input", "text": "0", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } },
+                    { "type": "Button", "id": "btn_shift_map", "style": "__tme_command", "text": "Shift", "size": { "w": 64, "h": 30 }, "slot": { "width": 64 } }
+                  ] },
                   { "type": "TextLabel", "id": "lbl_shadow_color", "style": "__tme_label", "text": "Shadow RGBA  ·  decimal or 0x", "size": { "h": 20 }, "slot": { "height": 20 } },
                   { "type": "TextInput", "id": "prop_shadow_color", "style": "__tme_input", "text": "0x00000080", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "Button", "id": "btn_apply_shadow_color", "style": "__tme_command", "text": "Apply shadow color", "size": { "h": 30 }, "slot": { "height": 30 } },
