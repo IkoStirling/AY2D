@@ -15,6 +15,8 @@
 #include "AY2D/TileCoord.h"
 #include "AY2D/Tilemap.h"
 
+#include <limits>
+
 using namespace ayt::ay2d;
 
 namespace {
@@ -309,6 +311,51 @@ TEST_SUITE(TilemapAnimationSuite)
         // is exactly 0 (all 10 000 ms is consumed by frame durations).
         CHECK_INT_EQ(static_cast<int>(t.animationState.currentFrameIdx[0]), 0);
         CHECK_INT_EQ(static_cast<int>(t.animationState.elapsedMs[0]), 0);
+    }
+
+    TEST_CASE(BatchTickBeyondUint32MillisecondsKeepsFullElapsedTime)
+    {
+        Tilemap map;
+        setAnimationEntry(map, 0, {TileFrame{100, 10},
+                                   TileFrame{101, 10},
+                                   TileFrame{102, 10}});
+        tickTilemapAnimation(map, 0);
+        constexpr int64_t kElapsedMs =
+            static_cast<int64_t>((std::numeric_limits<uint32_t>::max)())
+            + 10'000;
+        tickTilemapAnimation(map, kElapsedMs * 1'000);
+        // 4,294,977,295 ms modulo the 30 ms cycle leaves 25 ms.
+        CHECK_INT_EQ(map.animationState.currentFrameIdx[0], 2u);
+        CHECK_INT_EQ(map.animationState.elapsedMs[0], 5u);
+    }
+
+    TEST_CASE(BatchTickAcrossSignedClockExtremes)
+    {
+        Tilemap map;
+        setAnimationEntry(map, 0, {TileFrame{100, 10},
+                                   TileFrame{101, 10},
+                                   TileFrame{102, 10}});
+        tickTilemapAnimation(map, (std::numeric_limits<int64_t>::min)());
+        tickTilemapAnimation(map, (std::numeric_limits<int64_t>::max)());
+        // UINT64_MAX microseconds contains 18,446,744,073,709,551 ms;
+        // modulo the 30 ms cycle leaves 21 ms.
+        CHECK_INT_EQ(map.animationState.currentFrameIdx[0], 2u);
+        CHECK_INT_EQ(map.animationState.elapsedMs[0], 1u);
+    }
+
+    TEST_CASE(ZeroDurationFrameStopsAfterLargeTimeJump)
+    {
+        Tilemap map;
+        setAnimationEntry(map, 0, {TileFrame{100, 10},
+                                   TileFrame{101, 0}});
+        tickTilemapAnimation(map, 0);
+        constexpr int64_t kElapsedMs =
+            static_cast<int64_t>((std::numeric_limits<uint32_t>::max)())
+            + 10'000;
+        tickTilemapAnimation(map, kElapsedMs * 1'000);
+        CHECK_INT_EQ(map.animationState.currentFrameIdx[0], 1u);
+        CHECK_INT_EQ(map.animationState.elapsedMs[0],
+                     (std::numeric_limits<uint32_t>::max)());
     }
 
 TEST_SUITE_END

@@ -300,9 +300,8 @@ struct Tilemap {
 
 // Phase 3B: advance per-tile animation state by the time elapsed
 // since the last call. `nowUs` is `ayt::time::Clock::gameNow().toUs()`
-// (or `performanceNowUs()` for tests). Free function (not member)
-// so the future `TilemapAnimationTickSystem` ECS system can call
-// it without friending, and so tests can drive it directly.
+// (or `performanceNowUs()` for tests). This standalone CPU helper
+// can be driven by tools and tests without an ECS owner.
 //
 // Defined in src/AYTilemapAnimation.cpp.
 //
@@ -312,10 +311,10 @@ struct Tilemap {
 //   * Reversed clock (nowUs < lastTickUs) clamps delta to 0 (R-7
 //     spirit: never let time run backwards).
 //   * deltaMs == 0 is a no-op (no allocation, no walk).
-//   * For each tileId that has a non-empty animation entry, walks
-//     that entry: elapsedMs += deltaMs; while elapsedMs >=
-//     frame.durationMs, advance frame index (mod entry.size()) and
-//     subtract durationMs from elapsedMs. Loops around the sequence.
+//   * For each non-empty animation entry, accumulates the full
+//     64-bit millisecond delta. Positive-duration clips skip whole
+//     cycles, then walk at most one cycle; a zero-duration frame
+//     stops advancement and saturates its uint32 elapsed counter.
 //   * Animation state vectors lazily resize to the table extent
 //     (allocation only when a new higher tileId is registered).
 //     If either resize fails, vector lengths and the tick baseline

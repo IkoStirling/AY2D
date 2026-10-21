@@ -5812,7 +5812,26 @@ now catches failure, restores both prior lengths and leaves the tick time
 baseline and frame indices unchanged. The next call can retry and account for
 the elapsed interval. The fault-injection executable covers failure on the
 first tick and failure on the second state-vector growth after registration.
-This CPU helper remains separate from production AYEntity sprite animation.
+This CPU helper remains separate from AYEntity's production tilemap animation
+mirror, which has its own state and tick implementation.
+
+---
+
+### 13.91 Large tile-animation time intervals (2026-10-22)
+
+The CPU animation tick subtracted signed microsecond timestamps and narrowed
+the elapsed milliseconds to `uint32_t`. A forward interval across the signed
+clock extremes could overflow, while an interval above 2^32 milliseconds
+wrapped to a different frame. Positive-duration clips also advanced once per
+elapsed frame, making very long pauses expensive. The tick now computes the
+forward interval with unsigned subtraction, retains a 64-bit millisecond
+count, skips complete positive-duration cycles, and walks at most one cycle.
+Zero-duration frames continue to stop advancement; their elapsed counter
+saturates at `UINT32_MAX` instead of wrapping on a huge pause. Focused cases
+cover 32-bit truncation, signed clock extremes and a zero-duration stop.
+AYEntity's production `TilemapAnimationRuntime` still mirrors the older tick
+algorithm and needs an explicit parity change in that module; this AY2D
+slice does not alter its resource ownership or runtime behavior.
 
 ---
 

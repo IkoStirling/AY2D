@@ -1,16 +1,16 @@
 // AYTilemapAnimation.cpp — Phase 3B tick + resolve impl.
 //
-// design.md §7.2 + §9.4: integer-ms remainder accumulator. The
-// inner loop is the batched tick — one walk over animationTable,
-// one walk per non-empty entry. 1000 animated tiles is ~1000 inner
-// steps, well under the §11 Phase 3 budget of 0.6 ms on the
-// reference desktop (F-7).
+// design.md §7.2 + §9.4: integer-ms remainder accumulator. Each tick
+// walks animationTable once. Positive-duration entries sum a cycle and
+// walk at most one cycle after skipping complete loops; the historical
+// §11 Phase 3 timing budget has not been remeasured for this version.
 //
-// The hot path (no animations, or no time delta) is two early-out
-// branches before the loop. The slow path (real animation with
-// looping) walks the table once per call.
+// The hot path (no animations, or no time delta) exits before the
+// table walk.
 
 #include "AY2D/Tilemap.h"
+
+#include <limits>
 
 namespace ayt::ay2d {
 
@@ -47,15 +47,18 @@ void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept {
         return;
     }
 
-    int64_t deltaUs = nowUs - t.lastTickUs;
-    if (deltaUs < 0) deltaUs = 0;            // R-7 spirit: never run backwards
+    // Subtract as unsigned only after the order check: a forward jump across
+    // INT64_MIN..INT64_MAX is valid but signed subtraction would overflow.
+    const uint64_t deltaUs = nowUs >= t.lastTickUs
+        ? static_cast<uint64_t>(nowUs) - static_cast<uint64_t>(t.lastTickUs)
+        : 0u;
     if (deltaUs == 0) {
         t.lastTickUs = nowUs;
         return;
     }
 
     // Integer-ms (design.md §7.2 lock — no float drift).
-    const uint32_t deltaMs = static_cast<uint32_t>(deltaUs / 1000);
+    const uint64_t deltaMs = deltaUs / 1000u;
     if (deltaMs == 0) {
         t.lastTickUs = nowUs;
         return;
@@ -75,19 +78,40 @@ void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept {
 
         uint32_t& elapsed  = t.animationState.elapsedMs[i];
         uint32_t& frameIdx = t.animationState.currentFrameIdx[i];
-        elapsed += deltaMs;
+        uint64_t remaining = static_cast<uint64_t>(elapsed) + deltaMs;
 
-        // Walk frames while elapsed exceeds frame duration. Loops
-        // by mod (frame index wraps). Stops when elapsed < duration
-        // of the new frame (the common case after one advance) OR
-        // when a frame has durationMs == 0 (zero-duration frame is
-        // a no-op — break so we don't infinite-loop).
-        while (true) {
+        // All-positive clips have a finite cycle. Skip complete loops before
+        // walking at most one cycle, so a very long pause cannot produce a
+        // proportional number of frame transitions.
+        uint64_t cycleMs = 0u;
+        bool allPositive = true;
+        for (const TileFrame& frame : frames) {
+            if (frame.durationMs == 0u
+                || cycleMs > (std::numeric_limits<uint64_t>::max)()
+                                  - frame.durationMs) {
+                allPositive = false;
+                break;
+            }
+            cycleMs += frame.durationMs;
+        }
+        if (allPositive && remaining >= cycleMs) {
+            remaining %= cycleMs;
+            frameIdx = static_cast<uint32_t>(frameIdx % frames.size());
+        }
+
+        // A zero-duration frame stops playback at that frame. Otherwise the
+        // reduced remainder can cross at most one cycle.
+        for (size_t traversed = 0u; traversed < frames.size(); ++traversed) {
             const TileFrame& f = frames[frameIdx % frames.size()];
-            if (f.durationMs == 0 || elapsed < f.durationMs) break;
-            elapsed -= f.durationMs;
+            if (f.durationMs == 0u || remaining < f.durationMs) break;
+            remaining -= f.durationMs;
             frameIdx = (frameIdx + 1u) % static_cast<uint32_t>(frames.size());
         }
+        // A zero-duration frame can retain arbitrarily large elapsed time;
+        // keep the public uint32 state monotone rather than wrapping it.
+        elapsed = static_cast<uint32_t>(remaining >
+            (std::numeric_limits<uint32_t>::max)()
+                ? (std::numeric_limits<uint32_t>::max)() : remaining);
     }
 }
 
