@@ -365,6 +365,8 @@ void fillTile(Tilemap& t, uint32_t tileId) noexcept;
 // (mirrors `loadChunkFromSource` F-18 / §11.3). Successful copies
 // (matching mode + ≥1 cell) bump `tiles_mutated` by 1. First-write
 // allocation failure returns false without changing the destination.
+// `src` may alias `dst`; overlapping self-copies read source values as
+// they were before the copy (memmove-style traversal, no scratch grid).
 //
 // Defined in src/AYTilemapBatch.cpp.
 [[nodiscard]] bool copyTileRange(Tilemap&       dst,

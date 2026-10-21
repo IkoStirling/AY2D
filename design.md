@@ -5778,4 +5778,17 @@ range and copy failures for both tile-id widths.
 
 ---
 
+### 13.88 Overlapping self-copy of CPU tile regions (2026-10-22)
+
+`copyTileRange(dst, rect, src, origin)` permits `src` and `dst` to be the same
+Tilemap. Its ascending row/column traversal previously re-read values already
+written when a region moved right or down, smearing the first source value
+across the destination. The copy now traverses against each positive shift,
+equivalent to `memmove` for a rectangular translation, without allocating a
+temporary grid. The public clipping, packing-width and one-mutation contracts
+remain. Regression cases cover horizontal Narrow16 and vertical Wide32
+self-copies; existing separate-map copy cases remain green.
+
+---
+
 ### 13.X Future versions (template)

@@ -300,6 +300,40 @@ TEST_SUITE(TilemapBatchSuite)
         CHECK_INT_EQ(s2.tiles_mutated, s.tiles_mutated + 1u);
     }
 
+    TEST_CASE(CopyTileRangeSelfOverlapRightPreservesSource)
+    {
+        Tilemap map;
+        map.resizeGrid(4, 1, TileIdPackMode::Narrow16);
+        for (int32_t col = 0; col < 4; ++col)
+            map.setTile(TileCoord{col, 0}, static_cast<uint32_t>(10 + col));
+        map.counters.resetAll();
+
+        CHECK(copyTileRange(map, TileRect{1, 0, 4, 1},
+                            map, TileCoord{0, 0}));
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 0}), 10u);
+        CHECK_INT_EQ(map.getTile(TileCoord{1, 0}), 10u);
+        CHECK_INT_EQ(map.getTile(TileCoord{2, 0}), 11u);
+        CHECK_INT_EQ(map.getTile(TileCoord{3, 0}), 12u);
+        CHECK_INT_EQ(map.counters.snapshot().tiles_mutated, 1u);
+    }
+
+    TEST_CASE(CopyTileRangeSelfOverlapDownPreservesSource)
+    {
+        Tilemap map;
+        map.resizeGrid(1, 4, TileIdPackMode::Wide32);
+        for (int32_t row = 0; row < 4; ++row)
+            map.setTile(TileCoord{0, row}, static_cast<uint32_t>(100000 + row));
+        map.counters.resetAll();
+
+        CHECK(copyTileRange(map, TileRect{0, 1, 1, 4},
+                            map, TileCoord{0, 0}));
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 0}), 100000u);
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 1}), 100000u);
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 2}), 100001u);
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 3}), 100002u);
+        CHECK_INT_EQ(map.counters.snapshot().tiles_mutated, 1u);
+    }
+
     TEST_CASE(GridRectAccessorSpansWholeGrid) {
         // section 15.5 case 10.
         Tilemap t;

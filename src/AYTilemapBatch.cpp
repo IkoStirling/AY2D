@@ -228,10 +228,23 @@ bool copyTileRange(Tilemap&       dst,
     if (!ensureFirstWriteLazyFill(dst, dExpected, fill, fill, grewStorage))
         return false;
 
-    for (int64_t row = readY0; row < readY1; ++row) {
+    // A self-copy may overlap its source. Traverse against the translation
+    // direction (memmove semantics) so a destination write cannot replace a
+    // source cell before that cell has been read. Distinct maps keep the
+    // normal ascending order.
+    const bool selfCopy = &dst == &src;
+    const bool reverseRows = selfCopy && dShiftRow > 0;
+    const bool reverseCols = selfCopy && dShiftCol > 0;
+    const int64_t rowCount = readY1 - readY0;
+    const int64_t colCount = readX1 - readX0;
+    for (int64_t rowOffset = 0; rowOffset < rowCount; ++rowOffset) {
+        const int64_t row = reverseRows
+            ? readY1 - 1 - rowOffset : readY0 + rowOffset;
         const int64_t dRow = row + dShiftRow;
         const size_t  dBase = static_cast<size_t>(dRow) * dst.cols;
-        for (int64_t col = readX0; col < readX1; ++col) {
+        for (int64_t colOffset = 0; colOffset < colCount; ++colOffset) {
+            const int64_t col = reverseCols
+                ? readX1 - 1 - colOffset : readX0 + colOffset;
             const int64_t dCol = col + dShiftCol;
             const size_t  dIdx = dBase + static_cast<size_t>(dCol);
             // Read through Tilemap's lazy-storage contract. A source
