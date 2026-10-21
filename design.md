@@ -5750,4 +5750,18 @@ entry changes documentation only, not serialization or runtime ownership.
 
 ---
 
+### 13.86 Camera-aware CPU sprite culling (2026-10-22)
+
+The Phase 3F `WorldAabb` approximation assumed unit zoom, no camera rotation
+and an unadapted design frame. `OrthographicCamera` now supports all three, so
+the approximation could reject visible sprites. `WorldAabb` now starts from
+`visibleHalfExtents()` (effective view size and absolute zoom), then encloses
+the rotated viewport using the absolute cosine/sine row sums. A rotated AABB
+can include extra sprites near its corners, which is safe for pre-culling.
+Nonpositive view or viewport dimensions still produce an empty rectangle.
+This supersedes §17.4's original unit-zoom shortcut and does not alter the
+production AYEntity Sprite render system.
+
+---
+
 ### 13.X Future versions (template)

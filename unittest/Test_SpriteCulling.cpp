@@ -4,7 +4,8 @@
 //   * R-3F.1 — no AYRenderer include (bgfx-leak guard verified).
 //   * R-3F.2 — degenerate camera → empty out.
 //   * R-3F.3 — AABB cull before layer cull before sort.
-//   * R-3F.4 — sprite AABB = ±0.5 around center.
+//   * R-3F.4 — identity sprite AABB = ±0.5 around center;
+//     transformed sprites use conservative matrix row sums.
 //   * R-3F.5 — layer mask cull removes before sort.
 //   * R-3F.6 — std::stable_sort, not std::sort.
 //   * R-3F.7 — pure data carrier, no CPU projection.
@@ -258,8 +259,8 @@ TEST_SUITE(SpriteCullingSuite)
     }
 
     TEST_CASE(SpriteWorldAabbDefaultInsetHalfUnit) {
-        // §17.5 case 10 — R-3F.4: `spriteAabbOf` returns the
-        // sprite's world AABB as `center ± 0.5`. We exercise
+        // §17.5 case 10 — R-3F.4: for an identity linear transform,
+        // `spriteAabbOf` returns `center ± 0.5`. We exercise
         // this by reading the FRectangle spans for an internally-
         // emitted sprite. The sprite at (0,0) with identity
         // matrix must produce a [-0.5, 0.5] x [-0.5, 0.5] AABB
@@ -297,6 +298,52 @@ TEST_SUITE(SpriteCullingSuite)
         CHECK_INT_EQ(out.size(), 2u);
         CHECK_INT_EQ(out[0].packedSortKey, 1u);
         CHECK_INT_EQ(out[1].packedSortKey, 2u);
+    }
+
+    TEST_CASE(CameraZoomChangesSpriteCullExtent)
+    {
+        std::vector<SpriteDrawCmd> out;
+        OrthographicCamera camera = makeCamera(0.0f, 0.0f, 4.0f);
+        camera.zoom = 0.5f;
+        buildSpriteScene({makeSprite(3.0f, 0.0f, 0u, 1u)}, camera, out);
+        CHECK_INT_EQ(out.size(), 1u);
+        CHECK_FLOAT_EQ(WorldAabb(camera).maxX, 4.0f, 1e-6f);
+
+        camera.zoom = 2.0f;
+        buildSpriteScene({makeSprite(1.6f, 0.0f, 0u, 2u)}, camera, out);
+        CHECK_INT_EQ(out.size(), 0u);
+        CHECK_FLOAT_EQ(WorldAabb(camera).maxX, 1.0f, 1e-6f);
+    }
+
+    TEST_CASE(RotatedCameraCullExtentEnclosesVisibleSprite)
+    {
+        OrthographicCamera camera = makeCamera(0.0f, 0.0f, 4.0f);
+        camera.viewport.widthPx = 1600;
+        camera.rotationRadians = 1.57079632679f;
+        std::vector<SpriteDrawCmd> out;
+        buildSpriteScene({makeSprite(0.0f, 3.0f, 0u, 1u),
+                          makeSprite(3.0f, 0.0f, 0u, 2u)}, camera, out);
+        CHECK_INT_EQ(out.size(), 1u);
+        CHECK_INT_EQ(out[0].packedSortKey, 1u);
+        CHECK_FLOAT_EQ(WorldAabb(camera).maxY, 4.0f, 1e-5f);
+    }
+
+    TEST_CASE(DesignFrameAdaptationChangesSpriteCullExtent)
+    {
+        OrthographicCamera camera = makeCamera(0.0f, 0.0f, 4.0f);
+        camera.designWidth = 8.0f;
+        camera.designHeight = 4.0f;
+        camera.aspectPolicy = 1; // Fit expands the visible height.
+        std::vector<SpriteDrawCmd> out;
+        buildSpriteScene({makeSprite(0.0f, 3.0f, 0u, 1u)}, camera, out);
+        CHECK_INT_EQ(out.size(), 1u);
+        CHECK_FLOAT_EQ(WorldAabb(camera).maxY, 4.0f, 1e-6f);
+
+        camera.designWidth = 2.0f;
+        camera.aspectPolicy = 2; // Fill narrows the visible height.
+        buildSpriteScene({makeSprite(0.0f, 1.6f, 0u, 2u)}, camera, out);
+        CHECK_INT_EQ(out.size(), 0u);
+        CHECK_FLOAT_EQ(WorldAabb(camera).maxY, 1.0f, 1e-6f);
     }
 
 TEST_SUITE_END
