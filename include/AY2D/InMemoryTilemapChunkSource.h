@@ -61,6 +61,13 @@ public:
     // chunk with the same coord already exists (no silent overwrite).
     bool put(ChunkCoord coord, ChunkData data) noexcept;
 
+    // Replace one resident 16x16 chunk for editor-time refresh. The new
+    // payload must match the coordinate and storage width; malformed data or
+    // version overflow leaves the resident entry and LRU order unchanged.
+    // Success bumps versionStamp, touches the entry to MRU, and accounts for
+    // delivered bytes without changing resident/eviction counts.
+    [[nodiscard]] bool replaceChunk(ChunkCoord coord, ChunkData data) noexcept;
+
     [[nodiscard]] uint32_t residentCount() const noexcept { return static_cast<uint32_t>(_cache.size()); }
     [[nodiscard]] uint32_t capacity() const noexcept     { return _capacity; }
 

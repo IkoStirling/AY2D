@@ -5265,4 +5265,21 @@ runtime format or a claim that Tiled edits AY Terrain/Stamp definitions.
 
 ---
 
+### 13.55 In-memory chunk replacement for editor hot reload (2026-10-22)
+
+`InMemoryTilemapChunkSource::put` remains insert-only and refuses duplicate
+coordinates. Editor-time changes use `replaceChunk(coord, data)` on an already
+resident coordinate. The replacement must carry the requested coordinate,
+the same tile-ID width, exactly one full 16 by 16 payload, and no mixed-width
+buffer. A failed replacement leaves the cached payload, LRU order, version,
+and counters intact. A successful replacement moves the new payload into the
+same cache node, bumps its `versionStamp` by one (rejecting uint64 overflow),
+touches that node to MRU, and adds delivered bytes to `chunk_io_bytes` without
+changing resident count or eviction count. The next `loadChunkFromSource`
+copies the fresh payload and patches only its rectangle in the finite map.
+This is in-memory authoring refresh, not filesystem hot reload or an async
+source protocol.
+
+---
+
 ### 13.X Future versions (template)

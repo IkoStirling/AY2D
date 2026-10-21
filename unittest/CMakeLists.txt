@@ -39,6 +39,7 @@ add_executable(${TEST_TARGET}
     # means each file gets fresh state.
     Test_Tilemap.cpp
     Test_TilemapChunkAssembly.cpp
+    Test_ChunkSourceReplace.cpp
     Test_TileSamplerUV.cpp
     Test_InMemoryTilemapChunkSource.cpp
     # Phase 3 in-AY2D tests �?exercise the real-impl promotions

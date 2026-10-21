@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -156,6 +158,32 @@ bool InMemoryTilemapChunkSource::put(ChunkCoord coord, ChunkData data) noexcept 
             ++it;
         }
     }
+    return true;
+}
+
+bool InMemoryTilemapChunkSource::replaceChunk(
+    ChunkCoord coord, ChunkData data) noexcept {
+    static_assert(std::is_nothrow_move_assignable_v<ChunkData>);
+    const MapKey key = packKey(coord);
+    const auto resident = find(key);
+    if (resident == _cache.end() || data.coord.x != coord.x
+        || data.coord.y != coord.y || data.mode != resident->second.mode
+        || resident->second.versionStamp
+            == (std::numeric_limits<uint64_t>::max)()) {
+        return false;
+    }
+    constexpr size_t kCells = 16u * 16u;
+    const bool validPayload = data.mode == TileIdPackMode::Narrow16
+        ? data.tileIds16.size() == kCells && data.tileIds32.empty()
+        : data.mode == TileIdPackMode::Wide32
+            && data.tileIds32.size() == kCells && data.tileIds16.empty();
+    if (!validPayload) return false;
+
+    const uint64_t bytes = data.populatedBytes();
+    data.versionStamp = resident->second.versionStamp + 1u;
+    resident->second = std::move(data);
+    touch(key);
+    _counters.chunk_io_bytes.fetch_add(bytes, std::memory_order_relaxed);
     return true;
 }
 
