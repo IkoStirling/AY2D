@@ -5723,4 +5723,15 @@ from the production AYEntity render system and does not acquire GPU resources.
 
 ---
 
+### 13.84 Sprite CPU culling bounds (2026-10-22)
+
+`buildSpriteScene` treats each sprite as a unit quad transformed by its
+row-major `Float3x3`. Its world AABB now uses the absolute sums of each matrix
+row: `(m[0], m[1])` for X and `(m[3], m[4])` for Y. The old mixed-column sums
+could underestimate the footprint of a rotated or sheared sprite and reject a
+visible sprite at a camera edge. The focused regression covers X and Y shear;
+this remains a CPU helper separate from the production AYEntity render path.
+
+---
+
 ### 13.X Future versions (template)

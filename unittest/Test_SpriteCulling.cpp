@@ -285,4 +285,18 @@ TEST_SUITE(SpriteCullingSuite)
         CHECK_FLOAT_EQ(rect.height(), 0.0f, 1e-6f);
     }
 
+    TEST_CASE(ShearedSpritesAtCameraEdgesAreNotCulled)
+    {
+        Sprite xShear = makeSprite(3.0f, 0.0f, 0u, 1u);
+        xShear.worldMatrix.m[1] = 2.0f; // world X = local X + 2 * local Y
+        Sprite yShear = makeSprite(0.0f, 3.0f, 0u, 2u);
+        yShear.worldMatrix.m[3] = 2.0f; // world Y = 2 * local X + local Y
+        const OrthographicCamera camera = makeCamera(0.0f, 0.0f, 4.0f);
+        std::vector<SpriteDrawCmd> out;
+        buildSpriteScene({xShear, yShear}, camera, out);
+        CHECK_INT_EQ(out.size(), 2u);
+        CHECK_INT_EQ(out[0].packedSortKey, 1u);
+        CHECK_INT_EQ(out[1].packedSortKey, 2u);
+    }
+
 TEST_SUITE_END

@@ -36,18 +36,17 @@ namespace {
 // (`m[row*3+col]`, per AYMath/MathTypes.h:607). The demo's
 // `makeAffine` writes the translation column at indices
 // `m[2]` (X) and `m[5]` (Y), so we read those — not the last
-// row (`m[6]/m[7]`), which would only be right under a
-// column-major convention. We DO NOT factor scale / rotation
-// (R-3F.4) — the per-sprite AABB is `center ± 0.5` regardless
-// of matrix scale, which the future PR can extend via a
-// per-sprite bounds field.
+// row (`m[6]/m[7]`). A unit quad extends 0.5 along each local
+// axis. For a row-major transform, world X uses m[0],m[1]
+// and world Y uses m[3],m[4]; absolute row sums bound rotated,
+// scaled and sheared sprites conservatively.
 [[nodiscard]] ayt::math::FRectangle spriteAabbOf(
     const Sprite& s) noexcept {
     const float cx = s.worldMatrix.m[2];
     const float cy = s.worldMatrix.m[5];
     const float halfW = 0.5f * (std::fabs(s.worldMatrix.m[0])
-                              + std::fabs(s.worldMatrix.m[3]));
-    const float halfH = 0.5f * (std::fabs(s.worldMatrix.m[1])
+                              + std::fabs(s.worldMatrix.m[1]));
+    const float halfH = 0.5f * (std::fabs(s.worldMatrix.m[3])
                               + std::fabs(s.worldMatrix.m[4]));
     return ayt::math::FRectangle{
         ayt::math::FVector2{cx - halfW, cy - halfH},

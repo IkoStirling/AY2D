@@ -199,6 +199,8 @@ cmake --build <build-dir> --target AY2D_Editor
   驻留。
 - `World2D` 保留为不依赖 ECS/GPU 的独立 CPU 注册表，供工具、预览和单元测试使用。
   同一个逻辑场景不得同时走两套路径，跨边界通过显式复制/适配完成。
+- 独立的 `buildSpriteScene` 对单位精灵按行主序变换的绝对行和计算包围盒，
+  可保守剔除旋转、缩放及切变的精灵；正式 Scene 的 Sprite 绘制由 `AYEntity` 系统负责。
 - `.aytilemap` 存地图和碰撞/动画数据，`.ayatlas` 存纹理路径、网格、gutter、过滤与
   wrap 元数据；GPU 纹理由 AYRenderer 持有。
 - 默认仍是 Present-lane 浮点 2D；普通单机和权威服务器 2D 物理走现有 Box2D
