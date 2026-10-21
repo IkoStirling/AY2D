@@ -931,26 +931,51 @@ TEST_CASE(ModelSelectionTransformsTilesShadowsAndCreatesStamp)
     CHECK_TRUE(model.applyAt(1u, 1u));
     model.setSelectedTileId(3u);
     CHECK_TRUE(model.applyAt(2u, 1u));
-    CHECK_TRUE(model.document().paintShadow(1u, 1u, ShadowMask_TopLeft));
+    CHECK_TRUE(model.setSelectedShadowMask(ShadowMask_TopLeft));
+    model.setTool(PaintTool::Shadow);
+    CHECK_TRUE(model.applyAt(1u, 1u));
+    model.setTool(PaintTool::Pencil);
     CHECK_TRUE(model.setSelection(1u, 1u, 2u, 1u));
 
     CHECK_TRUE(model.flipSelectionHorizontal());
     CHECK_INT_EQ(model.document().tileAt(1u, 1u), 3u);
     CHECK_INT_EQ(model.document().tileAt(2u, 1u), 2u);
-    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 1u), ShadowMask_TopLeft);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 1u), ShadowMask_TopRight);
     CHECK_TRUE(model.undo());
     CHECK_INT_EQ(model.document().tileAt(1u, 1u), 2u);
 
     CHECK_TRUE(model.rotateSelectionClockwise());
     CHECK_INT_EQ(model.selection().width(), 1u);
     CHECK_INT_EQ(model.selection().height(), 2u);
-    CHECK_INT_EQ(model.document().tileAt(1u, 2u), 2u);
-    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 3u);
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 2u);
+    CHECK_INT_EQ(model.document().tileAt(1u, 2u), 3u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u), ShadowMask_TopRight);
     CHECK_TRUE(model.saveSelectionAsStamp(8u, "Rotated pair"));
     CHECK_NOT_NULL(model.document().tileStamp(8u));
     CHECK_INT_EQ(model.document().tileStamp(8u)->cells.size(), 2u);
     CHECK_TRUE(model.undo());
     CHECK_NULL(model.document().tileStamp(8u));
+}
+
+TEST_CASE(SelectionShadowQuadrantsFollowFlipAndRotation)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 3u, 16u, 16u, 0u));
+    CHECK_TRUE(model.document().paintShadow(
+        1u, 1u, ShadowMask_TopLeft | ShadowMask_BottomRight));
+    CHECK_TRUE(model.setSelection(1u, 1u, 1u, 1u));
+    CHECK_TRUE(model.flipSelectionHorizontal());
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u),
+        ShadowMask_TopRight | ShadowMask_BottomLeft);
+    CHECK_TRUE(model.flipSelectionVertical());
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u),
+        ShadowMask_TopLeft | ShadowMask_BottomRight);
+    CHECK_TRUE(model.rotateSelectionClockwise());
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u),
+        ShadowMask_TopRight | ShadowMask_BottomLeft);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u),
+        ShadowMask_TopLeft | ShadowMask_BottomRight);
 }
 
 TEST_CASE(DocumentLayersKeepIndependentTileDataAndOrder)

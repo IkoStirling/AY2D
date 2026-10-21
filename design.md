@@ -5618,4 +5618,18 @@ unchanged. The author file schema is unchanged.
 
 ---
 
+### 13.77 Selection orientation and shadow quadrants (2026-10-22)
+
+Selection flips and quarter-turns already moved tile IDs, terrain IDs and
+shadow mask bytes between cells, but left the four directional mask bits
+unchanged. A left-top shadow could appear right-top after a horizontal flip
+only if its quadrant bits also moved. The selection transform now remaps
+quadrants for horizontal/vertical flips and a clockwise turn. The clockwise
+cell mapping is `(x, y) -> (height - 1 - y, x)` in canvas coordinates, the
+same direction used by saved Stamp rotation. It corrects the former opposite
+turn of selected tile cells. The existing one-step undo captures both tile
+positions and quadrant directions; no author schema changes.
+
+---
+
 ### 13.X Future versions (template)

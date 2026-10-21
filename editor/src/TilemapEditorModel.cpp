@@ -11,6 +11,35 @@ namespace {
 
 enum class StampTransform { FlipHorizontal, FlipVertical, RotateClockwise };
 
+uint8_t transformShadowMask(uint8_t mask, StampTransform transform) noexcept
+{
+    uint8_t changed = ShadowMask_None;
+    const auto move = [&changed, mask](uint8_t from, uint8_t to) {
+        if ((mask & from) != 0u) changed |= to;
+    };
+    switch (transform) {
+    case StampTransform::FlipHorizontal:
+        move(ShadowMask_TopLeft, ShadowMask_TopRight);
+        move(ShadowMask_TopRight, ShadowMask_TopLeft);
+        move(ShadowMask_BottomLeft, ShadowMask_BottomRight);
+        move(ShadowMask_BottomRight, ShadowMask_BottomLeft);
+        break;
+    case StampTransform::FlipVertical:
+        move(ShadowMask_TopLeft, ShadowMask_BottomLeft);
+        move(ShadowMask_TopRight, ShadowMask_BottomRight);
+        move(ShadowMask_BottomLeft, ShadowMask_TopLeft);
+        move(ShadowMask_BottomRight, ShadowMask_TopRight);
+        break;
+    case StampTransform::RotateClockwise:
+        move(ShadowMask_TopLeft, ShadowMask_TopRight);
+        move(ShadowMask_TopRight, ShadowMask_BottomRight);
+        move(ShadowMask_BottomLeft, ShadowMask_TopLeft);
+        move(ShadowMask_BottomRight, ShadowMask_BottomLeft);
+        break;
+    }
+    return changed;
+}
+
 bool transformStamp(TileStampDefinition& stamp, StampTransform transform)
 {
     if (stamp.cells.empty()) return false;
@@ -311,7 +340,8 @@ bool TilemapEditorModel::flipSelectionHorizontal()
                 + (source.cols - 1u - col);
             flipped.tiles[to] = source.tiles[from];
             flipped.terrainIds[to] = source.terrainIds[from];
-            flipped.shadowMasks[to] = source.shadowMasks[from];
+            flipped.shadowMasks[to] = transformShadowMask(
+                source.shadowMasks[from], StampTransform::FlipHorizontal);
         }
     }
     return writeRegion(flipped, _selection.firstCol, _selection.firstRow,
@@ -330,7 +360,8 @@ bool TilemapEditorModel::flipSelectionVertical()
                 * source.cols + col;
             flipped.tiles[to] = source.tiles[from];
             flipped.terrainIds[to] = source.terrainIds[from];
-            flipped.shadowMasks[to] = source.shadowMasks[from];
+            flipped.shadowMasks[to] = transformShadowMask(
+                source.shadowMasks[from], StampTransform::FlipVertical);
         }
     }
     return writeRegion(flipped, _selection.firstCol, _selection.firstRow,
@@ -354,14 +385,15 @@ bool TilemapEditorModel::rotateSelectionClockwise()
     }
     for (uint32_t row = 0u; row < source.rows; ++row) {
         for (uint32_t col = 0u; col < source.cols; ++col) {
-            const uint32_t targetCol = row;
-            const uint32_t targetRow = source.cols - 1u - col;
+            const uint32_t targetCol = source.rows - 1u - row;
+            const uint32_t targetRow = col;
             const size_t from = static_cast<size_t>(row) * source.cols + col;
             const size_t to = static_cast<size_t>(targetRow) * rotated.cols
                 + targetCol;
             rotated.tiles[to] = source.tiles[from];
             rotated.terrainIds[to] = source.terrainIds[from];
-            rotated.shadowMasks[to] = source.shadowMasks[from];
+            rotated.shadowMasks[to] = transformShadowMask(
+                source.shadowMasks[from], StampTransform::RotateClockwise);
         }
     }
     return writeRegion(rotated, _selection.firstCol, _selection.firstRow,
