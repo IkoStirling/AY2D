@@ -16,13 +16,21 @@ namespace ayt::ay2d {
 
 namespace {
 
-// Helper: lazily size `currentFrameIdx` and `elapsedMs` to the
-// animationTable extent. Sizing is allocation-free in steady state
-// (the table extent only grows when a new higher tileId animation
-// is registered, and only on that one tick).
-void ensureStateSize(TileAnimationState& s, size_t n) noexcept {
-    if (s.currentFrameIdx.size() < n) s.currentFrameIdx.resize(n, 0u);
-    if (s.elapsedMs.size()       < n) s.elapsedMs.resize(n, 0u);
+// Lazily size both state vectors before advancing the clock. If the second
+// allocation fails, shrink the first back to its prior size so a later tick
+// can retry from the same state. Shrinking uint32_t vectors does not allocate.
+bool ensureStateSize(TileAnimationState& s, size_t n) noexcept {
+    const size_t oldFrameCount = s.currentFrameIdx.size();
+    const size_t oldElapsedCount = s.elapsedMs.size();
+    try {
+        if (oldFrameCount < n) s.currentFrameIdx.resize(n, 0u);
+        if (oldElapsedCount < n) s.elapsedMs.resize(n, 0u);
+    } catch (...) {
+        s.currentFrameIdx.resize(oldFrameCount);
+        s.elapsedMs.resize(oldElapsedCount);
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -32,26 +40,34 @@ void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept {
     // huge initial jump when a stale caller hands in a far-future
     // `nowUs` on the very first call.
     if (!t.hasBeenTicked) {
+        if (!ensureStateSize(t.animationState, t.animationTable.size()))
+            return;
         t.lastTickUs    = nowUs;
         t.hasBeenTicked = true;
-        // Lazily size the state vectors so subsequent ticks can
-        // index them safely even if the table is empty.
-        ensureStateSize(t.animationState, t.animationTable.size());
         return;
     }
 
     int64_t deltaUs = nowUs - t.lastTickUs;
     if (deltaUs < 0) deltaUs = 0;            // R-7 spirit: never run backwards
-    t.lastTickUs = nowUs;
-    if (deltaUs == 0) return;
+    if (deltaUs == 0) {
+        t.lastTickUs = nowUs;
+        return;
+    }
 
     // Integer-ms (design.md §7.2 lock — no float drift).
     const uint32_t deltaMs = static_cast<uint32_t>(deltaUs / 1000);
-    if (deltaMs == 0) return;
+    if (deltaMs == 0) {
+        t.lastTickUs = nowUs;
+        return;
+    }
 
     const size_t n = t.animationTable.size();
-    if (n == 0) return;                     // no animations registered
-    ensureStateSize(t.animationState, n);
+    if (n == 0) {
+        t.lastTickUs = nowUs;
+        return;                              // no animations registered
+    }
+    if (!ensureStateSize(t.animationState, n)) return;
+    t.lastTickUs = nowUs;
 
     for (size_t i = 0; i < n; ++i) {
         const auto& frames = t.animationTable[i];

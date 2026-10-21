@@ -5803,4 +5803,17 @@ nonzero origin and verifies that single-cell and range writes agree.
 
 ---
 
+### 13.90 Animation-state growth failure (2026-10-22)
+
+`tickTilemapAnimation` lazily resizes two state vectors inside a `noexcept`
+function. A failed allocation previously terminated the process, and failure
+between the two resizes could leave the state lengths unequal. State growth
+now catches failure, restores both prior lengths and leaves the tick time
+baseline and frame indices unchanged. The next call can retry and account for
+the elapsed interval. The fault-injection executable covers failure on the
+first tick and failure on the second state-vector growth after registration.
+This CPU helper remains separate from production AYEntity sprite animation.
+
+---
+
 ### 13.X Future versions (template)

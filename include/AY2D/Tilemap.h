@@ -318,6 +318,8 @@ struct Tilemap {
 //     subtract durationMs from elapsedMs. Loops around the sequence.
 //   * Animation state vectors lazily resize to the table extent
 //     (allocation only when a new higher tileId is registered).
+//     If either resize fails, vector lengths and the tick baseline
+//     stay unchanged so the next call may retry.
 void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept;
 
 // Phase 3B: resolve the live tile id under animation. Returns the

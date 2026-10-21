@@ -205,6 +205,8 @@ cmake --build <build-dir> --target AY2D_Editor
   也按复制前的源格值生成结果，不会连锁覆盖。
 - 世界坐标的单格及区域写入共用 `Tilemap::cellOrigin`，平移地图后不会
   将区域画笔错误地映射到世界原点附近。
+- CPU 瓦片动画首次建立或扩展帧状态时若分配失败，不会推进时间基线，
+  下一次 tick 可从原时间和帧状态继续。
 - 独立的 `buildSpriteScene` 对单位精灵按行主序变换的绝对行和计算包围盒，
   相机范围同时考虑缩放、旋转及设计画幅适配，可保守剔除变换后的精灵；
   正式 Scene 的 Sprite 绘制由 `AYEntity` 系统负责。

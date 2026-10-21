@@ -238,6 +238,43 @@ int main()
         std::puts("Copy allocation retry failed");
         return 25;
     }
+    ayt::ay2d::Tilemap animated;
+    animated.animationTable.resize(1u);
+    animated.animationTable[0].push_back({42u, 10u});
+    animated.animationTable[0].push_back({43u, 10u});
+    allocationsBeforeFailure.store(0);
+    ayt::ay2d::tickTilemapAnimation(animated, 0);
+    if (animated.hasBeenTicked
+        || !animated.animationState.currentFrameIdx.empty()
+        || !animated.animationState.elapsedMs.empty()) {
+        std::puts("Animation first-tick allocation failure changed state");
+        return 26;
+    }
+    ayt::ay2d::tickTilemapAnimation(animated, 0);
+    if (!animated.hasBeenTicked
+        || animated.animationState.currentFrameIdx.size() != 1u
+        || animated.animationState.elapsedMs.size() != 1u) {
+        std::puts("Animation first-tick retry failed");
+        return 27;
+    }
+    animated.animationTable.resize(2u);
+    allocationsBeforeFailure.store(1);
+    ayt::ay2d::tickTilemapAnimation(animated, 10'000);
+    if (animated.lastTickUs != 0
+        || animated.animationState.currentFrameIdx.size() != 1u
+        || animated.animationState.elapsedMs.size() != 1u
+        || animated.animationState.currentFrameIdx[0] != 0u) {
+        std::puts("Animation state-growth failure advanced the clock");
+        return 28;
+    }
+    ayt::ay2d::tickTilemapAnimation(animated, 10'000);
+    if (animated.lastTickUs != 10'000
+        || animated.animationState.currentFrameIdx.size() != 2u
+        || animated.animationState.elapsedMs.size() != 2u
+        || animated.animationState.currentFrameIdx[0] != 1u) {
+        std::puts("Animation state-growth retry failed");
+        return 29;
+    }
     std::puts("World2D allocation failure checks passed");
     return 0;
 }
