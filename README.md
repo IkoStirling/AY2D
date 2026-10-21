@@ -5,6 +5,7 @@ AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正�
 编辑器可用 `InMemoryTilemapChunkSource::replaceChunk` 替换一个已驻留的块，
 再调用 `loadChunkFromSource` 只更新该块覆盖的地图区域；版本号递增，其他块及
 地图格保持原样。此路径处理内存中的内容更新，不监视磁盘文件。
+内存块源插入或查询结果复制失败时返回失败状态，不会留下半插入的缓存节点。
 
 ## 公开接口
 

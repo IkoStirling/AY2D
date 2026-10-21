@@ -12,6 +12,7 @@
 #include "AY2D/InMemoryTilemapChunkSource.h"
 
 #include <vector>
+#include <utility>
 
 #include "AY2D/ChunkData.h"
 #include "AY2D/ChunkRequestHandle.h"
@@ -59,6 +60,21 @@ TEST_SUITE(InMemoryChunkSourceSuite)
         CHECK_INT_EQ(src.residentCount(), 1u);
     }
 
+    TEST_CASE(CheckedCacheInsertionDoesNotLeaveDuplicateNode) {
+        InMemoryTilemapChunkSource src{0};
+        CHECK(src.put(ChunkCoord{0, 0}, makeChunk(0, 0, 1)));
+        const auto before = src.counters().snapshot();
+        ChunkData duplicate = makeChunk(0, 0, 2);
+        CHECK_FALSE(src.putBack(ChunkCoord{0, 0}, std::move(duplicate)));
+        CHECK_INT_EQ(src.residentCount(), 1u);
+        ChunkData got;
+        CHECK(src.tryGetChunk(ChunkCoord{0, 0}, got));
+        CHECK_INT_EQ(got.tileIds16.front(), 1u);
+        const auto after = src.counters().snapshot();
+        CHECK_INT_EQ(after.chunk_io_bytes, before.chunk_io_bytes);
+        CHECK_INT_EQ(after.chunk_resident_count, before.chunk_resident_count);
+    }
+
     TEST_CASE(EvictionAtCapacity) {
         // Capacity 2 — third put evicts the least-recently-used.
         InMemoryTilemapChunkSource src{2};
@@ -102,9 +118,10 @@ TEST_SUITE(InMemoryChunkSourceSuite)
 
     TEST_CASE(GetForUnknownChunkReturnsFalse) {
         InMemoryTilemapChunkSource src{0};
-        ChunkData got;
+        ChunkData got = makeChunk(1, 1, 77u);
         CHECK_FALSE(src.tryGetChunk(ChunkCoord{99, 99}, got));
         CHECK_FALSE(src.isResident(ChunkCoord{99, 99}));
+        CHECK_INT_EQ(got.tileIds16.front(), 77u);
     }
 
 TEST_SUITE_END

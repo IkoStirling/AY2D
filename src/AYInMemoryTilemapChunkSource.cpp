@@ -77,19 +77,32 @@ void InMemoryTilemapChunkSource::touch(MapKey key) noexcept {
     _index[key] = it->second;
 }
 
-void InMemoryTilemapChunkSource::putBack(ChunkCoord coord, ChunkData&& data) noexcept {
+bool InMemoryTilemapChunkSource::putBack(ChunkCoord coord, ChunkData&& data) noexcept {
     // Phase 3 telemetry: read the byte count from `data` BEFORE the
     // move into the cache (post-move, `data` is in a moved-from state
     // and accessing its members is undefined behavior).
     const uint64_t bytes = (data.mode == TileIdPackMode::Narrow16)
         ? data.tileIds16.size() * sizeof(uint16_t)
         : data.tileIds32.size() * sizeof(uint32_t);
-    _cache.emplace_back(coord, std::move(data));
+    try {
+        _cache.emplace_back(coord, std::move(data));
+    } catch (...) {
+        return false;
+    }
     const MapKey key = packKey(coord);
-    _index[key] = std::prev(_cache.end());
+    try {
+        if (!_index.emplace(key, std::prev(_cache.end())).second) {
+            _cache.pop_back();
+            return false;
+        }
+    } catch (...) {
+        _cache.pop_back();
+        return false;
+    }
     _counters.chunk_io_bytes.fetch_add(bytes, std::memory_order_relaxed);
     _counters.chunk_resident_count.store(
         static_cast<uint32_t>(_cache.size()), std::memory_order_relaxed);
+    return true;
 }
 
 void InMemoryTilemapChunkSource::eraseByKey(MapKey key) noexcept {
@@ -124,7 +137,7 @@ bool InMemoryTilemapChunkSource::put(ChunkCoord coord, ChunkData data) noexcept 
     if (contains(key)) return false;  // pre-existing
 
     // Insert at MRU end (back), then evict from LRU end (front).
-    putBack(coord, std::move(data));
+    if (!putBack(coord, std::move(data))) return false;
     evictIfNeeded();
 
     // Match any pending request for this coord. The pending map is
@@ -210,6 +223,7 @@ void InMemoryTilemapChunkSource::evictIfNeeded() noexcept {
 
 ChunkRequestHandle InMemoryTilemapChunkSource::requestChunk(ChunkCoord coord) noexcept {
     const MapKey key = packKey(coord);
+    uint64_t chargedBytes = 0u;
 
     // Already resident — synthesise a handle and touch it to MRU.
     if (contains(key)) {
@@ -247,6 +261,7 @@ ChunkRequestHandle InMemoryTilemapChunkSource::requestChunk(ChunkCoord coord) no
             return ChunkRequestHandle{0u, 0u};
         }
         _consumedInWindow += nominal;
+        chargedBytes = nominal;
     }
 
     const ChunkRequestHandle handle = allocateRequestHandle(
@@ -263,7 +278,15 @@ ChunkRequestHandle InMemoryTilemapChunkSource::requestChunk(ChunkCoord coord) no
     const uint64_t nowUs = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
-    _pending.emplace(id, PendingEntry{coord, nowUs});
+    try {
+        if (!_pending.emplace(id, PendingEntry{coord, nowUs}).second) {
+            _consumedInWindow -= chargedBytes;
+            return ChunkRequestHandle{};
+        }
+    } catch (...) {
+        _consumedInWindow -= chargedBytes;
+        return ChunkRequestHandle{};
+    }
     return handle;
 }
 
@@ -276,7 +299,12 @@ InMemoryTilemapChunkSource::requestChunkRow(int32_t y,
     // are an early return (no rate-gate charge, no pending insert).
     std::vector<ChunkRequestHandle> out;
     if (xEndExclusive <= xStart) return out;
-    out.reserve(static_cast<size_t>(xEndExclusive - xStart));
+    try {
+        out.reserve(static_cast<size_t>(
+            static_cast<int64_t>(xEndExclusive) - xStart));
+    } catch (...) {
+        return {};
+    }
 
     for (int32_t x = xStart; x < xEndExclusive; ++x) {
         const ChunkCoord coord{x, y};
@@ -318,7 +346,13 @@ bool InMemoryTilemapChunkSource::tryGetChunk(ChunkCoord coord, ChunkData& out) n
     // still works for the next caller. `move()` would empty the
     // shared source on subsequent calls.
     const auto it = find(key);
-    out = it->second;
+    ChunkData copy;
+    try {
+        copy = it->second;
+    } catch (...) {
+        return false;
+    }
+    out = std::move(copy);
     touch(key);
     return true;
 }

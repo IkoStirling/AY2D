@@ -5282,4 +5282,23 @@ source protocol.
 
 ---
 
+### 13.56 Recoverable in-memory chunk-source allocation failure (2026-10-22)
+
+The source's public `noexcept` methods may allocate list nodes, hash entries,
+vectors, or a returned chunk copy. These operations must not terminate the
+process on allocation failure. `putBack` becomes a checked insertion: if the
+list insert fails it returns false; if the index insert fails it removes the
+new list node before returning false. `put` then leaves cache, counters,
+pending requests, and LRU unchanged on failure. `requestChunk` returns an
+invalid handle if pending-map insertion fails and refunds any current rate-
+window charge. `requestChunkRow` returns an empty vector if its output reserve
+fails before requesting any coordinate. `tryGetChunk` copies to a temporary,
+then moves into the output only after a successful copy; failure leaves output
+and LRU unchanged. These semantics cover allocations inside the methods;
+copying a by-value input argument at the caller remains the caller's normal
+C++ allocation boundary. Valid operation and existing budget semantics stay
+unchanged.
+
+---
+
 ### 13.X Future versions (template)

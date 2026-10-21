@@ -30,13 +30,14 @@ public:
     // Issue an async chunk request. Returns an opaque token used to
     // `cancelChunk` or to correlate future `tryGetChunk` results. The
     // returned handle may be Invalid (id == 0) if the source refuses
-    // immediately (out of budget, queue full, etc.) — callers must
+    // immediately (out of budget, queue full, allocation failure, etc.) — callers must
     // treat invalid handle as "no-op" rather than crash.
     [[nodiscard]] virtual ChunkRequestHandle requestChunk(ChunkCoord coord) noexcept = 0;
 
     // Try to retrieve a delivered chunk. Returns true iff the chunk
     // is currently cached AND fresh. `out` is only written when the
-    // return is true. Delivery ownership is backend-specific: the
+    // return is true. A source may also return false if it cannot allocate
+    // the output copy. Delivery ownership is backend-specific: the
     // in-memory source copies from its retained cache, so repeated
     // reads work until eviction. An asynchronous source may consume
     // a completed payload. Callers must not assume either behavior.

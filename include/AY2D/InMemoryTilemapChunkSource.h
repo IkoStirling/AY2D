@@ -58,7 +58,8 @@ public:
 
     // Pre-populate the cache with a fully-formed chunk payload.
     // Used by tests + editor-time map authoring. Returns false if a
-    // chunk with the same coord already exists (no silent overwrite).
+    // chunk with the same coord already exists or insertion cannot allocate
+    // (no silent overwrite or half-inserted cache node).
     bool put(ChunkCoord coord, ChunkData data) noexcept;
 
     // Replace one resident 16x16 chunk for editor-time refresh. The new
@@ -93,6 +94,8 @@ public:
     // This is purely in-AY2D dedup — backend-level IO
     // batching (one syscall for the row) lands in the
     // Phase 4 cross-module PR to AYResource.
+    // An output allocation failure returns an empty vector before issuing
+    // any coordinate request.
     [[nodiscard]] std::vector<ChunkRequestHandle>
         requestChunkRow(int32_t y,
                         int32_t xStart,
@@ -122,7 +125,7 @@ public:
     // test's "touch (0,0), then put (2,0)" sequence evict (1,0) and
     // keep (0,0).
     void touch(MapKey key) noexcept;
-    void putBack(ChunkCoord coord, ChunkData&& data) noexcept;
+    [[nodiscard]] bool putBack(ChunkCoord coord, ChunkData&& data) noexcept;
     void eraseByKey(MapKey key) noexcept;
     [[nodiscard]] bool contains(MapKey key) const noexcept;
     [[nodiscard]] LRUList::iterator find(MapKey key) noexcept;
