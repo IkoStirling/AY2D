@@ -2,6 +2,7 @@
 #include <AY2D/World2DSnapshot.h>
 #include <AY2D/TilemapCollisionAdapter.h>
 #include <AY2DEditor/TilemapDocument.h>
+#include <AY2D/SpriteCulling.h>
 
 #include <atomic>
 #include <cstdio>
@@ -137,6 +138,47 @@ int main()
     if (editorMap.floodFill(0u, 0u, 1u) != 4096u) {
         std::puts("Failed fill blocked retry");
         return 15;
+    }
+    ayt::ay2d::Sprite sprite;
+    sprite.worldMatrix = ayt::math::Float3x3::identity();
+    std::vector<ayt::ay2d::Sprite> sprites{sprite};
+    ayt::ay2d::OrthographicCamera camera;
+    camera.viewSize = 10.0f;
+    camera.viewport.widthPx = 800;
+    camera.viewport.heightPx = 800;
+    std::vector<ayt::ay2d::SpriteDrawCmd> draws(1u);
+    allocationsBeforeFailure.store(0);
+    bool spriteAllocationPropagated = false;
+    try {
+        ayt::ay2d::buildSpriteScene(sprites, camera, draws);
+    } catch (const std::bad_alloc&) {
+        spriteAllocationPropagated = true;
+    }
+    if (!spriteAllocationPropagated || !draws.empty()) {
+        std::puts("Sprite scene allocation failure did not clear output");
+        return 16;
+    }
+    ayt::ay2d::buildSpriteScene(sprites, camera, draws);
+    if (draws.size() != 1u) {
+        std::puts("Sprite scene retry failed");
+        return 17;
+    }
+    std::vector<ayt::ay2d::SpriteDrawCmd> emptyDraws;
+    allocationsBeforeFailure.store(1);
+    bool outputAllocationPropagated = false;
+    try {
+        ayt::ay2d::buildSpriteScene(sprites, camera, emptyDraws);
+    } catch (const std::bad_alloc&) {
+        outputAllocationPropagated = true;
+    }
+    if (!outputAllocationPropagated || !emptyDraws.empty()) {
+        std::puts("Sprite output allocation failure exposed partial draws");
+        return 18;
+    }
+    ayt::ay2d::buildSpriteScene(sprites, camera, emptyDraws);
+    if (emptyDraws.size() != 1u) {
+        std::puts("Sprite output allocation retry failed");
+        return 19;
     }
     std::puts("World2D allocation failure checks passed");
     return 0;

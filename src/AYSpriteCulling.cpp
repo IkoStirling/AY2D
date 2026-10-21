@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace ayt::ay2d {
@@ -73,7 +74,7 @@ namespace {
 void buildSpriteScene(
     const std::vector<Sprite>&              sprites,
     const OrthographicCamera&               camera,
-    std::vector<SpriteDrawCmd>&             out) noexcept {
+    std::vector<SpriteDrawCmd>&             out) {
     // Step 0: preconditions. Empty input emits empty output;
     // degenerate camera emits empty output (R-3F.2). Both
     // fall through to the clear below.
@@ -94,48 +95,46 @@ void buildSpriteScene(
 
     const ayt::math::FRectangle cameraRect = WorldAabb(camera);
     // Step 2 (effectively — AABB cull is fused into isSpriteVisible):
-    // build a scratch list of pointers / indices. We cannot store
+    // build a scratch list of indices. We cannot store
     // the cmd-thunk in `out` directly during the sort because we
-    // want caller-controlled `out` capacity (caller reserve).
-    // Instead: build a std::vector<size_t> of survivors. Then
-    // emit. This means the helper has one extra allocation (the
-    // index vector) for every call; for the canonical 10k-sprite
-    // Phase 6 budget this is fine — 80 KB on the stack arena,
-    // reuses whatever allocator the caller passed (default = heap).
+    // want output emission to start only after the index list is complete.
+    // Instead: allocate one index array, collect survivors, then emit.
+    // A direct array avoids a Debug STL iterator-proxy allocation in an
+    // empty vector constructor, which can terminate on injected OOM.
     //
     // The alternative (sort-then-emit in-place into `out`) would
     // couple `out`'s allocation policy to the sort; not worth the
     // added constraint for P3F.
-    std::vector<std::size_t> survivorIndices;
-    survivorIndices.reserve(sprites.size());
+    std::unique_ptr<std::size_t[]> survivorIndices(
+        new std::size_t[sprites.size()]);
+    std::size_t survivorCount = 0u;
 
     const uint32_t layerMask = camera.layerMask;
     for (std::size_t i = 0; i < sprites.size(); ++i) {
         if (isSpriteVisible(sprites[i], cameraRect, layerMask)) {
-            survivorIndices.push_back(i);
+            survivorIndices[survivorCount++] = i;
         }
     }
-    if (survivorIndices.empty()) return;
+    if (survivorCount == 0u) return;
 
     // Step 4: stable sort the survivor indices by packedSortKey.
     // std::stable_sort on indices is the canonical F-2-friendly
     // way to keep input order for ties without a custom comparator.
     std::stable_sort(
-        survivorIndices.begin(),
-        survivorIndices.end(),
+        survivorIndices.get(),
+        survivorIndices.get() + survivorCount,
         [&sprites](std::size_t a, std::size_t b) noexcept {
             const uint32_t ka = sprites[a].packedSortKey();
             const uint32_t kb = sprites[b].packedSortKey();
             return ka < kb;
         });
 
-    // Step 5: emit. Caller is responsible for reserving
-    // `out` to at least `sprites.size()` (or `survivor count`).
-    // We do NOT call `out.reserve(...)` here — that would force
-    // an allocator coupling the helper shouldn't make. If the
-    // caller reserves nothing, std::vector grows as needed.
-    out.reserve(out.size() + survivorIndices.size());
-    for (const std::size_t i : survivorIndices) {
+    // Step 5: reserve before emission. A failed allocation leaves out empty;
+    // after reserve succeeds, the POD commands can be appended without
+    // another allocation.
+    out.reserve(survivorCount);
+    for (std::size_t cursor = 0u; cursor < survivorCount; ++cursor) {
+        const std::size_t i = survivorIndices[cursor];
         const Sprite& s = sprites[i];
         SpriteDrawCmd cmd{};
         cmd.packedSortKey       = s.packedSortKey();

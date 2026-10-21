@@ -10,10 +10,10 @@
 // stable-sorts the survivors by `packedSortKey`, and emits
 // `SpriteDrawCmd` into `out`.
 //
-// `out` is **cleared** before the build (so repeated calls
-// don't accumulate stale entries). It is the caller's
-// responsibility to `reserve()` — the helper does NOT
-// re-reserve to avoid coupling the allocator to the helper.
+// `out` is cleared before the build (so repeated calls do not
+// accumulate stale entries). The helper reserves output after
+// collecting and sorting visible indices. Allocation failure
+// propagates as std::bad_alloc with `out` still empty.
 
 #include <cstdint>
 #include <vector>
@@ -35,6 +35,6 @@ namespace ayt::ay2d {
 // translates `SpriteDrawCmd` into `DrawItem::payload`.
 void buildSpriteScene(const std::vector<Sprite>&  sprites,
                       const OrthographicCamera&   camera,
-                      std::vector<SpriteDrawCmd>& out) noexcept;
+                      std::vector<SpriteDrawCmd>& out);
 
 } // namespace ayt::ay2d

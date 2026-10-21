@@ -5711,4 +5711,16 @@ fill. The existing source-ID connectivity and terrain refresh semantics remain.
 
 ---
 
+### 13.83 Sprite scene allocation failure (2026-10-22)
+
+`buildSpriteScene` previously declared `noexcept` while allocating a survivor
+vector, sorting scratch and reserving output. Memory exhaustion could thus
+terminate the process. It now allocates one direct survivor-index array and
+propagates `std::bad_alloc` before any draw command is emitted. The output is
+cleared before collection; an index or output-reserve failure leaves it empty,
+and a retry can build the same stable sorted scene. This CPU helper is distinct
+from the production AYEntity render system and does not acquire GPU resources.
+
+---
+
 ### 13.X Future versions (template)

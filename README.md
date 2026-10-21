@@ -29,6 +29,8 @@ AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正�
 `World2D::addTilemap` 在注册表分配失败时返回无效句柄，不消费下一个句柄，
 也不更改 epoch 或计数器；`World2DSnapshot::build` 的分配失败会抛出
 `std::bad_alloc`，由调用方决定是否重试。
+`buildSpriteScene` 先完成可见 Sprite 排序和输出容量预留，再提交绘制命令；
+内存分配失败会抛出 `std::bad_alloc`，输出保持空列表，可在资源恢复后重试。
 
 ## 公开接口
 
