@@ -632,6 +632,36 @@ TEST_CASE(ShadowFillRespectsMaskBoundariesAndUndo)
     CHECK_FALSE(model.applyAt(0u, 1u));
 }
 
+TEST_CASE(ShadowRectangleClipsAndPreservesTiles)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 3u, 16u, 16u, 0u));
+    model.beginGesture();
+    CHECK_TRUE(model.document().paint(1u, 1u, 9u));
+    CHECK_TRUE(model.endGesture());
+    CHECK_TRUE(model.setSelectedShadowMask(ShadowMask_BottomRight));
+    model.setTool(PaintTool::ShadowRectangle);
+    CHECK_TRUE(model.applyShadowRectangle(4u, 4u, 1u, 1u));
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u),
+                 ShadowMask_BottomRight);
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 2u),
+                 ShadowMask_BottomRight);
+    CHECK_INT_EQ(model.document().shadowMaskAt(0u, 0u), ShadowMask_None);
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 9u);
+    CHECK_INT_EQ(model.document().paintShadowRect(
+        0u, 0u, 2u, 2u, 0xf0u), 0u);
+    CHECK_FALSE(model.applyShadowRectangle(1u, 1u, 2u, 2u));
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u), ShadowMask_None);
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 9u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 2u),
+                 ShadowMask_BottomRight);
+    CHECK_TRUE(model.setSelectedShadowMask(ShadowMask_None));
+    CHECK_TRUE(model.applyShadowRectangle(1u, 1u, 2u, 2u));
+    CHECK_INT_EQ(model.document().shadowMaskAt(2u, 2u), ShadowMask_None);
+}
+
 TEST_CASE(ViewportRoundTripPanAndAnchorZoom)
 {
     Viewport2DModel viewport;

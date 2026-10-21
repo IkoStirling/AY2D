@@ -605,6 +605,9 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
         accepted = _document.floodFillShadow(
             col, row, _selectedShadowMask) > 0u;
         break;
+    case PaintTool::ShadowRectangle:
+        accepted = _document.paintShadow(col, row, _selectedShadowMask);
+        break;
     }
     if (implicitGesture) {
         endGesture();
@@ -689,6 +692,18 @@ bool TilemapEditorModel::applyTerrainRectangleOutline(
     if (implicitGesture) beginGesture();
     const bool changed = _document.paintTerrainRectOutline(
         firstCol, firstRow, lastCol, lastRow, _selectedTerrainId) > 0u;
+    if (implicitGesture) endGesture();
+    return changed;
+}
+
+bool TilemapEditorModel::applyShadowRectangle(
+    uint32_t firstCol, uint32_t firstRow,
+    uint32_t lastCol, uint32_t lastRow)
+{
+    const bool implicitGesture = !_gestureActive;
+    if (implicitGesture) beginGesture();
+    const bool changed = _document.paintShadowRect(
+        firstCol, firstRow, lastCol, lastRow, _selectedShadowMask) > 0u;
     if (implicitGesture) endGesture();
     return changed;
 }

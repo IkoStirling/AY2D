@@ -326,7 +326,8 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
     if (_model.tool() == PaintTool::Rectangle
         || _model.tool() == PaintTool::RectangleOutline
         || _model.tool() == PaintTool::TerrainRectangle
-        || _model.tool() == PaintTool::TerrainRectangleOutline) {
+        || _model.tool() == PaintTool::TerrainRectangleOutline
+        || _model.tool() == PaintTool::ShadowRectangle) {
         _rectangleDrawing = true;
         _rectangleStart = _hover;
         _rectangleCurrent = _hover;
@@ -400,7 +401,13 @@ bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
     if (event.mouseButton == 0 && _rectangleDrawing) {
         _rectangleDrawing = false;
         const TileCell end = clampToDocument(_rectangleCurrent);
-        if (_model.tool() == PaintTool::TerrainRectangleOutline) {
+        if (_model.tool() == PaintTool::ShadowRectangle) {
+            _model.applyShadowRectangle(
+                static_cast<uint32_t>(_rectangleStart.x),
+                static_cast<uint32_t>(_rectangleStart.y),
+                static_cast<uint32_t>(end.x),
+                static_cast<uint32_t>(end.y));
+        } else if (_model.tool() == PaintTool::TerrainRectangleOutline) {
             _model.applyTerrainRectangleOutline(
                 static_cast<uint32_t>(_rectangleStart.x),
                 static_cast<uint32_t>(_rectangleStart.y),
@@ -626,6 +633,11 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             break;
         case PaintTool::ShadowFill:
             text = L"SHADOW FILL  ·  "
+                + shadowMaskLabel(_model.selectedShadowMask());
+            border = {0.70f, 0.48f, 0.94f, 1.0f};
+            break;
+        case PaintTool::ShadowRectangle:
+            text = L"SHADOW RECTANGLE  ·  "
                 + shadowMaskLabel(_model.selectedShadowMask());
             border = {0.70f, 0.48f, 0.94f, 1.0f};
             break;
@@ -874,7 +886,11 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             }
         }
         const ayt::math::FVector4 color =
-            tilePreviewColor(doc, previewTileId);
+            _model.tool() == PaintTool::ShadowRectangle
+                ? (_model.selectedShadowMask() == ShadowMask_None
+                    ? ayt::math::FVector4{0.92f, 0.27f, 0.30f, 1.0f}
+                    : unpackPreviewColor(doc.shadowColor()))
+                : tilePreviewColor(doc, previewTileId);
         if (_model.tool() == PaintTool::RectangleOutline
             || _model.tool() == PaintTool::TerrainRectangleOutline) {
             forEachTileRectOutlineCell(
@@ -1000,7 +1016,8 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             return;
         }
         if (_model.tool() == PaintTool::Shadow
-            || _model.tool() == PaintTool::ShadowFill) {
+            || _model.tool() == PaintTool::ShadowFill
+            || _model.tool() == PaintTool::ShadowRectangle) {
             if (_model.selectedShadowMask() == 0u) {
                 renderer.drawRect(
                     hoverRect, {0.92f, 0.27f, 0.30f, 0.20f});

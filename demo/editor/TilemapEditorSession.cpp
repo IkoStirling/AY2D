@@ -556,6 +556,9 @@ void TilemapEditorSession::wireChrome()
         setTool(PaintTool::Shadow);
     });
     bind("btn_shadow_fill", [this]() { setTool(PaintTool::ShadowFill); });
+    bind("btn_shadow_rectangle", [this]() {
+        setTool(PaintTool::ShadowRectangle);
+    });
     if (auto* selector = dynamic_cast<ayt::ui::ComboBox*>(
             _ui->findById("shadow_mask_selector"))) {
         selector->setItems(shadowBrushLabels());
@@ -567,7 +570,10 @@ void TilemapEditorSession::wireChrome()
             }
             _model.setSelectedShadowMask(
                 kShadowBrushMasks[static_cast<size_t>(index)]);
-            setTool(PaintTool::Shadow);
+            const PaintTool current = _model.tool();
+            setTool(current == PaintTool::ShadowFill
+                        || current == PaintTool::ShadowRectangle
+                    ? current : PaintTool::Shadow);
         });
     }
     bind("btn_terrain", [this]() {
@@ -1667,7 +1673,8 @@ void TilemapEditorSession::setTool(PaintTool tool)
         setStatus(L"Create or select a terrain rule first");
         return;
     }
-    if ((tool == PaintTool::Shadow || tool == PaintTool::ShadowFill)
+    if ((tool == PaintTool::Shadow || tool == PaintTool::ShadowFill
+         || tool == PaintTool::ShadowRectangle)
         && _canvas != nullptr) {
         _canvas->setShowShadows(true);
     }
@@ -1691,6 +1698,7 @@ void TilemapEditorSession::setTool(PaintTool tool)
     case PaintTool::Stamp: setStatus(L"Tool: Stamp (S)"); break;
     case PaintTool::Shadow: setStatus(L"Tool: Shadow mask (H)"); break;
     case PaintTool::ShadowFill: setStatus(L"Tool: Shadow region fill"); break;
+    case PaintTool::ShadowRectangle: setStatus(L"Tool: Shadow rectangle"); break;
     }
 }
 
@@ -1810,6 +1818,11 @@ void TilemapEditorSession::syncToolButtons()
     if (auto* button = dynamic_cast<ayt::ui::Button*>(
             _ui->findById("btn_shadow_fill"))) {
         button->setStyleId(_model.tool() == PaintTool::ShadowFill
+            ? "__tme_primary" : "__tme_command");
+    }
+    if (auto* button = dynamic_cast<ayt::ui::Button*>(
+            _ui->findById("btn_shadow_rectangle"))) {
+        button->setStyleId(_model.tool() == PaintTool::ShadowRectangle
             ? "__tme_primary" : "__tme_command");
     }
     if (auto* selector = dynamic_cast<ayt::ui::ComboBox*>(
@@ -1947,6 +1960,11 @@ void TilemapEditorSession::syncCanvasHeader()
             break;
         case PaintTool::ShadowFill:
             label->setText(L"MODE: SHADOW FILL  ·  "
+                + shadowBrushLabel(_model.selectedShadowMask()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::ShadowRectangle:
+            label->setText(L"MODE: SHADOW RECTANGLE  ·  "
                 + shadowBrushLabel(_model.selectedShadowMask()));
             label->setStyleId("__tme_mode");
             break;

@@ -847,6 +847,35 @@ bool TilemapDocument::paintShadow(uint32_t col, uint32_t row,
     return true;
 }
 
+uint32_t TilemapDocument::paintShadowRect(
+    uint32_t firstCol, uint32_t firstRow,
+    uint32_t lastCol, uint32_t lastRow, uint8_t mask) noexcept
+{
+    if (_state.cols == 0u || _state.rows == 0u
+        || (mask & ~ShadowMask_All) != 0u) return 0u;
+    const uint32_t minCol = std::min(firstCol, lastCol);
+    const uint32_t minRow = std::min(firstRow, lastRow);
+    if (minCol >= _state.cols || minRow >= _state.rows) return 0u;
+    const uint32_t maxCol = std::min(std::max(firstCol, lastCol),
+                                     _state.cols - 1u);
+    const uint32_t maxRow = std::min(std::max(firstRow, lastRow),
+                                     _state.rows - 1u);
+    if (_state.shadowMasks.size()
+        != static_cast<size_t>(_state.cols) * _state.rows) return 0u;
+    uint32_t changed = 0u;
+    for (uint32_t row = minRow; row <= maxRow; ++row) {
+        for (uint32_t col = minCol; col <= maxCol; ++col) {
+            uint8_t& current = _state.shadowMasks[indexOf(col, row)];
+            if (current != mask) {
+                current = mask;
+                ++changed;
+            }
+        }
+    }
+    _dirty = _dirty || changed > 0u;
+    return changed;
+}
+
 uint32_t TilemapDocument::floodFillShadow(uint32_t col, uint32_t row,
                                           uint8_t mask)
 {

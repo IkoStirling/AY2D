@@ -271,6 +271,10 @@ public:
     [[nodiscard]] uint8_t shadowMaskAt(uint32_t col,
                                        uint32_t row) const noexcept;
     bool paintShadow(uint32_t col, uint32_t row, uint8_t mask) noexcept;
+    // Inclusive map-clipped shadow region. Does not touch layer tile data.
+    uint32_t paintShadowRect(uint32_t firstCol, uint32_t firstRow,
+                             uint32_t lastCol, uint32_t lastRow,
+                             uint8_t mask) noexcept;
     // Replace one four-connected region of identical shadow masks. Collects
     // the region before mutation; invalid masks or allocation failure leave
     // the document unchanged and return zero.

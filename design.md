@@ -2340,6 +2340,11 @@ The model records the fill as one undo step. A toolbar action exposes the mode
 and the canvas shows the chosen mask at the hovered cell; AYEditor currently
 retains its existing shadow brush and selector without this fill action.
 
+The standalone editor also has an inclusive, map-clipped shadow rectangle.
+It changes only mask bytes that differ from the selected value, previews the
+drag bounds, and commits the whole region as one undo step. Choosing another
+quadrant mask in the selector preserves the active fill or rectangle mode.
+
 ---
 
 ### 13.X Future versions (template)

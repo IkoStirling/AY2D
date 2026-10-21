@@ -26,6 +26,7 @@ enum class PaintTool : uint8_t {
     Stamp,
     Shadow,
     ShadowFill,
+    ShadowRectangle,
 };
 
 struct TileRegionSelection {
@@ -154,6 +155,8 @@ public:
                                uint32_t lastCol, uint32_t lastRow);
     bool applyTerrainRectangleOutline(uint32_t firstCol, uint32_t firstRow,
                                       uint32_t lastCol, uint32_t lastRow);
+    bool applyShadowRectangle(uint32_t firstCol, uint32_t firstRow,
+                              uint32_t lastCol, uint32_t lastRow);
     bool endGesture();
     void cancelGesture();
 

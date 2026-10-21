@@ -79,7 +79,6 @@
         { "type": "Button", "id": "btn_terrain", "style": "__tme_command", "text": "Terrain  T", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
         { "type": "Button", "id": "btn_shadow", "style": "__tme_command", "text": "Shadow  H", "size": { "w": 90, "h": 30 }, "slot": { "width": 90 } },
         { "type": "Button", "id": "btn_shadow_clear", "style": "__tme_command", "text": "Clear  ⇧H", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
-        { "type": "Button", "id": "btn_shadow_fill", "style": "__tme_command", "text": "Shadow Fill", "size": { "w": 94, "h": 30 }, "slot": { "width": 94 } },
         { "type": "ComboBox", "id": "shadow_mask_selector", "style": "__tme_input", "size": { "w": 132, "h": 30 }, "slot": { "width": 132 } },
         { "type": "Separator", "id": "sep_tools", "size": { "w": 2, "h": 28 }, "slot": { "width": 2 } },
         { "type": "Button", "id": "btn_frame", "style": "__tme_command", "text": "Frame", "size": { "w": 64, "h": 30 }, "slot": { "width": 64 } },
@@ -447,6 +446,11 @@
                   { "type": "TextLabel", "id": "lbl_shadow_color", "style": "__tme_label", "text": "Shadow RGBA  ·  decimal or 0x", "size": { "h": 20 }, "slot": { "height": 20 } },
                   { "type": "TextInput", "id": "prop_shadow_color", "style": "__tme_input", "text": "0x00000080", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "Button", "id": "btn_apply_shadow_color", "style": "__tme_command", "text": "Apply shadow color", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "TextLabel", "id": "lbl_shadow_area_tools", "style": "__tme_label", "text": "Shadow area tools · use top mask selector", "size": { "h": 20 }, "slot": { "height": 20 } },
+                  { "type": "HBox", "id": "row_shadow_area_tools", "size": { "h": 30 }, "slot": { "height": 30 }, "spacing": 5, "children": [
+                    { "type": "Button", "id": "btn_shadow_fill", "style": "__tme_command", "text": "Fill region", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } },
+                    { "type": "Button", "id": "btn_shadow_rectangle", "style": "__tme_command", "text": "Drag rectangle", "size": { "w": 0, "h": 30 }, "slot": { "width": 0 } }
+                  ] },
                   { "type": "TextLabel", "id": "section_tile", "style": "__tme_accent", "text": "SELECTED TILE", "size": { "h": 22 }, "slot": { "height": 22 } },
                   {
                     "type": "HBox",
