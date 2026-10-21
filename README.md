@@ -13,6 +13,8 @@ AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正�
 超大 `TileRect` 的 `area` 最多返回 `INT64_MAX`，不会整数溢出。
 `TilemapCollisionQueryAdapter::overlapAabb` 可按碰撞标记检查有限瓦片地图
 与世界坐标矩形的重叠，返回第一个格、有效图块 ID 与标记，供放置或区域检查使用。
+`overlapAabbAll` 可按行列顺序返回区域内所有匹配格；调用方指定最多
+1..4096 项，超限、非法输入或分配失败时返回 false 并清空结果，不暴露半截列表。
 `sweepAabb` 对移动矩形执行只读连续查询，返回最早接触的瓦片、位移比例、
 矩形中心与轴向法线；起始重叠返回比例零，终点接触也计入命中。
 它只提供几何结果，不移动对象或计算碰撞响应。

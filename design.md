@@ -5460,6 +5460,12 @@ is a discrete placement/area inspection query: it does not calculate contact
 depth, normal, or a continuous sweep, and does not replace the existing ray
 query or physics controller.
 
+`overlapAabbAll` uses the same effective tile flags and half-open AABB, but
+collects all matches in row/column order. Its caller-supplied 1..4096 hit
+limit bounds result storage. A valid miss or empty mask succeeds with an empty
+vector; invalid geometry/map, hit overflow and allocation failure return false
+and clear the vector. Like the first-hit query, it does not resolve collisions.
+
 ---
 
 ### 13.60 Semantic terrain flood fill (2026-10-22)

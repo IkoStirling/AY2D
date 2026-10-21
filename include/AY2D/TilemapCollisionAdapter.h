@@ -16,6 +16,8 @@
 #include "AY2D/TileCollision.h"
 #include "AY2D/Tilemap.h"
 
+#include <vector>
+
 namespace ayt::ay2d {
 
 struct TileOverlapHit2D {
@@ -100,6 +102,18 @@ public:
         ayt::math::FVector2 worldMin,
         ayt::math::FVector2 worldMax,
         CollisionFlags mask = kAnyCollisionFlags) const noexcept;
+
+    /** Collect every masked tile in a half-open world AABB in row/column order.
+     * A valid empty region returns true with an empty result. Invalid bounds,
+     * unavailable map, maxHits outside 1..4096, overflow or allocation failure
+     * return false and clear out; no partial list escapes. Read-only CPU query.
+     */
+    [[nodiscard]] bool overlapAabbAll(
+        ayt::math::FVector2 worldMin,
+        ayt::math::FVector2 worldMax,
+        std::vector<TileOverlapHit2D>& out,
+        CollisionFlags mask = kAnyCollisionFlags,
+        uint32_t maxHits = 256u) const noexcept;
 
     // Sweep a half-open world AABB over finite XY displacement. Reports the
     // first masked cell, its tile ID, fraction, moving-box center and cardinal

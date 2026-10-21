@@ -540,6 +540,59 @@ TEST_SUITE(TileCollisionQuerySuite)
             {16.0f, 16.0f}).hit);
     }
 
+    TEST_CASE(AdapterAabbOverlapAllOrdersFiltersAndRejectsOverflow) {
+        Tilemap map;
+        map.cols = 4u;
+        map.rows = 3u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.setTile(TileCoord{2, 0}, 7u);
+        map.setTile(TileCoord{0, 1}, 8u);
+        map.setTile(TileCoord{1, 1}, 7u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Hazard;
+        map.tileCollisionFlags[8u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        std::vector<TileOverlapHit2D> hits;
+
+        CHECK_TRUE(query.overlapAabbAll({0.0f, 0.0f}, {48.0f, 32.0f}, hits));
+        CHECK_INT_EQ(hits.size(), 3u);
+        CHECK_INT_EQ(hits[0].cell.x, 2);
+        CHECK_INT_EQ(hits[0].cell.y, 0);
+        CHECK_INT_EQ(hits[1].cell.x, 0);
+        CHECK_INT_EQ(hits[1].cell.y, 1);
+        CHECK_INT_EQ(hits[1].tileId, 8u);
+        CHECK_INT_EQ(hits[2].cell.x, 1);
+        CHECK_INT_EQ(hits[2].cell.y, 1);
+
+        CHECK_TRUE(query.overlapAabbAll({-16.0f, -16.0f},
+            {48.0f, 32.0f}, hits, CollisionFlags::Hazard));
+        CHECK_INT_EQ(hits.size(), 2u);
+        CHECK_INT_EQ(hits[0].cell.x, 2);
+        CHECK_INT_EQ(hits[1].cell.x, 1);
+        CHECK_TRUE(query.overlapAabbAll({0.0f, 0.0f},
+            {16.0f, 16.0f}, hits));
+        CHECK_TRUE(hits.empty());
+        CHECK_TRUE(query.overlapAabbAll({0.0f, 0.0f},
+            {48.0f, 32.0f}, hits, CollisionFlags::None));
+        CHECK_TRUE(hits.empty());
+
+        CHECK_FALSE(query.overlapAabbAll({0.0f, 0.0f},
+            {48.0f, 32.0f}, hits, kAnyCollisionFlags, 2u));
+        CHECK_TRUE(hits.empty());
+        CHECK_FALSE(query.overlapAabbAll({0.0f, 0.0f},
+            {48.0f, 32.0f}, hits, kAnyCollisionFlags, 0u));
+        CHECK_TRUE(hits.empty());
+        CHECK_FALSE(query.overlapAabbAll({0.0f, 0.0f},
+            {48.0f, 32.0f}, hits, kAnyCollisionFlags, 4097u));
+        CHECK_TRUE(hits.empty());
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        CHECK_FALSE(query.overlapAabbAll({nan, 0.0f},
+            {48.0f, 32.0f}, hits));
+        CHECK_TRUE(hits.empty());
+        CHECK_FALSE(query.overlapAabbAll({0.0f, 0.0f},
+            {0.0f, 32.0f}, hits));
+        CHECK_TRUE(hits.empty());
+    }
+
     TEST_CASE(AdapterAabbSweepFindsEarliestMaskedTile) {
         Tilemap map;
         map.cols = 5u;
