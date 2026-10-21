@@ -5651,4 +5651,20 @@ import transaction. No cooked Tilemap or runtime resource field changes.
 
 ---
 
+### 13.79 Current CPU registry and collision adapter reading (2026-10-22)
+
+The early Phase 3 notes described `World2D` as the future rendered Scene
+owner and treated tile collision flags as an unimplemented placeholder. The
+current code has a narrower shape. `World2D` is a CPU registry used by tools
+and tests; its registration path creates a local handle and an optional
+borrowed chunk-source binding, leaving `resource` null. Production Scene
+ownership and visible tile meshes use AYEntity/AYResource/AYRenderer.
+`Tilemap::flagsAtRaw` already reads configured per-tile-id collision flags and
+returns Empty for missing/out-of-range cells. `TilemapCollisionQueryAdapter`
+provides read-only CPU ray, overlap and sweep geometry, without a response
+solver. This note corrects entry-point comments; it does not change runtime
+ownership, query behavior, or public SDK acquisition guidance.
+
+---
+
 ### 13.X Future versions (template)

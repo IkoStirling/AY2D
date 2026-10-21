@@ -1,18 +1,9 @@
-// AYWorld2D.cpp — Phase 3 real impl for World2D.
+// AYWorld2D.cpp — standalone CPU tilemap registry.
 //
-// design.md §3 + §3.4: addTilemap / removeTilemap / swapTilemap
-// bump resourceEpoch. The implementation is intentionally simple
-// (linear scan over `entries`) because Phase 3 caps the registry
-// at a few hundred entries; Phase 4 streaming replaces this with a
-// hash map keyed on TilemapResourceHandle (cross-module PR per
-// design.md §4.2.1).
-//
-// Lifetime: this file owns the `entries` vector. IAYTilemap* is
-// non-owning — the actual IResource lifetime is owned by
-// AYResource's L2 cache (design.md §9.3). The World2D only stores
-// raw pointers as a Phase 3 placeholder; the cross-module PR
-// replaces these with TilemapResourceHandle (strong-ref LRU handle)
-// once AYResource ships the IAYTilemap interface.
+// Successful add/remove/swap operations bump the resource epoch. Entries use
+// linear lookup and borrow any bound chunk source; registration does not
+// load resources or create a rendered Scene. Production Scene ownership is
+// handled by AYEntity's TilemapComponent path.
 
 #include "AY2D/World2D.h"
 #include "AY2D/TilemapChunkSource.h"  // P3I.2: need the full type to call purgeChunks()
@@ -43,10 +34,8 @@ TilemapHandle World2D::addTilemap(uint32_t layer,
     if (_nextTilemapId == 0u || _nextTilemapGeneration == 0u) return {};
     Entry e;
     e.handle.id         = _nextTilemapId;
-    // Phase 3: each add advances a monotonic generation so a
-    // removed-then-re-added handle at the same id position has a
-    // different generation. The (id, generation) pair is the
-    // ABA-safe handle.
+    // Each successful add receives a new local id and generation. Neither
+    // counter advances when vector growth fails.
     e.handle.generation = _nextTilemapGeneration;
     e.layer             = layer;
     e.sortingKey        = sortingKey;
@@ -79,14 +68,9 @@ bool World2D::removeEntryByHandle(TilemapHandle handle) {
                 && e.handle.generation == handle.generation;
         });
     if (it == entries.end()) return false;
-    // Bump the generation so any stale handle seen by a stale
-    // caller fails the (id, generation) check (basic ABA guard —
-    // the id is reusable after removal, but the generation is
-    // bumped on removal to invalidate outstanding copies).
-    //
-    // The bumped generation record is *not* retained in the
-    // vector — the live entry is removed. We just bump the local
-    // copy so callers that kept a copy see "removed" on lookup.
+    // The entry disappears after erase; future registrations mint fresh ids.
+    // Preserve the historical generation bump before erase, though no
+    // tombstone is retained and fresh registrations do not reuse the id.
     it->handle.generation = handle.generation + 1;
     entries.erase(it);
     return true;

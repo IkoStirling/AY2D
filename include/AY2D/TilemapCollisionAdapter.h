@@ -1,13 +1,9 @@
 #pragma once
-// AY2D/TilemapCollisionAdapter.h — Phase 5 concrete adapter.
+// AY2D/TilemapCollisionAdapter.h — CPU tile-grid collision queries.
 //
-// design.md §8.1 + §11 Phase 5 row: the in-AY2D `TilemapCollisionQueryAdapter`
-// is the only concrete implementation of `ITileCollisionQuery` AY2D ships.
-// It delegates `flagsAt` to `Tilemap::flagsAtRaw` (which Phase 5 fixes to
-// return `CollisionFlags::Empty` for cells with no per-tile flag data).
-// `raycast` is the in-module geometry-only tile-grid walker; the
-// consumer-side collision resolver remains a cross-module concern
-// (§4.2.1 to AYPhysics maintainer).
+// The adapter reads Tilemap's per-tile-id collision flags, returning Empty
+// for cells without configured flags. Ray, overlap and sweep queries report
+// geometry only; callers own movement and collision response.
 //
 // Lifetime: the adapter holds a reference to a `Tilemap`. The caller
 // (e.g. an ECS system or test) MUST guarantee the tilemap outlives the
@@ -47,9 +43,8 @@ public:
     TilemapCollisionQueryAdapter(const TilemapCollisionQueryAdapter&) = delete;
     TilemapCollisionQueryAdapter& operator=(const TilemapCollisionQueryAdapter&) = delete;
 
-    // §8.1: delegates to `Tilemap::flagsAtRaw`. Out-of-range cells
-    // collapse to `CollisionFlags::Empty` because `flagsAtRaw`
-    // ignores the `cell` argument today (Phase 5 placeholder body).
+    // Delegates to `Tilemap::flagsAtRaw`. Out-of-range cells and tile IDs
+    // without a configured flag return `CollisionFlags::Empty`.
     [[nodiscard]] CollisionFlags flagsAt(TileCoord cell) const noexcept override;
 
     // §8.1 default impl: `flagsAt(c) != CollisionFlags::Empty`.

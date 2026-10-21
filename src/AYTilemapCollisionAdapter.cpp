@@ -1,18 +1,9 @@
-// AYTilemapCollisionAdapter.cpp — Phase 5 concrete adapter body.
+// AYTilemapCollisionAdapter.cpp — CPU tile-grid collision queries.
 //
-// design.md §8.1 + §11 Phase 5 row + §13.35 D3 + §13.37 AH-7.
-//
-// Today the adapter is a thin delegator: `flagsAt` forwards to
-// `Tilemap::flagsAtRaw`, which Phase 5 fixes to return
-// `CollisionFlags::Empty` for any cell (no per-tile flag
-// storage yet; that ships with the cross-module PR to
-// AYResource for the `.aytilemap` binary).
-//
-// `raycast` is an axis-aligned Amanatides-Woo 2D DDA walker
-// (D3 / §13.35, OOB entry correction §13.37). The walker is
-// geometry-only (no collision resolver per §8.2); the consumer-side
-// resolver (broadphase, character controller, normal-based correction) lands via
-// the cross-module PR to AYPhysics (§4.2.1).
+// `flagsAt` reads the Tilemap's configured per-tile-id flags. The ray walker
+// enters the finite grid at the actual ray/grid intersection and both its
+// first-hit and bounded all-hit forms share the same DDA traversal. AABB
+// overlap and sweep remain geometry-only queries without collision response.
 
 #include "AY2D/TilemapCollisionAdapter.h"
 
@@ -70,10 +61,8 @@ TileCoord boundedCell(ayt::math::FVector2 point,
 
 CollisionFlags TilemapCollisionQueryAdapter::flagsAt(TileCoord cell) const noexcept {
     if (_map == nullptr) return CollisionFlags::Empty;
-    // flagsAtRaw currently ignores `cell` and returns the placeholder
-    // Empty (post-Phase-5 body fix). The cast `static_cast<CollisionFlags>`
-    // is well-defined: the uint32_t payload is one of the
-    // CollisionFlags enumerators by construction.
+    // flagsAtRaw reads the tile at `cell` and its per-ID flag table; an
+    // unconfigured or out-of-range cell returns Empty.
     return static_cast<CollisionFlags>(_map->flagsAtRaw(cell));
 }
 

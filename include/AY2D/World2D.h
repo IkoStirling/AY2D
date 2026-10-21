@@ -1,25 +1,12 @@
 #pragma once
-// AY2D/World2D.h — Phase 3 real impl (Phase 0/1+/2 had a placeholder).
+// AY2D/World2D.h — CPU tilemap registry for standalone tools and tests.
 //
-// design.md §3 + §3.4: World2D is the logical root of a 2D scene;
-// it owns the tilemap registry, the resource layer dependency, and
-// the `resourceEpoch` counter that lets downstream systems skip
-// work on identical frames.
-//
-// Phase 3 (this commit) keeps the impl CPU-side only:
-//   * `addTilemap(path|handle)` / `removeTilemap(id)` /
-//     `swapTilemap(id, newPath)` — bumps `resourceEpoch` per
-//     design.md §3.4.
-//   * `resourceEpoch()` getter.
-//   * `TilemapHandles` storage is a small vector-of-pairs (id + path)
-//     for now; Phase 4 streaming replaces this with a hash map keyed
-//     on `TilemapResourceHandle` (cross-module PR per §4.2.1).
-//   * No GPU handles, no bgfx, no `RenderScene2D` build — those are
-//     Phase 3+ cross-module concerns.
-//
-// `World2D` is intentionally NOT a singleton; multiple worlds can
-// coexist (e.g. editor preview vs runtime). The lifetime is owned by
-// the consumer.
+// `World2D` tracks handles, layer order, a resource epoch, optional borrowed
+// chunk sources and telemetry. It does not own a rendered Scene or load
+// `.aytilemap` resources; production Scene composition uses AYEntity's
+// TilemapComponent path. Historical Phase 3 plans live in design.md.
+// Multiple instances can coexist and each has a process-local snapshot ID.
+// Callers own each world and every chunk source borrowed by its entries.
 
 #include <cstdint>
 #include <utility>
@@ -47,13 +34,8 @@ struct TilemapHandle {
 // (header-inline template, P3H.3) and `World2DSnapshot` (P3H.2)
 // can include it without a circular dependency.
 //
-// No `resource` field by design (§13.PF C5 / C9): at HEAD
-// `World2D::Entry::resource` is always `nullptr` (the `.aytilemap`
-// loader PR is a cross-module concern per §4.2.1) and exposing
-// `IAYTilemap*` to callers would hand out a dangling pointer
-// to an incomplete type. Consumers that need the resource read
-// `World2D::entries[i].resource` directly — no API in this
-// view surfaces it.
+// No `resource` field by design: registration initializes that borrowed
+// pointer to null, and the view exposes only stable ordering metadata.
 struct TilemapEntryView {
     TilemapHandle handle     {};       // default = invalid (id=0, gen=0)
     uint32_t      layer      = 0;      // 0..31
@@ -66,9 +48,7 @@ struct [[deprecated("TilemapBinding is dead code; use TilemapEntryView via World
     uint32_t      sortingKey = 0;  // 0..0xFFFFFF
 };
 
-// Forward-declared to keep AY2D/World2D.h free of AYResource include.
-// The actual .aytilemap Loader wiring lands in Phase 3+ via the
-// cross-module PR in design.md §4.2.1.
+// Forward-declared to keep AY2D/World2D.h free of AYResource includes.
 class IAYTilemap;
 
 // P3I.2 / §13.21: forward-declared so `Entry::chunkSource` can be
@@ -86,23 +66,18 @@ class ITilemapChunkSource;
 struct World2D {
     World2D() noexcept;
 
-    // Monotonically increasing counter. Bumped on every
-    // addTilemap / removeTilemap / swapTilemap call, AND when a
-    // resource handle resolves a new IResource instance (Phase 3+
-    // hot-reload path). Not bumped on per-frame draw submission.
-    // design.md §3.4.
+    // Bumped on successful add, remove and swap operations. Public for
+    // historical compatibility; callers should read through the accessor.
     uint64_t resourceEpoch = 0;
 
     // Tilemap registry. Each entry is a (handle, layer, sortingKey)
-    // tuple plus the resource pointer (may be null until the loader
-    // resolves). The registry is a small vector because Phase 3
-    // caps "instantiated tilemaps per world" at a few hundred —
-    // beyond that, Phase 4 streaming replaces this with a hash map.
+    // tuple plus a non-owning resource pointer. Registration sets that
+    // pointer to null. This CPU registry uses a vector and linear lookup.
     struct Entry {
         TilemapHandle          handle;
         uint32_t               layer = 0;
         uint32_t               sortingKey = 0;
-        IAYTilemap*            resource    = nullptr;  // Phase 3+ root ptr (owning lifetime managed by AYResource)
+        IAYTilemap*            resource    = nullptr;  // borrowed; not populated by addTilemap
         // P3I.2 / §13.21 + §18.4: non-owning chunk source pointer.
         // nullptr means either "no chunk source bound" (legacy
         // 2-arg addTilemap) or "future multi-tilemap shared source"
@@ -126,7 +101,7 @@ struct World2D {
     // Add a tilemap at `layer / sortingKey`. Returns the assigned
     // handle. Allocation failure or exhausted 32-bit handle space returns an
     // invalid handle without changing the registry, epoch or counters. The
-    // resource pointer is null until the loader resolves it.
+    // resource pointer is initialized to null.
     [[nodiscard]] TilemapHandle addTilemap(uint32_t layer,
                                            uint32_t sortingKey) noexcept;
 
@@ -147,8 +122,9 @@ struct World2D {
     // bits don't match (basic ABA guard).
     bool removeTilemap(TilemapHandle handle) noexcept;
 
-    // Swap a tilemap's (layer, sortingKey) in one atomic step. Same
-    // return contract as removeTilemap.
+    // Change a tilemap's (layer, sortingKey) in one call. The registry is
+    // not synchronized for concurrent mutation. Same return contract as
+    // removeTilemap.
     bool swapTilemap(TilemapHandle handle,
                      uint32_t newLayer,
                      uint32_t newSortingKey) noexcept;
@@ -178,9 +154,8 @@ struct World2D {
 
     // P3H.3 (§13.19): read-only visitor over the registry.
     // Returns `TilemapEntryView` (handle / layer / sortingKey)
-    // per entry — never hands out the raw `Entry&` (which
-    // carries the dangling `resource = nullptr` to the
-    // forward-declared `IAYTilemap`). Header-inline so the
+    // per entry — never hands out the raw `Entry&` or its borrowed
+    // resource/chunk-source pointers. Header-inline so the
     // call site can pick the visitor type; the visitor
     // signature is `void(const TilemapEntryView&)`. The
     // visitor is const, so it cannot mutate the registry;
