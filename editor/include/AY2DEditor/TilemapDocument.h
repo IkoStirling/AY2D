@@ -211,6 +211,9 @@ public:
     }
     bool setActiveLayer(size_t index) noexcept;
     bool addLayer(std::string name);
+    // Insert a copy above `index`, preserving tiles, terrain provenance and
+    // visibility. Picks a unique name and selects the new layer.
+    bool duplicateLayer(size_t index);
     bool removeLayer(size_t index);
     bool moveLayer(size_t index, int direction);
     bool renameLayer(size_t index, std::string name);

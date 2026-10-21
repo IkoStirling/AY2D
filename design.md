@@ -5368,4 +5368,17 @@ and Shift+T shortcut.
 
 ---
 
+### 13.61 Duplicate authoring layer (2026-10-22)
+
+The editor can duplicate a layer immediately above its source. The new layer
+copies the display name (with a unique ` Copy`, ` Copy 2`, ... suffix),
+visibility, resolved tile IDs, and terrain provenance. It becomes the active
+layer. The usual 64-layer and 16-million stored-cell budgets still apply;
+failure leaves the document unchanged. The model records this as one undo
+step, and the standalone layer panel exposes a Duplicate action. The shared
+shadow mask belongs to the map, not a layer, so duplicating a layer does not
+copy or alter it.
+
+---
+
 ### 13.X Future versions (template)

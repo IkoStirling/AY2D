@@ -668,6 +668,14 @@ void TilemapEditorSession::wireChrome()
         }
     });
     bind("btn_layer_add", [this]() { addLayer(); });
+    bind("btn_layer_duplicate", [this]() {
+        if (_model.duplicateLayer(_model.document().activeLayerIndex())) {
+            syncAll();
+            setStatus(L"Layer duplicated");
+        } else {
+            setStatus(L"Layer limit reached; duplicate was not created");
+        }
+    });
     bind("btn_layer_remove", [this]() {
         if (_model.removeLayer(_model.document().activeLayerIndex())) {
             syncAll();

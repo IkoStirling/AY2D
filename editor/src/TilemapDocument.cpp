@@ -219,6 +219,37 @@ bool TilemapDocument::addLayer(std::string name)
     return true;
 }
 
+bool TilemapDocument::duplicateLayer(size_t index)
+{
+    const uint64_t cellsPerLayer = static_cast<uint64_t>(_state.cols)
+        * _state.rows;
+    if (index >= _state.layers.size()
+        || _state.layers.size() >= kMaxLayerCount
+        || cellsPerLayer * (_state.layers.size() + 1u)
+            > kMaxStoredLayerCells) return false;
+    try {
+        TilemapLayer copy = _state.layers[index];
+        const std::string baseName = copy.name + " Copy";
+        copy.name = baseName;
+        const auto nameExists = [this](const std::string& name) {
+            return std::any_of(_state.layers.begin(), _state.layers.end(),
+                [&name](const TilemapLayer& layer) {
+                    return layer.name == name;
+                });
+        };
+        for (size_t suffix = 2u; nameExists(copy.name); ++suffix) {
+            copy.name = baseName + " " + std::to_string(suffix);
+        }
+        _state.layers.insert(_state.layers.begin()
+            + static_cast<std::ptrdiff_t>(index + 1u), std::move(copy));
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    _state.activeLayer = index + 1u;
+    _dirty = true;
+    return true;
+}
+
 bool TilemapDocument::removeLayer(size_t index)
 {
     if (_state.layers.size() <= 1u || index >= _state.layers.size()) {

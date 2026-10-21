@@ -139,6 +139,7 @@ public:
         uint32_t sourceTileId, uint64_t elapsedMs) const noexcept;
     bool setActiveLayer(size_t index) noexcept;
     bool addLayer(std::string name);
+    bool duplicateLayer(size_t index);
     bool removeLayer(size_t index);
     bool moveLayer(size_t index, int direction);
     bool renameLayer(size_t index, std::string name);

@@ -619,6 +619,13 @@ bool TilemapEditorModel::addLayer(std::string name)
     return commitSnapshot(before);
 }
 
+bool TilemapEditorModel::duplicateLayer(size_t index)
+{
+    const TilemapDocument::Snapshot before = _document.snapshot();
+    if (!_document.duplicateLayer(index)) return false;
+    return commitSnapshot(before);
+}
+
 bool TilemapEditorModel::removeLayer(size_t index)
 {
     const TilemapDocument::Snapshot before = _document.snapshot();

@@ -826,6 +826,52 @@ TEST_CASE(TerrainFillToolIsOneUndoStep)
     CHECK_INT_EQ(model.document().terrainAt(1u, 0u), 7u);
 }
 
+TEST_CASE(DuplicateLayerPreservesContentAndUndoHistory)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(2u, 2u, 16u, 16u, 0u));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Grass";
+    terrain.fallbackTileId = 20u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    model.setTool(PaintTool::Terrain);
+    model.setSelectedTerrainId(7u);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.setLayerVisible(0u, false));
+    const auto original = model.document().layers()[0];
+    CHECK_TRUE(model.duplicateLayer(0u));
+    CHECK_INT_EQ(model.document().layerCount(), 2u);
+    CHECK_INT_EQ(model.document().activeLayerIndex(), 1u);
+    CHECK_TRUE(model.document().layers()[1].name == "Ground Copy");
+    CHECK_TRUE(model.document().layers()[1].tiles == original.tiles);
+    CHECK_TRUE(model.document().layers()[1].terrainIds == original.terrainIds);
+    CHECK_FALSE(model.document().layers()[1].visible);
+    CHECK_TRUE(model.duplicateLayer(0u));
+    CHECK_TRUE(model.document().layers()[1].name == "Ground Copy 2");
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().layerCount(), 2u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().layerCount(), 1u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().layerCount(), 2u);
+    CHECK_TRUE(model.document().layers()[1].terrainIds == original.terrainIds);
+    CHECK_FALSE(model.duplicateLayer(99u));
+}
+
+TEST_CASE(DuplicateLayerHonorsLayerBudgetWithoutMutation)
+{
+    TilemapDocument document;
+    CHECK_TRUE(document.create(1u, 1u, 16u, 16u, 0u));
+    for (size_t index = 1u;
+         index < TilemapDocument::kMaxLayerCount; ++index) {
+        CHECK_TRUE(document.addLayer("Layer " + std::to_string(index + 1u)));
+    }
+    const auto before = document.snapshot();
+    CHECK_FALSE(document.duplicateLayer(0u));
+    CHECK_TRUE(document.snapshot() == before);
+}
+
 TEST_CASE(LayerIdentitySurvivesStructuralUndoRedo)
 {
     TilemapEditorModel model;

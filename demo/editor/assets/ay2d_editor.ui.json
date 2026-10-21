@@ -286,6 +286,7 @@
                     "spacing": 4,
                     "children": [
                       { "type": "Button", "id": "btn_layer_add", "style": "__tme_command", "text": "+", "size": { "w": 42, "h": 28 }, "slot": { "width": 42 } },
+                      { "type": "Button", "id": "btn_layer_duplicate", "style": "__tme_command", "text": "Duplicate", "size": { "w": 76, "h": 28 }, "slot": { "width": 76 } },
                       { "type": "Button", "id": "btn_layer_remove", "style": "__tme_command", "text": "-", "size": { "w": 42, "h": 28 }, "slot": { "width": 42 } },
                       { "type": "Button", "id": "btn_layer_up", "style": "__tme_command", "text": "Up", "size": { "w": 48, "h": 28 }, "slot": { "width": 48 } },
                       { "type": "Button", "id": "btn_layer_down", "style": "__tme_command", "text": "Down", "size": { "w": 54, "h": 28 }, "slot": { "width": 54 } },
