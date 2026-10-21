@@ -1,5 +1,6 @@
 #include <AY2DEditor/TilemapDocument.h>
 #include <AY2DEditor/TileLineRaster.h>
+#include <AY2DEditor/TileRectOutline.h>
 
 #include <AYIO/File.h>
 #include <nlohmann/json.hpp>
@@ -533,6 +534,35 @@ uint32_t TilemapDocument::paintRect(uint32_t firstCol, uint32_t firstRow,
     return changed;
 }
 
+uint32_t TilemapDocument::paintRectOutline(
+    uint32_t firstCol, uint32_t firstRow,
+    uint32_t lastCol, uint32_t lastRow, uint32_t tileId) noexcept
+{
+    if (_state.cols == 0u || _state.rows == 0u) return 0u;
+    const uint32_t minCol = std::min(firstCol, lastCol);
+    const uint32_t minRow = std::min(firstRow, lastRow);
+    if (minCol >= _state.cols || minRow >= _state.rows) return 0u;
+    const uint32_t maxCol = std::min(std::max(firstCol, lastCol),
+                                     _state.cols - 1u);
+    const uint32_t maxRow = std::min(std::max(firstRow, lastRow),
+                                     _state.rows - 1u);
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    uint32_t changed = 0u;
+    forEachTileRectOutlineCell(minCol, minRow, maxCol, maxRow,
+        [&](uint32_t col, uint32_t row) {
+            const size_t index = indexOf(col, row);
+            if (layer.tiles[index] == tileId && layer.terrainIds[index] == 0u) {
+                return;
+            }
+            layer.tiles[index] = tileId;
+            layer.terrainIds[index] = 0u;
+            ++changed;
+        });
+    if (changed > 0u) changed += refreshTerrains(_state.activeLayer);
+    _dirty = _dirty || changed > 0u;
+    return changed;
+}
+
 uint32_t TilemapDocument::paintLine(uint32_t firstCol, uint32_t firstRow,
                                     uint32_t lastCol, uint32_t lastRow,
                                     uint32_t tileId) noexcept
@@ -606,6 +636,35 @@ uint32_t TilemapDocument::paintTerrainRect(
             ++changed;
         }
     }
+    if (changed > 0u) {
+        changed += refreshTerrains(_state.activeLayer);
+        _dirty = true;
+    }
+    return changed;
+}
+
+uint32_t TilemapDocument::paintTerrainRectOutline(
+    uint32_t firstCol, uint32_t firstRow,
+    uint32_t lastCol, uint32_t lastRow, uint32_t terrainId) noexcept
+{
+    if (_state.cols == 0u || _state.rows == 0u
+        || terrainDefinition(terrainId) == nullptr) return 0u;
+    const uint32_t minCol = std::min(firstCol, lastCol);
+    const uint32_t minRow = std::min(firstRow, lastRow);
+    if (minCol >= _state.cols || minRow >= _state.rows) return 0u;
+    const uint32_t maxCol = std::min(std::max(firstCol, lastCol),
+                                     _state.cols - 1u);
+    const uint32_t maxRow = std::min(std::max(firstRow, lastRow),
+                                     _state.rows - 1u);
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    uint32_t changed = 0u;
+    forEachTileRectOutlineCell(minCol, minRow, maxCol, maxRow,
+        [&](uint32_t col, uint32_t row) {
+            uint32_t& provenance = layer.terrainIds[indexOf(col, row)];
+            if (provenance == terrainId) return;
+            provenance = terrainId;
+            ++changed;
+        });
     if (changed > 0u) {
         changed += refreshTerrains(_state.activeLayer);
         _dirty = true;

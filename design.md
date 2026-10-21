@@ -2273,6 +2273,20 @@ IDs and clearing terrain provenance.
 
 ---
 
+### 13.67 Outline rectangle brushes (2026-10-22)
+
+The standalone editor adds one-cell-wide rectangular outlines in manual Tile
+and semantic Terrain modes. The inclusive drag clips to the finite document;
+only perimeter cells change, including degenerate one-row, one-column and
+one-cell selections exactly once. Manual outlines clear terrain provenance on
+the perimeter. Terrain outlines require an existing definition, write
+provenance, and resolve variants only after the complete outline is laid down.
+Interior tile, terrain and shadow data remain untouched. Invalid or no-op
+gestures create no history entry; a successful drag is one undo step. Both
+modes preview the exact perimeter and use O and Shift+O respectively.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

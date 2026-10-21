@@ -1,6 +1,7 @@
 #include <AY2DEditor/TilemapDocument.h>
 #include <AY2DEditor/TileAtlasImportModel.h>
 #include <AY2DEditor/TilemapEditorModel.h>
+#include <AY2DEditor/TileRectOutline.h>
 #include <AY2DEditor/TiledMapExchange.h>
 #include <AY2DEditor/Viewport2DModel.h>
 #include <AYTest.h>
@@ -574,6 +575,65 @@ TEST_CASE(ModelTerrainRectangleIsOneUndoableGesture)
     CHECK_TRUE(model.redo());
     CHECK_INT_EQ(model.document().terrainAt(3u, 2u), 7u);
     CHECK_FALSE(model.applyTerrainRectangle(1u, 1u, 3u, 2u));
+}
+
+TEST_CASE(RectangleOutlineVisitsPerimeterOnceAndKeepsInterior)
+{
+    uint32_t visits = 0u;
+    forEachTileRectOutlineCell(3u, 2u, 1u, 0u,
+        [&](uint32_t, uint32_t) { ++visits; });
+    CHECK_INT_EQ(visits, 8u);
+    visits = 0u;
+    forEachTileRectOutlineCell(1u, 1u, 1u, 1u,
+        [&](uint32_t, uint32_t) { ++visits; });
+    CHECK_INT_EQ(visits, 1u);
+
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(5u, 4u, 16u, 16u, 0u));
+    model.setSelectedTileId(9u);
+    CHECK_TRUE(model.applyRectangleOutline(0u, 0u, 4u, 3u));
+    CHECK_INT_EQ(model.document().tileAt(2u, 0u), 9u);
+    CHECK_INT_EQ(model.document().tileAt(4u, 2u), 9u);
+    CHECK_INT_EQ(model.document().tileAt(2u, 2u), 0u);
+    CHECK_FALSE(model.applyRectangleOutline(0u, 0u, 4u, 3u));
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAt(2u, 0u), 0u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileAt(4u, 2u), 9u);
+    CHECK_INT_EQ(model.document().paintRectOutline(3u, 1u, 99u, 2u, 4u), 4u);
+    CHECK_INT_EQ(model.document().tileAt(3u, 1u), 4u);
+    CHECK_INT_EQ(model.document().tileAt(4u, 2u), 4u);
+    CHECK_INT_EQ(model.document().paintRectOutline(99u, 1u, 100u, 2u, 4u), 0u);
+}
+
+TEST_CASE(TerrainOutlineRecomputesEdgesAndIsOneUndoStep)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(5u, 5u, 16u, 16u, 0u));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Road";
+    terrain.fallbackTileId = 20u;
+    terrain.rules = {{TerrainNeighbor_East, TerrainNeighbor_East, 21u}};
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    model.setSelectedTerrainId(7u);
+    model.setTool(PaintTool::TerrainRectangleOutline);
+    model.beginGesture();
+    CHECK_TRUE(model.applyTerrainRectangleOutline(1u, 1u, 3u, 3u));
+    CHECK_TRUE(model.endGesture());
+    CHECK_INT_EQ(model.document().terrainAt(1u, 1u), 7u);
+    CHECK_INT_EQ(model.document().terrainAt(2u, 1u), 7u);
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 21u);
+    CHECK_INT_EQ(model.document().terrainAt(2u, 2u), 0u);
+    CHECK_FALSE(model.applyTerrainRectangleOutline(1u, 1u, 3u, 3u));
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().terrainAt(1u, 1u), 0u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().terrainAt(3u, 3u), 7u);
+    CHECK_TRUE(model.applyTerrainRectangleOutline(0u, 0u, 4u, 4u));
+    CHECK_INT_EQ(model.document().terrainAt(2u, 2u), 0u);
+    model.setSelectedTerrainId(99u);
+    CHECK_FALSE(model.applyTerrainRectangleOutline(0u, 0u, 4u, 4u));
 }
 
 TEST_CASE(ModelSelectionCopiesCutsPastesMovesAndDeletesAsSingleCommands)

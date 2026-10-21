@@ -74,6 +74,7 @@
         { "type": "Button", "id": "btn_eraser", "style": "__tme_command", "text": "Eraser  E", "size": { "w": 82, "h": 30 }, "slot": { "width": 82 } },
         { "type": "Button", "id": "btn_fill", "style": "__tme_command", "text": "Fill  F", "size": { "w": 66, "h": 30 }, "slot": { "width": 66 } },
         { "type": "Button", "id": "btn_rectangle", "style": "__tme_command", "text": "Rectangle  R", "size": { "w": 104, "h": 30 }, "slot": { "width": 104 } },
+        { "type": "Button", "id": "btn_outline", "style": "__tme_command", "text": "Outline  O", "size": { "w": 86, "h": 30 }, "slot": { "width": 86 } },
         { "type": "Button", "id": "btn_line", "style": "__tme_command", "text": "Line  L", "size": { "w": 70, "h": 30 }, "slot": { "width": 70 } },
         { "type": "Button", "id": "btn_terrain", "style": "__tme_command", "text": "Terrain  T", "size": { "w": 88, "h": 30 }, "slot": { "width": 88 } },
         { "type": "Button", "id": "btn_shadow", "style": "__tme_command", "text": "Shadow  H", "size": { "w": 90, "h": 30 }, "slot": { "width": 90 } },
@@ -371,6 +372,7 @@
                   },
                   { "type": "Button", "id": "btn_terrain_line", "style": "__tme_command", "text": "Use Line  Shift+L", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "Button", "id": "btn_terrain_rectangle", "style": "__tme_command", "text": "Use Rectangle  Shift+R", "size": { "h": 30 }, "slot": { "height": 30 } },
+                  { "type": "Button", "id": "btn_terrain_outline", "style": "__tme_command", "text": "Use Outline  Shift+O", "size": { "h": 30 }, "slot": { "height": 30 } },
                   { "type": "TextLabel", "id": "section_map", "style": "__tme_accent", "text": "MAP", "size": { "h": 22 }, "slot": { "height": 22 } },
                   {
                     "type": "HBox",

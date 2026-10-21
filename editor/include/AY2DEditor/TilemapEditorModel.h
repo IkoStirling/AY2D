@@ -16,11 +16,13 @@ enum class PaintTool : uint8_t {
     Eraser,
     FloodFill,
     Rectangle,
+    RectangleOutline,
     Line,
     Terrain,
     TerrainFill,
     TerrainLine,
     TerrainRectangle,
+    TerrainRectangleOutline,
     Stamp,
     Shadow,
 };
@@ -133,12 +135,16 @@ public:
     bool applyAt(uint32_t col, uint32_t row);
     bool applyRectangle(uint32_t firstCol, uint32_t firstRow,
                         uint32_t lastCol, uint32_t lastRow);
+    bool applyRectangleOutline(uint32_t firstCol, uint32_t firstRow,
+                               uint32_t lastCol, uint32_t lastRow);
     bool applyLine(uint32_t firstCol, uint32_t firstRow,
                    uint32_t lastCol, uint32_t lastRow);
     bool applyTerrainLine(uint32_t firstCol, uint32_t firstRow,
                           uint32_t lastCol, uint32_t lastRow);
     bool applyTerrainRectangle(uint32_t firstCol, uint32_t firstRow,
                                uint32_t lastCol, uint32_t lastRow);
+    bool applyTerrainRectangleOutline(uint32_t firstCol, uint32_t firstRow,
+                                      uint32_t lastCol, uint32_t lastRow);
     bool endGesture();
     void cancelGesture();
 
