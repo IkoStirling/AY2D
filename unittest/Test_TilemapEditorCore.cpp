@@ -416,6 +416,66 @@ TEST_CASE(ModelRectangleIsOneUndoableGesture)
     CHECK_INT_EQ(model.document().tileAt(3u, 2u), 9u);
 }
 
+TEST_CASE(DocumentLinePaintsBothEndpointsAcrossSlopesAndRejectsInvalidEndpoints)
+{
+    TilemapDocument document;
+    CHECK_TRUE(document.create(7u, 7u, 16u, 16u, 0u));
+    CHECK_INT_EQ(document.paintLine(1u, 1u, 5u, 3u, 7u), 5u);
+    CHECK_INT_EQ(document.tileAt(1u, 1u), 7u);
+    CHECK_INT_EQ(document.tileAt(2u, 1u), 7u);
+    CHECK_INT_EQ(document.tileAt(3u, 2u), 7u);
+    CHECK_INT_EQ(document.tileAt(4u, 2u), 7u);
+    CHECK_INT_EQ(document.tileAt(5u, 3u), 7u);
+    CHECK_INT_EQ(document.tileAt(3u, 1u), 0u);
+    CHECK_INT_EQ(document.paintLine(5u, 6u, 3u, 2u, 9u), 5u);
+    CHECK_INT_EQ(document.tileAt(5u, 6u), 9u);
+    CHECK_INT_EQ(document.tileAt(5u, 5u), 9u);
+    CHECK_INT_EQ(document.tileAt(4u, 4u), 9u);
+    CHECK_INT_EQ(document.tileAt(4u, 3u), 9u);
+    CHECK_INT_EQ(document.tileAt(3u, 2u), 9u);
+    const auto before = document.snapshot();
+    CHECK_INT_EQ(document.paintLine(0u, 0u, 7u, 0u, 4u), 0u);
+    CHECK_TRUE(document.snapshot() == before);
+}
+
+TEST_CASE(ModelLineIsOneUndoableGesture)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(6u, 5u, 16u, 16u, 0u));
+    model.setSelectedTileId(11u);
+    model.setTool(PaintTool::Line);
+    model.beginGesture();
+    CHECK_TRUE(model.applyLine(0u, 4u, 4u, 0u));
+    CHECK_TRUE(model.endGesture());
+    CHECK_INT_EQ(model.document().tileAt(0u, 4u), 11u);
+    CHECK_INT_EQ(model.document().tileAt(2u, 2u), 11u);
+    CHECK_INT_EQ(model.document().tileAt(4u, 0u), 11u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileAt(0u, 4u), 0u);
+    CHECK_INT_EQ(model.document().tileAt(4u, 0u), 0u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileAt(2u, 2u), 11u);
+}
+
+TEST_CASE(DocumentLineClearsTerrainProvenanceAndRefreshesNeighbor)
+{
+    TilemapDocument document;
+    CHECK_TRUE(document.create(3u, 2u, 16u, 16u, 0u));
+    TerrainDefinition terrain;
+    terrain.terrainId = 1u;
+    terrain.name = "Connected";
+    terrain.fallbackTileId = 10u;
+    terrain.rules = {{TerrainNeighbor_East, TerrainNeighbor_East, 11u}};
+    CHECK_TRUE(document.setTerrainDefinition(terrain));
+    CHECK_TRUE(document.paintTerrain(0u, 0u, 1u));
+    CHECK_TRUE(document.paintTerrain(1u, 0u, 1u));
+    CHECK_INT_EQ(document.tileAt(0u, 0u), 11u);
+    CHECK_INT_EQ(document.paintLine(1u, 0u, 1u, 1u, 7u), 3u);
+    CHECK_INT_EQ(document.terrainAt(1u, 0u), 0u);
+    CHECK_INT_EQ(document.tileAt(0u, 0u), 10u);
+    CHECK_INT_EQ(document.tileAt(1u, 1u), 7u);
+}
+
 TEST_CASE(ModelSelectionCopiesCutsPastesMovesAndDeletesAsSingleCommands)
 {
     TilemapEditorModel model;

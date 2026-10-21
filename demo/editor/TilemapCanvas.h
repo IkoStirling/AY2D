@@ -97,12 +97,15 @@ private:
     bool _colorSampling = false;
     int _panButton = -1;
     bool _rectangleDrawing = false;
+    bool _lineDrawing = false;
     bool _selectionDrawing = false;
     bool _selectionMoving = false;
     TileCell _hover{-1, -1};
     TileCell _lastPainted{-1, -1};
     TileCell _rectangleStart{-1, -1};
     TileCell _rectangleCurrent{-1, -1};
+    TileCell _lineStart{-1, -1};
+    TileCell _lineCurrent{-1, -1};
     TileCell _selectionStart{-1, -1};
     TileCell _selectionCurrent{-1, -1};
     ayt::math::FVector2 _lastPointer{0.0f, 0.0f};

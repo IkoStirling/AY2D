@@ -226,6 +226,9 @@ public:
     uint32_t paintRect(uint32_t firstCol, uint32_t firstRow,
                        uint32_t lastCol, uint32_t lastRow,
                        uint32_t tileId) noexcept;
+    uint32_t paintLine(uint32_t firstCol, uint32_t firstRow,
+                       uint32_t lastCol, uint32_t lastRow,
+                       uint32_t tileId) noexcept;
     uint32_t floodFill(uint32_t col, uint32_t row, uint32_t tileId);
     // Fill a four-connected semantic region with a terrain definition.
     // Source terrain cells match provenance; manual cells match tile ID.

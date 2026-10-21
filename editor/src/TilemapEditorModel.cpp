@@ -452,6 +452,9 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
     case PaintTool::Rectangle:
         accepted = _document.paint(col, row, _selectedTileId);
         break;
+    case PaintTool::Line:
+        accepted = _document.paint(col, row, _selectedTileId);
+        break;
     case PaintTool::Terrain:
         accepted = _document.paintTerrain(col, row, _selectedTerrainId);
         break;
@@ -501,6 +504,19 @@ bool TilemapEditorModel::applyRectangle(uint32_t firstCol,
     if (implicitGesture) {
         endGesture();
     }
+    return changed;
+}
+
+bool TilemapEditorModel::applyLine(uint32_t firstCol,
+                                   uint32_t firstRow,
+                                   uint32_t lastCol,
+                                   uint32_t lastRow)
+{
+    const bool implicitGesture = !_gestureActive;
+    if (implicitGesture) beginGesture();
+    const bool changed = _document.paintLine(
+        firstCol, firstRow, lastCol, lastRow, _selectedTileId) > 0u;
+    if (implicitGesture) endGesture();
     return changed;
 }
 

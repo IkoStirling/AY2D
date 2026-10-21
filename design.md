@@ -2198,6 +2198,19 @@ reports 2,216/2,218 because an unrelated Content Browser double-click case
 expects `Crate.aymesh` after folder activation and fails its two adjacent list
 assertions; the Tilemap workspace case is green.
 
+### 13.62 Straight-line tile brush (2026-10-22)
+
+The standalone editor adds a line tool for the active layer. Dragging between
+two in-map cells previews the exact one-cell-wide Bresenham raster, including
+both endpoints and all octants; releasing paints the selected tile and records
+one undo step. The same integer raster helper drives preview and document
+mutation so the two cannot diverge. The document rejects either endpoint
+outside the finite map before changing any tile. Painting a line clears terrain
+provenance in its cells just like the pencil and updates adjacent auto terrain.
+The line tool does not edit shadow masks or create antialiased geometry.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

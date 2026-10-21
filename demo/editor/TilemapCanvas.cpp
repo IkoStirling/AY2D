@@ -2,6 +2,8 @@
 
 #include "TilemapVisuals.h"
 
+#include <AY2DEditor/TileLineRaster.h>
+
 #include <AYUI/IRenderBackend.h>
 
 #include <algorithm>
@@ -326,6 +328,13 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
         markDirty();
         return true;
     }
+    if (_model.tool() == PaintTool::Line) {
+        _lineDrawing = true;
+        _lineStart = _hover;
+        _lineCurrent = _hover;
+        markDirty();
+        return true;
+    }
     _drawing = true;
     applyCell(_hover);
     return true;
@@ -346,6 +355,11 @@ bool TilemapCanvas::onMouseMove(const ayt::ui::UIMouseEvent& event)
     _lastPointer = event.mousePos;
     if (_rectangleDrawing) {
         _rectangleCurrent = clampToDocument(_hover);
+        markDirty();
+        return true;
+    }
+    if (_lineDrawing) {
+        _lineCurrent = clampToDocument(_hover);
         markDirty();
         return true;
     }
@@ -394,6 +408,21 @@ bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
         markDirty();
         return true;
     }
+    if (event.mouseButton == 0 && _lineDrawing) {
+        _lineDrawing = false;
+        const TileCell end = clampToDocument(_lineCurrent);
+        _model.applyLine(
+            static_cast<uint32_t>(_lineStart.x),
+            static_cast<uint32_t>(_lineStart.y),
+            static_cast<uint32_t>(end.x),
+            static_cast<uint32_t>(end.y));
+        const bool changed = _model.endGesture();
+        _lineStart = {-1, -1};
+        _lineCurrent = {-1, -1};
+        if (changed && _onEdited) _onEdited();
+        markDirty();
+        return true;
+    }
     if (event.mouseButton == 0
         && (_selectionDrawing || _selectionMoving)) {
         const bool moving = _selectionMoving;
@@ -433,7 +462,7 @@ bool TilemapCanvas::onMouseWheel(const ayt::ui::UIMouseWheelEvent& event)
 
 void TilemapCanvas::onMouseLeave()
 {
-    if (_drawing || _panning || _rectangleDrawing
+    if (_drawing || _panning || _rectangleDrawing || _lineDrawing
         || _selectionDrawing || _selectionMoving) {
         return;
     }
@@ -522,6 +551,10 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             break;
         case PaintTool::Rectangle:
             text = L"RECTANGLE  ·  paints Tile "
+                + std::to_wstring(_model.selectedTileId());
+            break;
+        case PaintTool::Line:
+            text = L"LINE  ·  paints Tile "
                 + std::to_wstring(_model.selectedTileId());
             break;
         case PaintTool::Terrain:
@@ -782,6 +815,30 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
         renderer.drawRect(preview, withAlpha(color, 0.24f));
         renderer.drawBorderRect(
             preview, {0.48f, 0.76f, 1.0f, 1.0f}, 2.0f);
+    } else if (_lineDrawing && isInDocument(_lineStart)
+        && isInDocument(_lineCurrent)) {
+        const ayt::math::FVector4 color = withAlpha(
+            tilePreviewColor(doc, _model.selectedTileId()), 0.24f);
+        forEachTileLineCell(
+            static_cast<uint32_t>(_lineStart.x),
+            static_cast<uint32_t>(_lineStart.y),
+            static_cast<uint32_t>(_lineCurrent.x),
+            static_cast<uint32_t>(_lineCurrent.y),
+            [&](uint32_t col, uint32_t row) {
+                const ayt::math::FVector2 a = _viewport.worldToScreen(
+                    {static_cast<float>(col) * tw,
+                     static_cast<float>(row + 1u) * th});
+                const ayt::math::FVector2 b = _viewport.worldToScreen(
+                    {static_cast<float>(col + 1u) * tw,
+                     static_cast<float>(row) * th});
+                const ayt::math::FRectangle preview = normalizedRect(a, b,
+                                                                      offset);
+                if (preview.maxX < bounds.minX || preview.minX > bounds.maxX
+                    || preview.maxY < bounds.minY || preview.minY > bounds.maxY) {
+                    return;
+                }
+                renderer.drawRect(preview, color);
+            });
     } else if (isInDocument(_hover)) {
         if (_model.tool() == PaintTool::Selection) {
             drawToolMode();

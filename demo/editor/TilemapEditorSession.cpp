@@ -525,6 +525,7 @@ void TilemapEditorSession::wireChrome()
     bind("btn_eraser", [this]() { setTool(PaintTool::Eraser); });
     bind("btn_fill", [this]() { setTool(PaintTool::FloodFill); });
     bind("btn_rectangle", [this]() { setTool(PaintTool::Rectangle); });
+    bind("btn_line", [this]() { setTool(PaintTool::Line); });
     bind("btn_shadow", [this]() {
         _model.setSelectedShadowMask(ShadowMask_All);
         setTool(PaintTool::Shadow);
@@ -1480,6 +1481,7 @@ void TilemapEditorSession::setTool(PaintTool tool)
     case PaintTool::Eraser: setStatus(L"Tool: Eraser (E)"); break;
     case PaintTool::FloodFill: setStatus(L"Tool: Flood fill (F)"); break;
     case PaintTool::Rectangle: setStatus(L"Tool: Rectangle (R)"); break;
+    case PaintTool::Line: setStatus(L"Tool: Line (L)"); break;
     case PaintTool::Terrain: setStatus(L"Tool: Auto terrain (T)"); break;
     case PaintTool::TerrainFill: setStatus(L"Tool: Terrain fill (Shift+T)"); break;
     case PaintTool::Stamp: setStatus(L"Tool: Stamp (S)"); break;
@@ -1571,6 +1573,7 @@ void TilemapEditorSession::syncToolButtons()
         {"btn_eraser", PaintTool::Eraser},
         {"btn_fill", PaintTool::FloodFill},
         {"btn_rectangle", PaintTool::Rectangle},
+        {"btn_line", PaintTool::Line},
         {"btn_terrain", PaintTool::Terrain},
         {"btn_terrain_fill", PaintTool::TerrainFill},
     };
@@ -1679,6 +1682,11 @@ void TilemapEditorSession::syncCanvasHeader()
             break;
         case PaintTool::Rectangle:
             label->setText(L"MODE: RECTANGLE  ·  Tile "
+                + std::to_wstring(_model.selectedTileId()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::Line:
+            label->setText(L"MODE: LINE  ·  Tile "
                 + std::to_wstring(_model.selectedTileId()));
             label->setStyleId("__tme_mode");
             break;
@@ -2023,6 +2031,10 @@ bool TilemapEditorSession::onKeyDown(int keyCode)
     }
     if (keyCode == ayt::ui::UIKey_R) {
         setTool(PaintTool::Rectangle);
+        return true;
+    }
+    if (keyCode == ayt::ui::UIKey_L) {
+        setTool(PaintTool::Line);
         return true;
     }
     if (keyCode == ayt::ui::UIKey_T) {

@@ -1,4 +1,5 @@
 #include <AY2DEditor/TilemapDocument.h>
+#include <AY2DEditor/TileLineRaster.h>
 
 #include <AYIO/File.h>
 #include <nlohmann/json.hpp>
@@ -528,6 +529,30 @@ uint32_t TilemapDocument::paintRect(uint32_t firstCol, uint32_t firstRow,
     if (changed > 0u) {
         changed += refreshTerrains(_state.activeLayer);
     }
+    _dirty = _dirty || changed > 0u;
+    return changed;
+}
+
+uint32_t TilemapDocument::paintLine(uint32_t firstCol, uint32_t firstRow,
+                                    uint32_t lastCol, uint32_t lastRow,
+                                    uint32_t tileId) noexcept
+{
+    if (firstCol >= _state.cols || firstRow >= _state.rows
+        || lastCol >= _state.cols || lastRow >= _state.rows) return 0u;
+
+    uint32_t changed = 0u;
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    forEachTileLineCell(firstCol, firstRow, lastCol, lastRow,
+        [&](uint32_t col, uint32_t row) {
+            const size_t index = indexOf(col, row);
+            if (layer.tiles[index] == tileId && layer.terrainIds[index] == 0u) {
+                return;
+            }
+            layer.tiles[index] = tileId;
+            layer.terrainIds[index] = 0u;
+            ++changed;
+        });
+    if (changed > 0u) changed += refreshTerrains(_state.activeLayer);
     _dirty = _dirty || changed > 0u;
     return changed;
 }
