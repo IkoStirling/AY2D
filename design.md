@@ -5150,6 +5150,14 @@ runtime 2D render bridge shall place the semantic shadow pass after ground and
 before upper objects. Dynamic character blobs and light-occluder shadows remain
 separate future runtime systems.
 
+Current status (2026-10-22): the earlier "future runtime 2D render bridge"
+sentence above records the authoring-time plan. Runtime v3 now stores shadow
+masks and color in `TilemapAsset`; `TilemapConverter` reads the authoring
+`shadows` object, and `AYEntity::TilemapRenderSystem` builds and draws visible
+shadow chunk geometry. Dynamic character blobs and light-occluder shadows
+remain separate work. This source-level review does not replace a rendered
+scene regression.
+
 AYEditor and the standalone editor expose a `Shadow` toolbar action plus a
 labelled 16-state mask selector (`Full`, halves, quarters, combinations,
 `Clear`). The standalone also keeps direct Full/Clear buttons and keyboard
