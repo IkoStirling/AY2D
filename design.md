@@ -5200,4 +5200,25 @@ and verify a rejected import does not replace the current editor document.
 
 ---
 
+### 13.52 Tiled image-collection tilesets (2026-10-22)
+
+The earlier TSX image-collection rejection in §13.51 is superseded for
+orthogonal tile layers. A collection tile supplies its own image path and
+dimensions, plus optional image sub-rectangle. Import resolves the path
+relative to the owning TMJ, TSJ, or TSX, groups tiles sharing an identical
+image into one `Regions` atlas, and retains explicit tile IDs, collision
+flags, classes, and animations. Sparse local IDs are valid; only defined
+collection IDs can be referenced by a layer or animation. Reject duplicate
+IDs, invalid or out-of-bounds regions, GID overflow, and document atlas/tile
+budget overflow before replacing the destination document.
+
+Tiled export writes `Regions` tiles into an image-collection tileset using
+individual image paths and source rectangles. Grid atlases keep their current
+grid-tileset representation. Original external tileset grouping and sparse
+local IDs are normalized on export; references and AY tile IDs must round-trip.
+Unsupported per-cell flip flags continue to warn. This is authoring exchange;
+runtime tile placement and image rendering require their own visual review.
+
+---
+
 ### 13.X Future versions (template)

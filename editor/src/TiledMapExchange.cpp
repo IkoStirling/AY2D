@@ -106,8 +106,8 @@ bool parseTsx(const std::filesystem::path& path, TilesetData& result,
     }
     const pugi::xml_node tileset = xml.child("tileset");
     const pugi::xml_node image = tileset.child("image");
-    if (!tileset || !image || !image.attribute("source")) {
-        setError(error, "External TSX must contain one atlas image: "
+    if (!tileset) {
+        setError(error, "External TSX must contain a tileset: "
             + path.string());
         return false;
     }
@@ -140,6 +140,22 @@ bool parseTsx(const std::filesystem::path& path, TilesetData& result,
             return false;
         }
         Json definition = {{"id", *tileId}};
+        const pugi::xml_node tileImage = tile.child("image");
+        if (tileImage) {
+            definition["image"] = tileImage.attribute("source").value();
+            definition["imagewidth"] = uintAttribute(tileImage, "width").value_or(0u);
+            definition["imageheight"] = uintAttribute(tileImage, "height").value_or(0u);
+            for (const char* field : {"x", "y", "width", "height"}) {
+                if (tile.attribute(field)) {
+                    const auto value = uintAttribute(tile, field);
+                    if (!value) {
+                        setError(error, "External TSX contains an invalid tile image region.");
+                        return false;
+                    }
+                    definition[field] = *value;
+                }
+            }
+        }
         if (tile.attribute("class")) definition["class"] = tile.attribute("class").value();
         if (tile.attribute("type")) definition["type"] = tile.attribute("type").value();
         Json properties = Json::array();
@@ -164,14 +180,19 @@ bool parseTsx(const std::filesystem::path& path, TilesetData& result,
         if (!frames.empty()) definition["animation"] = std::move(frames);
         result.tiles.push_back(std::move(definition));
     }
-    return !result.image.empty();
+    if (result.image.empty() && result.tiles.empty()) {
+        setError(error, "External TSX has neither an atlas image nor collection tiles.");
+        return false;
+    }
+    return true;
 }
 
 bool parseTilesetJson(const Json& root, const std::filesystem::path& owner,
                       TilesetData& result, std::string* error)
 {
-    if (!root.is_object() || !root.contains("image")) {
-        setError(error, "Image-collection Tiled tilesets are not supported.");
+    if (!root.is_object() || (!root.contains("image")
+                              && !root.contains("tiles"))) {
+        setError(error, "Tiled tileset has neither an atlas image nor collection tiles.");
         return false;
     }
     result.name = root.value("name", owner.stem().string());
@@ -192,25 +213,39 @@ bool loadTileset(const Json& entry, const std::filesystem::path& mapPath,
                  TilesetData& result, TiledMapExchangeReport* report,
                  std::string* error)
 {
+    std::filesystem::path source = mapPath;
     if (!entry.contains("source")) {
-        return parseTilesetJson(entry, mapPath, result, error);
-    }
-    const std::filesystem::path source = mapPath.parent_path()
-        / std::filesystem::u8path(entry.at("source").get<std::string>());
-    std::string extension = source.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char ch) { return static_cast<char>(
-                       std::tolower(ch)); });
-    if (extension == ".tsx") {
-        if (!parseTsx(source, result, report, error)) return false;
+        if (!parseTilesetJson(entry, mapPath, result, error)) return false;
     } else {
-        Json root;
-        if (!readJson(source, root, error)
-            || !parseTilesetJson(root, source, result, error)) return false;
+        source = mapPath.parent_path()
+            / std::filesystem::u8path(entry.at("source").get<std::string>());
+        std::string extension = source.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char ch) { return static_cast<char>(
+                           std::tolower(ch)); });
+        if (extension == ".tsx") {
+            if (!parseTsx(source, result, report, error)) return false;
+        } else {
+            Json root;
+            if (!readJson(source, root, error)
+                || !parseTilesetJson(root, source, result, error)) return false;
+        }
     }
-    std::filesystem::path image = std::filesystem::u8path(result.image);
-    if (image.is_relative()) image = source.parent_path() / image;
-    result.image = std::filesystem::absolute(image).lexically_normal().string();
+    auto resolveImage = [&](const std::string& pathText) {
+        std::filesystem::path image = std::filesystem::u8path(pathText);
+        if (image.is_relative()) image = source.parent_path() / image;
+        return std::filesystem::absolute(image).lexically_normal().string();
+    };
+    if (!result.image.empty()) result.image = resolveImage(result.image);
+    if (result.tiles.is_array()) {
+        for (Json& tile : result.tiles) {
+            if (tile.is_object() && tile.contains("image")
+                && tile.at("image").is_string()
+                && !tile.at("image").get<std::string>().empty()) {
+                tile["image"] = resolveImage(tile.at("image").get<std::string>());
+            }
+        }
+    }
     return true;
 }
 
@@ -251,6 +286,134 @@ void appendWarning(TiledMapExchangeReport* report, const std::string& text)
         == report->warnings.end()) {
         report->warnings.push_back(text);
     }
+}
+
+bool importCollectionTileset(
+    const TilesetData& tileset, uint32_t firstGid,
+    TilemapDocument::Snapshot& snapshot,
+    std::unordered_map<uint32_t, uint32_t>& gidToTile,
+    std::set<uint32_t>& internalIds, uint32_t& nextAtlasId,
+    std::string* error)
+{
+    if (tileset.tileWidth == 0u || tileset.tileHeight == 0u
+        || !tileset.tiles.is_array() || tileset.tiles.empty()
+        || tileset.tiles.size() > TilemapDocument::kMaxTileAssets
+            - snapshot.tileAssets.size()) {
+        setError(error, "A Tiled image collection exceeds the tile budget or has no tiles.");
+        return false;
+    }
+    const std::string collectionName = tileset.name.empty()
+        ? "Collection" : tileset.name;
+    const std::string folder = "Tiles/" + collectionName;
+    snapshot.assetFolders.push_back(folder);
+    std::map<std::string, uint32_t> imageAtlases;
+    std::unordered_map<uint32_t, uint32_t> localToInternal;
+    for (const Json& definition : tileset.tiles) {
+        if (!definition.is_object()) {
+            setError(error, "A Tiled collection tile definition is invalid.");
+            return false;
+        }
+        const uint32_t localId = definition.value("id", UINT32_MAX);
+        const uint64_t gid64 = static_cast<uint64_t>(firstGid) + localId;
+        const std::string image = definition.value("image", std::string{});
+        const uint32_t imageWidth = definition.value("imagewidth", 0u);
+        const uint32_t imageHeight = definition.value("imageheight", 0u);
+        const uint32_t x = definition.value("x", 0u);
+        const uint32_t y = definition.value("y", 0u);
+        const uint32_t width = definition.value("width", imageWidth);
+        const uint32_t height = definition.value("height", imageHeight);
+        if (localId == UINT32_MAX || gid64 > kTiledGidMask
+            || image.empty() || imageWidth == 0u || imageHeight == 0u
+            || width == 0u || height == 0u
+            || static_cast<uint64_t>(x) + width > imageWidth
+            || static_cast<uint64_t>(y) + height > imageHeight
+            || localToInternal.contains(localId)) {
+            setError(error, "A Tiled collection tile has an invalid ID, image, or region.");
+            return false;
+        }
+        uint32_t tileId = propertyUInt(definition.value(
+            "properties", Json::array()), "ayTileId")
+            .value_or(static_cast<uint32_t>(gid64));
+        if (tileId == 0u || !internalIds.insert(tileId).second) {
+            setError(error, "Tiled tilesets map multiple cells to the same AY Tile ID.");
+            return false;
+        }
+        const uint32_t gid = static_cast<uint32_t>(gid64);
+        if (!gidToTile.emplace(gid, tileId).second) {
+            setError(error, "Tiled tileset GID ranges overlap.");
+            return false;
+        }
+        uint32_t imageAtlasId = 0u;
+        const auto existing = imageAtlases.find(image);
+        if (existing != imageAtlases.end()) {
+            imageAtlasId = existing->second;
+            const TileAtlasSource& atlas = snapshot.tileAtlases.at(imageAtlasId);
+            if (atlas.imageWidth != imageWidth
+                || atlas.imageHeight != imageHeight) {
+                setError(error, "A Tiled collection image has conflicting dimensions.");
+                return false;
+            }
+        } else {
+            if (snapshot.tileAtlases.size()
+                >= TilemapDocument::kMaxAtlasSources) {
+                setError(error, "A Tiled image collection exceeds the atlas budget.");
+                return false;
+            }
+            TileAtlasSource atlas;
+            atlas.atlasId = nextAtlasId++;
+            atlas.name = collectionName + " "
+                + std::filesystem::u8path(image).filename().string();
+            atlas.sourcePath = image;
+            atlas.imageWidth = imageWidth;
+            atlas.imageHeight = imageHeight;
+            atlas.layout = TileAtlasLayout::Regions;
+            imageAtlasId = atlas.atlasId;
+            snapshot.tileAtlases.emplace(imageAtlasId, std::move(atlas));
+            imageAtlases.emplace(image, imageAtlasId);
+        }
+        TileAssetEntry asset;
+        asset.tileId = tileId;
+        asset.name = definition.value("class", definition.value("type",
+            collectionName + " " + std::to_string(localId)));
+        asset.folder = folder;
+        asset.atlasId = imageAtlasId;
+        asset.sourceX = x;
+        asset.sourceY = y;
+        asset.sourceWidth = width;
+        asset.sourceHeight = height;
+        snapshot.tileAssets.emplace(tileId, std::move(asset));
+        localToInternal.emplace(localId, tileId);
+        const Json properties = definition.value("properties", Json::array());
+        if (const auto flags = propertyUInt(properties, "ayCollisionFlags")) {
+            snapshot.collisionFlags[tileId] = *flags;
+        } else if (definition.contains("objectgroup")) {
+            snapshot.collisionFlags[tileId] = 1u;
+        }
+    }
+    for (const Json& definition : tileset.tiles) {
+        if (!definition.contains("animation")) continue;
+        const uint32_t localId = definition.at("id").get<uint32_t>();
+        const Json& animation = definition.at("animation");
+        if (!animation.is_array()) {
+            setError(error, "A Tiled collection animation is not an array.");
+            return false;
+        }
+        std::vector<TileAnimationFrame> frames;
+        for (const Json& frame : animation) {
+            const uint32_t frameLocal = frame.value("tileid", UINT32_MAX);
+            const uint32_t duration = frame.value("duration", 0u);
+            const auto found = localToInternal.find(frameLocal);
+            if (found == localToInternal.end() || duration == 0u) {
+                setError(error, "A Tiled collection animation references an invalid tile or duration.");
+                return false;
+            }
+            frames.push_back({found->second, duration});
+        }
+        if (!frames.empty()) {
+            snapshot.animations[localToInternal.at(localId)] = std::move(frames);
+        }
+    }
+    return true;
 }
 
 bool decodeBase64(std::string_view source, std::vector<uint8_t>& bytes)
@@ -510,6 +673,11 @@ bool importTiledMapDocument(const std::string& path,
             }
             if (!loadTileset(tilesetEntry, mapPath, tileset, report, error)) {
                 return false;
+            }
+            if (tileset.image.empty()) {
+                if (!importCollectionTileset(tileset, firstGid, snapshot,
+                    gidToTile, internalIds, atlasId, error)) return false;
+                continue;
             }
             if (tileset.tileWidth == 0u || tileset.tileHeight == 0u
                 || tileset.columns == 0u || tileset.tileCount == 0u
@@ -779,16 +947,16 @@ bool exportTiledMapDocument(const TilemapDocument& document,
         std::unordered_map<uint32_t, uint32_t> tileToGid;
         uint32_t nextFirstGid = 1u;
         for (const auto& [atlasId, atlas] : document.tileAtlases()) {
-            if (atlas.layout != TileAtlasLayout::Grid || atlas.columns == 0u
-                || atlas.rows == 0u) {
-                setError(error,
-                    "Tiled export requires Grid atlases; reimport free regions as a grid first.");
+            if (atlas.layout == TileAtlasLayout::Regions) continue;
+            if (atlas.columns == 0u || atlas.rows == 0u) {
+                setError(error, "A Grid atlas has no cells for Tiled export.");
                 return false;
             }
             const uint64_t tileCount64 = static_cast<uint64_t>(atlas.columns)
                 * atlas.rows;
-            if (tileCount64 == 0u || tileCount64 > UINT32_MAX
-                || nextFirstGid > UINT32_MAX - tileCount64) {
+            if (tileCount64 == 0u || tileCount64 > kTiledGidMask
+                || static_cast<uint64_t>(nextFirstGid) + tileCount64 - 1u
+                    > kTiledGidMask) {
                 setError(error, "Atlas GID range exceeds Tiled limits.");
                 return false;
             }
@@ -815,8 +983,10 @@ bool exportTiledMapDocument(const TilemapDocument& document,
                     setError(error, "A tile source rectangle is outside its Grid atlas.");
                     return false;
                 }
-                const uint32_t pitchX = atlas.tileWidth + atlas.spacingX;
-                const uint32_t pitchY = atlas.tileHeight + atlas.spacingY;
+                const uint64_t pitchX = static_cast<uint64_t>(atlas.tileWidth)
+                    + atlas.spacingX;
+                const uint64_t pitchY = static_cast<uint64_t>(atlas.tileHeight)
+                    + atlas.spacingY;
                 const uint32_t deltaX = asset.sourceX - atlas.marginX;
                 const uint32_t deltaY = asset.sourceY - atlas.marginY;
                 if (pitchX == 0u || pitchY == 0u || deltaX % pitchX != 0u
@@ -824,9 +994,14 @@ bool exportTiledMapDocument(const TilemapDocument& document,
                     setError(error, "A tile region does not align to its Grid atlas.");
                     return false;
                 }
-                const uint32_t localId = (deltaY / pitchY) * atlas.columns
+                const uint64_t localId64 = (deltaY / pitchY) * atlas.columns
                     + (deltaX / pitchX);
-                if (localId >= tileCount || !occupiedLocalIds.insert(localId).second) {
+                if (localId64 >= tileCount) {
+                    setError(error, "Grid atlas contains an invalid source cell.");
+                    return false;
+                }
+                const uint32_t localId = static_cast<uint32_t>(localId64);
+                if (!occupiedLocalIds.insert(localId).second) {
                     setError(error, "Grid atlas contains duplicate or invalid source cells.");
                     return false;
                 }
@@ -877,6 +1052,88 @@ bool exportTiledMapDocument(const TilemapDocument& document,
             }
             root["tilesets"].push_back(std::move(tileset));
             nextFirstGid += tileCount;
+        }
+
+        std::vector<uint32_t> regionTileIds;
+        uint32_t largestRegionWidth = 0u;
+        uint32_t largestRegionHeight = 0u;
+        for (const auto& [tileId, asset] : document.tileAssets()) {
+            const TileAtlasSource* atlas = document.tileAtlas(asset.atlasId);
+            if (atlas == nullptr || atlas->layout != TileAtlasLayout::Regions) {
+                continue;
+            }
+            if (asset.sourceWidth == 0u || asset.sourceHeight == 0u
+                || static_cast<uint64_t>(asset.sourceX) + asset.sourceWidth
+                    > atlas->imageWidth
+                || static_cast<uint64_t>(asset.sourceY) + asset.sourceHeight
+                    > atlas->imageHeight) {
+                setError(error, "A Regions tile has an invalid source rectangle.");
+                return false;
+            }
+            regionTileIds.push_back(tileId);
+            largestRegionWidth = std::max(largestRegionWidth, asset.sourceWidth);
+            largestRegionHeight = std::max(largestRegionHeight, asset.sourceHeight);
+        }
+        if (!regionTileIds.empty()) {
+            if (nextFirstGid > kTiledGidMask
+                || regionTileIds.size()
+                    > static_cast<uint64_t>(kTiledGidMask) - nextFirstGid + 1u) {
+                setError(error, "Regions tile GID range exceeds Tiled limits.");
+                return false;
+            }
+            appendWarning(report,
+                "Regions tiles were exported as one image collection; original tileset grouping and local IDs were normalized.");
+            Json collection = {
+                {"columns", 0}, {"firstgid", nextFirstGid},
+                {"name", "AY Regions"},
+                {"tilecount", regionTileIds.size()},
+                {"tileheight", largestRegionHeight},
+                {"tilewidth", largestRegionWidth},
+                {"tiles", Json::array()}};
+            for (size_t index = 0u; index < regionTileIds.size(); ++index) {
+                tileToGid[regionTileIds[index]] = nextFirstGid
+                    + static_cast<uint32_t>(index);
+            }
+            for (size_t index = 0u; index < regionTileIds.size(); ++index) {
+                const uint32_t tileId = regionTileIds[index];
+                const TileAssetEntry& asset = *document.tileAsset(tileId);
+                const TileAtlasSource& atlas = *document.tileAtlas(asset.atlasId);
+                Json tile = {
+                    {"id", index}, {"class", asset.name},
+                    {"image", relativeImagePath(document, atlas, mapPath)},
+                    {"imagewidth", atlas.imageWidth},
+                    {"imageheight", atlas.imageHeight},
+                    {"x", asset.sourceX}, {"y", asset.sourceY},
+                    {"width", asset.sourceWidth},
+                    {"height", asset.sourceHeight},
+                    {"properties", Json::array({
+                        {{"name", "ayTileId"}, {"type", "string"},
+                         {"value", std::to_string(tileId)}}})}};
+                const uint32_t flags = document.collisionFlagsFor(tileId);
+                if (flags != 0u) {
+                    tile["properties"].push_back({
+                        {"name", "ayCollisionFlags"}, {"type", "string"},
+                        {"value", std::to_string(flags)}});
+                }
+                const auto animation = document.animations().find(tileId);
+                if (animation != document.animations().end()) {
+                    tile["animation"] = Json::array();
+                    for (const TileAnimationFrame& frame : animation->second) {
+                        const auto found = tileToGid.find(frame.tileId);
+                        if (found == tileToGid.end()
+                            || found->second < nextFirstGid) {
+                            appendWarning(report,
+                                "Animation frames outside the Regions collection were omitted from Tiled export.");
+                            continue;
+                        }
+                        tile["animation"].push_back({
+                            {"duration", frame.durationMs},
+                            {"tileid", found->second - nextFirstGid}});
+                    }
+                }
+                collection["tiles"].push_back(std::move(tile));
+            }
+            root["tilesets"].push_back(std::move(collection));
         }
 
         uint32_t layerId = 1u;

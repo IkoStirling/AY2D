@@ -56,8 +56,9 @@ ctest --test-dir <build-dir> -R AY2D
   JSON/TSJ/TSX 或
   TexturePacker JSON；只接受明确格式签名，普通同目录 JSON 不会改变切片；
 - Tiled 整图交换：工具栏可导入 `.tmj`/JSON 地图并恢复有限地图、多图层、嵌套
-  组可见性、多个网格 tileset、碰撞和序列帧，也可将当前地图导出为可由 Tiled
-  打开的 `.tmj`；AY 阴影通过自定义属性无损往返；
+  组可见性、多个网格或图片集合 tileset、碰撞和序列帧，也可将当前地图导出为可由
+  Tiled 打开的 `.tmj`；图片集合的分图及源矩形可往返，导出时会统一其 tileset 分组
+  和局部 ID；AY 阴影通过自定义属性无损往返；
 - AYEditor 主工作区的自由矩形切片：在导入弹窗的大幅原图上直接拖出整数像素区域，提交前可撤销
   最近区域或清空；导入后 Source Sheet 继续按真实区域选取；
 - AYEditor 主工作区的可复用组合 Stamp：在规则网格 Source Sheet 上框选多个格生成地图内 Stamp，

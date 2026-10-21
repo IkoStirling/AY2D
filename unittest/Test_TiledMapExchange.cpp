@@ -1,6 +1,7 @@
 #include <AY2DEditor/TilemapEditorModel.h>
 #include <AY2DEditor/TiledMapExchange.h>
 #include <AYTest.h>
+#include <nlohmann/json.hpp>
 
 #include <cstdio>
 #include <filesystem>
@@ -140,6 +141,131 @@ TEST_CASE(ExternalTsxCarriesTilePropertiesAndAnimation)
     std::remove(exportPath);
     std::remove(kMapPath);
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE(ImageCollectionPreservesSparseIdsRegionsAndAnimation)
+{
+    const std::string collection = R"({"firstgid":1,"name":"Props","tilewidth":16,"tileheight":16,"tilecount":2,"columns":0,"tiles":[{"id":0,"class":"Wall","image":"a.png","imagewidth":32,"imageheight":16,"x":16,"y":0,"width":16,"height":16,"properties":[{"name":"ayTileId","value":"10"},{"name":"ayCollisionFlags","value":"5"}],"animation":[{"tileid":3,"duration":120}]},{"id":3,"class":"Lamp","image":"b.png","imagewidth":32,"imageheight":32,"x":0,"y":16,"width":16,"height":16,"properties":[{"name":"ayTileId","value":"13"}]}]})";
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,4,0,4])", collection),
+        model, error, warnings));
+    CHECK_TRUE(error.empty());
+    CHECK_TRUE(warnings.empty());
+    const auto& document = model.document();
+    CHECK_INT_EQ(document.tileAtLayer(0u, 0u, 1u), 10u);
+    CHECK_INT_EQ(document.tileAtLayer(0u, 1u, 1u), 13u);
+    CHECK_INT_EQ(document.collisionFlagsFor(10u), 5u);
+    CHECK_INT_EQ(document.tileAtlases().size(), 2u);
+    CHECK_INT_EQ(document.tileAsset(10u)->sourceX, 16u);
+    CHECK_INT_EQ(document.tileAsset(13u)->sourceY, 16u);
+    CHECK_TRUE(document.tileAtlas(document.tileAsset(10u)->atlasId)->layout
+        == TileAtlasLayout::Regions);
+    CHECK_INT_EQ(document.animations().at(10u)[0].tileId, 13u);
+
+    const char* exportPath = "ay2d_collection_roundtrip.tmj";
+    CHECK_TRUE(model.exportTiledMap(exportPath, &warnings, &error));
+    CHECK_FALSE(warnings.empty());
+    {
+        std::ifstream exportedFile(exportPath, std::ios::binary);
+        const nlohmann::json exported = nlohmann::json::parse(exportedFile);
+        CHECK_INT_EQ(exported.at("tilesets").size(), 1u);
+        const auto& exportedCollection = exported.at("tilesets").at(0);
+        CHECK_INT_EQ(exportedCollection.at("columns").get<uint32_t>(), 0u);
+        CHECK_INT_EQ(exportedCollection.at("tiles").size(), 2u);
+        CHECK_INT_EQ(exportedCollection.at("tiles").at(0).at("x").get<uint32_t>(), 16u);
+        CHECK_TRUE(exportedCollection.at("tiles").at(0).at("image")
+            .get<std::string>().find("a.png") != std::string::npos);
+    }
+    TilemapEditorModel roundTrip;
+    CHECK_TRUE(roundTrip.importTiledMap(exportPath, &warnings, &error));
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 0u, 1u), 10u);
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 1u, 1u), 13u);
+    CHECK_INT_EQ(roundTrip.document().collisionFlagsFor(10u), 5u);
+    CHECK_INT_EQ(roundTrip.document().animations().at(10u)[0].tileId, 13u);
+    CHECK_INT_EQ(roundTrip.document().tileAsset(10u)->sourceX, 16u);
+    std::remove(exportPath);
+    std::remove(kMapPath);
+}
+
+TEST_CASE(ExternalCollectionImagesResolveBesideTsxAndTsj)
+{
+    const std::filesystem::path directory = "ay2d_tiled_collection";
+    std::filesystem::create_directory(directory);
+    writeFile(directory / "tiles.tsx", R"(<tileset name="External" tilewidth="16" tileheight="16" tilecount="2" columns="0"><tile id="0" class="A"><image source="images/a.png" width="16" height="16"/><animation><frame tileid="1" duration="80"/></animation></tile><tile id="1" class="B"><image source="images/b.png" width="16" height="16"/></tile></tileset>)");
+    writeFile(directory / "tiles.tsj", R"({"name":"External","tilewidth":16,"tileheight":16,"tilecount":2,"columns":0,"tiles":[{"id":0,"image":"images/a.png","imagewidth":16,"imageheight":16},{"id":1,"image":"images/b.png","imagewidth":16,"imageheight":16}]})");
+    for (const char* source : {
+            "ay2d_tiled_collection/tiles.tsx",
+            "ay2d_tiled_collection/tiles.tsj"}) {
+        TilemapEditorModel model;
+        std::string error;
+        std::vector<std::string> warnings;
+        const std::string entry = std::string("{\"firstgid\":1,\"source\":\"")
+            + source + "\"}";
+        CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,0,0])", entry),
+            model, error, warnings));
+        CHECK_TRUE(error.empty());
+        CHECK_TRUE(model.document().tileAtlases().begin()->second.sourcePath.find(
+            "ay2d_tiled_collection") != std::string::npos);
+        CHECK_TRUE(model.document().tileAtlases().begin()->second.sourcePath.find(
+            "images") != std::string::npos);
+        if (std::string_view(source).ends_with(".tsx")) {
+            CHECK_INT_EQ(model.document().animations().at(1u)[0].tileId, 2u);
+        }
+    }
+    std::remove(kMapPath);
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE(GridAndCollectionShareMapAndRepeatedCollectionImage)
+{
+    const std::string tilesets = R"({"firstgid":1,"name":"Ground","image":"grid.png","imagewidth":16,"imageheight":16,"tilewidth":16,"tileheight":16,"tilecount":1,"columns":1},{"firstgid":2,"name":"Items","tilewidth":16,"tileheight":16,"tilecount":2,"columns":0,"tiles":[{"id":0,"image":"items.png","imagewidth":32,"imageheight":16,"x":0,"width":16,"height":16},{"id":1,"image":"items.png","imagewidth":32,"imageheight":16,"x":16,"width":16,"height":16}]})";
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,3,0])", tilesets),
+        model, error, warnings));
+    CHECK_TRUE(error.empty());
+    CHECK_INT_EQ(model.document().tileAtlases().size(), 2u);
+    CHECK_TRUE(model.document().tileAsset(2u)->atlasId
+        == model.document().tileAsset(3u)->atlasId);
+    const char* exportPath = "ay2d_mixed_tilesets.tmj";
+    CHECK_TRUE(model.exportTiledMap(exportPath, &warnings, &error));
+    TilemapEditorModel roundTrip;
+    CHECK_TRUE(roundTrip.importTiledMap(exportPath, &warnings, &error));
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 0u, 1u), 1u);
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 1u, 1u), 2u);
+    CHECK_INT_EQ(roundTrip.document().tileAtLayer(0u, 0u, 0u), 3u);
+    CHECK_INT_EQ(roundTrip.document().tileAtlases().size(), 2u);
+    std::remove(exportPath);
+    std::remove(kMapPath);
+}
+
+TEST_CASE(InvalidImageCollectionKeepsExistingDocument)
+{
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(R"("data":[1,2,3,4])"),
+        model, error, warnings));
+    const auto before = model.document().snapshot();
+    const std::vector<std::string> invalid = {
+        R"({"firstgid":1,"name":"Bad","tilewidth":16,"tileheight":16,"tilecount":1,"columns":0,"tiles":[{"id":0,"image":"a.png","imagewidth":16,"imageheight":16,"x":8,"width":16}]})",
+        R"({"firstgid":1,"name":"Bad","tilewidth":16,"tileheight":16,"tilecount":1,"columns":0,"tiles":[{"id":0,"image":"a.png","imagewidth":16,"imageheight":16},{"id":0,"image":"b.png","imagewidth":16,"imageheight":16}]})",
+        R"({"firstgid":1,"name":"Bad","tilewidth":16,"tileheight":16,"tilecount":1,"columns":0,"tiles":[{"id":0,"image":"a.png","imagewidth":16,"imageheight":16,"animation":[{"tileid":2,"duration":90}]}]})",
+        R"({"firstgid":536870911,"name":"Bad","tilewidth":16,"tileheight":16,"tilecount":1,"columns":0,"tiles":[{"id":1,"image":"a.png","imagewidth":16,"imageheight":16}]})",
+        R"({"firstgid":1,"name":"Bad","tilewidth":16,"tileheight":16,"tilecount":2,"columns":0,"tiles":[{"id":0,"image":"a.png","imagewidth":16,"imageheight":16}]})",
+    };
+    for (size_t index = 0u; index < invalid.size(); ++index) {
+        const std::string_view data = index + 1u == invalid.size()
+            ? R"("data":[2,2,2,2])" : R"("data":[1,1,1,1])";
+        CHECK_FALSE(importFrom(mapJson(data, invalid[index]),
+            model, error, warnings));
+        CHECK_FALSE(error.empty());
+        CHECK_TRUE(model.document().snapshot() == before);
+    }
+    std::remove(kMapPath);
 }
 
 TEST_CASE(MalformedEncodedLayerDoesNotReplaceDocument)
