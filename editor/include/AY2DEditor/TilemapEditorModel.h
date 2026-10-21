@@ -131,6 +131,14 @@ public:
     bool saveSelectionAsStamp(uint32_t stampId, std::string name,
                               bool skipDefaultTiles = true);
 
+    /** Transform the selected saved Stamp about its occupied bounding box.
+     * Offsets and semantic terrain IDs stay paired with their tile IDs.
+     * Returns false for no selection, a symmetric no-op, or out-of-budget
+     * transformed offsets. A change creates one undo step. */
+    bool flipSelectedStampHorizontal();
+    bool flipSelectedStampVertical();
+    bool rotateSelectedStampClockwise();
+
     void beginGesture();
     bool applyAt(uint32_t col, uint32_t row);
     bool applyRectangle(uint32_t firstCol, uint32_t firstRow,

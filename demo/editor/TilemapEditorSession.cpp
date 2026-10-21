@@ -656,6 +656,31 @@ void TilemapEditorSession::wireChrome()
                                 + std::to_wstring(stampId)
                           : L"Selection contains no usable tile assets");
     });
+    bind("btn_stamp_flip_h", [this]() {
+        const bool changed = _model.flipSelectedStampHorizontal();
+        if (changed) syncAll();
+        setStatus(changed ? L"Saved Stamp flipped horizontally"
+                          : L"Select an asymmetric Stamp first");
+    });
+    bind("btn_stamp_flip_v", [this]() {
+        const bool changed = _model.flipSelectedStampVertical();
+        if (changed) syncAll();
+        setStatus(changed ? L"Saved Stamp flipped vertically"
+                          : L"Select an asymmetric Stamp first");
+    });
+    bind("btn_stamp_rotate", [this]() {
+        const bool changed = _model.rotateSelectedStampClockwise();
+        if (changed) syncAll();
+        setStatus(changed ? L"Saved Stamp rotated clockwise"
+                          : L"Stamp cannot rotate within its offset budget");
+    });
+    bind("btn_stamp_delete", [this]() {
+        const uint32_t id = _model.selectedStampId();
+        const bool changed = id != 0u && _model.removeTileStamp(id);
+        if (changed) syncAll();
+        setStatus(changed ? L"Saved Stamp removed"
+                          : L"Select a saved Stamp first");
+    });
     bind("btn_terrain_new", [this]() { beginNewTerrain(); });
     bind("btn_terrain_save", [this]() { applyTerrainDefinition(); });
     bind("btn_terrain_delete", [this]() { removeTerrainDefinition(); });
@@ -815,6 +840,8 @@ void TilemapEditorSession::wireChrome()
         _ui->findById("layer_list"));
     _terrainList = dynamic_cast<ayt::ui::ListView*>(
         _ui->findById("terrain_list"));
+    _stampList = dynamic_cast<ayt::ui::ListView*>(
+        _ui->findById("stamp_list"));
     _terrainRuleList = dynamic_cast<ayt::ui::ListView*>(
         _ui->findById("terrain_rule_list"));
     _animationFrameList = dynamic_cast<ayt::ui::ListView*>(
@@ -901,6 +928,17 @@ void TilemapEditorSession::wireChrome()
             _terrainRuleIndex = -1;
             syncTerrains();
             syncCanvasHeader();
+        });
+    }
+    if (_stampList != nullptr) {
+        _stampList->setItemHeight(24.0f);
+        _stampList->setOnSelectionChanged([this](int index) {
+            if (_updatingStamps || index < 0
+                || index >= static_cast<int>(_visibleStampIds.size())) return;
+            if (_model.setSelectedStampId(_visibleStampIds[index])) {
+                setTool(PaintTool::Stamp);
+                syncStamps();
+            }
         });
     }
     if (_terrainRuleList != nullptr) {
@@ -1251,6 +1289,35 @@ void TilemapEditorSession::syncTerrains()
     syncTerrainRules();
 }
 
+void TilemapEditorSession::syncStamps()
+{
+    if (_stampList == nullptr) return;
+    _visibleStampIds.clear();
+    std::vector<std::wstring> items;
+    for (const auto& [stampId, stamp] : _model.document().tileStamps()) {
+        _visibleStampIds.push_back(stampId);
+        items.push_back(wideUtf8(stamp.name) + L"  ·  ID "
+            + std::to_wstring(stampId) + L"  ·  "
+            + std::to_wstring(stamp.cells.size()) + L" cells");
+    }
+    uint32_t selectedId = _model.selectedStampId();
+    if (_model.document().tileStamp(selectedId) == nullptr) {
+        selectedId = _visibleStampIds.empty() ? 0u : _visibleStampIds[0];
+        if (selectedId != 0u) _model.setSelectedStampId(selectedId);
+    }
+    if (selectedId == 0u && _model.tool() == PaintTool::Stamp) {
+        _model.setTool(PaintTool::Pencil);
+    }
+    _updatingStamps = true;
+    _stampList->setItems(items);
+    const auto selected = std::find(_visibleStampIds.begin(),
+                                    _visibleStampIds.end(), selectedId);
+    _stampList->setSelectedIndex(selected == _visibleStampIds.end()
+        ? -1 : static_cast<int>(std::distance(
+            _visibleStampIds.begin(), selected)));
+    _updatingStamps = false;
+}
+
 std::vector<AutoTileRule> TilemapEditorSession::editableTerrainRules() const
 {
     const TerrainDefinition* terrain = _model.document().terrainDefinition(
@@ -1497,6 +1564,11 @@ void TilemapEditorSession::removeTerrainDefinition()
 
 void TilemapEditorSession::setTool(PaintTool tool)
 {
+    if (tool == PaintTool::Stamp
+        && _model.document().tileStamp(_model.selectedStampId()) == nullptr) {
+        setStatus(L"Create or select a saved Stamp first");
+        return;
+    }
     if ((tool == PaintTool::Terrain || tool == PaintTool::TerrainFill
          || tool == PaintTool::TerrainLine
          || tool == PaintTool::TerrainRectangle
@@ -1572,6 +1644,7 @@ void TilemapEditorSession::syncAll()
     writeUInt("prop_selected", _model.selectedTileId());
     syncMetadataFields();
     syncTerrains();
+    syncStamps();
     syncToolButtons();
     syncViewButtons();
     syncCanvasHeader();

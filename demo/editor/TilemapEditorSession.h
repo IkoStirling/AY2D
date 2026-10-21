@@ -126,6 +126,7 @@ private:
     void syncAtlasTextures();
     void syncColorPicker();
     void syncTerrains();
+    void syncStamps();
     void syncTerrainRules();
     void syncTerrainRuleEditor();
     void beginTerrainRule();
@@ -162,6 +163,7 @@ private:
     ayt::ui::TreeView* _assetTree = nullptr;
     ayt::ui::ListView* _layerList = nullptr;
     ayt::ui::ListView* _terrainList = nullptr;
+    ayt::ui::ListView* _stampList = nullptr;
     ayt::ui::ListView* _terrainRuleList = nullptr;
     ayt::ui::ListView* _animationFrameList = nullptr;
     ayt::ui::ColorPicker* _colorPicker = nullptr;
@@ -181,6 +183,7 @@ private:
     bool _updatingAssetBrowser = false;
     bool _updatingLayers = false;
     bool _updatingTerrains = false;
+    bool _updatingStamps = false;
     bool _updatingTerrainRules = false;
     bool _updatingAnimationFrames = false;
     bool _updatingShadowBrush = false;
@@ -199,6 +202,7 @@ private:
     std::vector<bool> _assetFolderExpanded;
     std::vector<uint32_t> _visibleTileIds;
     std::vector<uint32_t> _visibleTerrainIds;
+    std::vector<uint32_t> _visibleStampIds;
     std::vector<AutoTileRule> _draftTerrainRules;
     int _terrainRuleIndex = -1;
     uint8_t _terrainRuleMatchMask = 0u;

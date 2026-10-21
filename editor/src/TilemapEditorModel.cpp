@@ -7,6 +7,50 @@
 
 namespace ayt::ay2d::editor {
 
+namespace {
+
+enum class StampTransform { FlipHorizontal, FlipVertical, RotateClockwise };
+
+bool transformStamp(TileStampDefinition& stamp, StampTransform transform)
+{
+    if (stamp.cells.empty()) return false;
+    int64_t minCol = stamp.cells.front().offsetCol;
+    int64_t maxCol = minCol;
+    int64_t minRow = stamp.cells.front().offsetRow;
+    int64_t maxRow = minRow;
+    for (const TileStampCell& cell : stamp.cells) {
+        minCol = (std::min)(minCol, static_cast<int64_t>(cell.offsetCol));
+        maxCol = (std::max)(maxCol, static_cast<int64_t>(cell.offsetCol));
+        minRow = (std::min)(minRow, static_cast<int64_t>(cell.offsetRow));
+        maxRow = (std::max)(maxRow, static_cast<int64_t>(cell.offsetRow));
+    }
+    for (TileStampCell& cell : stamp.cells) {
+        int64_t col = cell.offsetCol;
+        int64_t row = cell.offsetRow;
+        switch (transform) {
+        case StampTransform::FlipHorizontal:
+            col = minCol + maxCol - cell.offsetCol;
+            break;
+        case StampTransform::FlipVertical:
+            row = minRow + maxRow - cell.offsetRow;
+            break;
+        case StampTransform::RotateClockwise:
+            col = minCol + maxRow - cell.offsetRow;
+            row = minRow + cell.offsetCol - minCol;
+            break;
+        }
+        if (col < -TilemapDocument::kMaxStampOffset
+            || col > TilemapDocument::kMaxStampOffset
+            || row < -TilemapDocument::kMaxStampOffset
+            || row > TilemapDocument::kMaxStampOffset) return false;
+        cell.offsetCol = static_cast<int32_t>(col);
+        cell.offsetRow = static_cast<int32_t>(row);
+    }
+    return true;
+}
+
+} // namespace
+
 TilemapEditorModel::TilemapEditorModel()
 {
     newDocument(32u, 18u, 32u, 32u, 0u);
@@ -350,6 +394,33 @@ bool TilemapEditorModel::saveSelectionAsStamp(uint32_t stampId,
     }
     if (stamp.cells.empty()) return false;
     return setTileStamp(std::move(stamp));
+}
+
+bool TilemapEditorModel::flipSelectedStampHorizontal()
+{
+    const TileStampDefinition* selected = _document.tileStamp(_selectedStampId);
+    if (selected == nullptr) return false;
+    TileStampDefinition changed = *selected;
+    return transformStamp(changed, StampTransform::FlipHorizontal)
+        && setTileStamp(std::move(changed));
+}
+
+bool TilemapEditorModel::flipSelectedStampVertical()
+{
+    const TileStampDefinition* selected = _document.tileStamp(_selectedStampId);
+    if (selected == nullptr) return false;
+    TileStampDefinition changed = *selected;
+    return transformStamp(changed, StampTransform::FlipVertical)
+        && setTileStamp(std::move(changed));
+}
+
+bool TilemapEditorModel::rotateSelectedStampClockwise()
+{
+    const TileStampDefinition* selected = _document.tileStamp(_selectedStampId);
+    if (selected == nullptr) return false;
+    TileStampDefinition changed = *selected;
+    return transformStamp(changed, StampTransform::RotateClockwise)
+        && setTileStamp(std::move(changed));
 }
 
 void TilemapEditorModel::resetHistory(bool saved)

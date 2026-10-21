@@ -287,6 +287,60 @@ TEST_CASE(SemanticStampKeepsTerrainAndResolvesAtDestination)
     std::remove(path);
 }
 
+TEST_CASE(SelectedStampTransformsPreserveTerrainAndUndoAsOneEdit)
+{
+    const char* path = "ay2d_editor_transformed_stamp.aytilemap.json";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(5u, 5u, 16u, 16u, 0u));
+    CHECK_TRUE(model.ensureTileAsset(2u, "Terrain preview"));
+    CHECK_TRUE(model.ensureTileAsset(3u, "Marker"));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Path";
+    terrain.fallbackTileId = 2u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    TileStampDefinition stamp;
+    stamp.stampId = 4u;
+    stamp.name = "Corner";
+    stamp.cells = {{0, 0, 2u, 7u}, {1, 0, 3u, 0u}, {0, 1, 3u, 0u}};
+    CHECK_TRUE(model.setTileStamp(stamp));
+
+    CHECK_TRUE(model.rotateSelectedStampClockwise());
+    const TileStampDefinition* rotated = model.document().tileStamp(4u);
+    CHECK_INT_EQ(rotated->cells[0].offsetCol, 1);
+    CHECK_INT_EQ(rotated->cells[0].offsetRow, 0);
+    CHECK_INT_EQ(rotated->cells[0].terrainId, 7u);
+    CHECK_INT_EQ(rotated->cells[2].offsetCol, 0);
+    CHECK_INT_EQ(rotated->cells[2].offsetRow, 0);
+    CHECK_TRUE(model.flipSelectedStampHorizontal());
+    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetCol, 0);
+    CHECK_TRUE(model.flipSelectedStampVertical());
+    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetRow, 1);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetRow, 0);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetRow, 1);
+
+    model.setTool(PaintTool::Stamp);
+    CHECK_TRUE(model.applyAt(2u, 2u));
+    CHECK_INT_EQ(model.document().terrainAt(2u, 3u), 7u);
+    CHECK_INT_EQ(model.document().tileAt(2u, 2u), 3u);
+    CHECK_INT_EQ(model.document().tileAt(3u, 3u), 3u);
+    CHECK_TRUE(model.save(path));
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_INT_EQ(loaded.tileStamp(4u)->cells[0].offsetRow, 1);
+    CHECK_INT_EQ(loaded.tileStamp(4u)->cells[0].terrainId, 7u);
+    std::remove(path);
+
+    TileStampDefinition edge = stamp;
+    edge.stampId = 5u;
+    edge.cells = {{-4096, 4096, 2u}, {4096, 4096, 3u}};
+    CHECK_TRUE(model.setTileStamp(edge));
+    CHECK_FALSE(model.rotateSelectedStampClockwise());
+    CHECK_INT_EQ(model.document().tileStamp(5u)->cells[0].offsetCol, -4096);
+}
+
 TEST_CASE(TileShadowMasksAreIndependentPersistedAndUndoable)
 {
     const char* path = "ay2d_editor_shadows.aytilemap.json";

@@ -2309,6 +2309,22 @@ unchanged by this authoring extension.
 
 ---
 
+### 13.69 Saved Stamp transforms (2026-10-22)
+
+The standalone editor lists saved Stamps so they can be reselected after a
+document is reopened, painted, transformed or removed. It exposes horizontal/
+vertical flip and clockwise rotation for the selected Stamp. Each transform
+uses the occupied cell bounding
+box's top-left offset as its anchor, so a captured nonnegative Stamp keeps its
+top-left painting anchor. Sparse holes rotate with the occupied cells; each
+cell's tile ID and semantic terrain ID stay paired. The model checks the
+existing +/-4096 offset budget before replacing the definition. Symmetric
+no-ops and out-of-budget transforms do not change history; a successful
+transform is one undoable document edit. Native and Tiled persistence continue
+to use the existing cell-offset representation with no schema change.
+
+---
+
 ### 13.X Future versions (template)
 
 ---
