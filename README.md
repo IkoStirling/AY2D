@@ -113,10 +113,14 @@ Tile 列表、正交编辑画布、图层/碰撞属性、工具快捷键和统�
 TexturePacker frame 与需要恢复 pivot 的 trimmed frame 仍不做部分导入；当前会给出
 明确的不支持原因，避免产生看似成功但内容错误的 Tile。
 
-整图 Tiled 交换当前面向正交 JSON 地图：支持原始数组数据以及非负坐标的 infinite
-chunks，不静默解码 CSV/base64/压缩层；Tiled 单格翻转位因 AY 作者层尚无对应字段会
-被移除并提示。AY Terrain 规则和 Stamp 定义是编辑器元数据，导出时会保留已解析的
-Tile 结果并给出提示。
+整图 Tiled 交换当前面向正交 JSON 地图：导入支持原始数组、CSV、Base64 原始数据，
+以及 Base64 的 zlib/gzip 压缩层；非负坐标的 infinite chunks 可沿用图层编码或
+指定自己的编码。外部 TSX 的逐瓦片名称、AY Tile ID、碰撞属性、对象碰撞标记和
+动画也会导入，图片路径按 TSX 所在目录解析。数据长度、压缩流、图集范围或 XML
+无效时会报错并保留原作者文档。导出仍写有限地图的 JSON 数组层。
+Tiled 单格翻转位因 AY 作者层尚无对应字段会被移除并提示。AY Terrain 规则和 Stamp
+定义是编辑器元数据，导出时会保留已解析的 Tile 结果并给出提示。zstd 图层压缩、
+负坐标 chunks、图片集合 tileset 仍不支持。
 
 ```powershell
 cmake --build <build-dir> --target AY2D_Editor

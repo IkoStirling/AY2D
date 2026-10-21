@@ -2200,6 +2200,33 @@ assertions; the Tilemap workspace case is green.
 
 ### 13.X Future versions (template)
 
+### 13.51 Tiled encoded layers and external TSX metadata (2026-10-22)
+
+The authoring-only Tiled exchange accepts finite orthogonal tile layers and
+nonnegative infinite chunks with raw integer arrays, CSV text, or Base64
+little-endian uint32 data. Base64 data may be uncompressed, zlib, or gzip.
+Encoding and compression are selected from the chunk when present, otherwise
+from the layer. Each decoded payload must contain exactly width times height
+GIDs. Decode into a bounded temporary buffer before changing the destination;
+the existing 64 MiB JSON input limit and TilemapDocument cell/layer budgets
+remain active. Malformed encoding, unsupported compression, trailing bytes,
+truncated streams, and decompression beyond the expected cell count fail the
+import instead of silently dropping cells. Existing Tiled flip-bit warnings
+remain until the authoring and runtime cell model can represent them.
+Tileset GID ranges must fit the unflipped GID space and not overlap; atlas
+grid extents and total imported tile count must fit the existing editor limits.
+Tile definitions are indexed once by local ID to avoid repeated scans.
+
+External TSX is parsed as XML, using the same tile class, AY tile-ID and
+collision properties, object-group fallback, and animation frame mapping as
+embedded/JSON tilesets. A TSX with invalid XML or unsupported image collection
+fails explicitly. Its image path is resolved relative to the TSX source.
+
+The exchange lives in AY2DEditorCore; it does not introduce an engine gameplay
+API, renderer dependency, or change the exported Tiled JSON array format.
+Focused AY2D tests compare equivalent encodings, round-trip supported fields,
+and verify a rejected import does not replace the current editor document.
+
 ---
 
 ### 13.11 v0.1.9 — 2026-07-29 (Phase 3F sprite culling helper — in-AY2D)

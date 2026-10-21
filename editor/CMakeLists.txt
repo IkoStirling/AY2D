@@ -1,6 +1,8 @@
 set(AY2D_EDITOR_CORE AY2DEditorCore)
 
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(pugixml CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
 
 add_library(${AY2D_EDITOR_CORE} STATIC
     src/SpriteAnimationAuthoringModel.cpp
@@ -20,6 +22,8 @@ target_link_libraries(${AY2D_EDITOR_CORE} PUBLIC
     PRIVATE
     AYIO
     nlohmann_json::nlohmann_json
+    pugixml::pugixml
+    ZLIB::ZLIB
 )
 
 if(MSVC)

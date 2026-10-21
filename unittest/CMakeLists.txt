@@ -172,6 +172,7 @@ add_executable(${TEST_TARGET}
     Test_SimLane.cpp
     Test_DeterministicGrid2D.cpp
     Test_TilemapEditorCore.cpp
+    Test_TiledMapExchange.cpp
     Test_SpriteAnimationAuthoring.cpp
 )
 

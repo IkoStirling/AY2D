@@ -1,9 +1,12 @@
 #include <AY2DEditor/TiledMapExchange.h>
 
 #include <nlohmann/json.hpp>
+#include <pugixml.hpp>
+#include <zlib.h>
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -13,7 +16,9 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace ayt::ay2d::editor {
 namespace {
@@ -73,32 +78,6 @@ bool readJson(const std::filesystem::path& path, Json& root,
     }
 }
 
-std::optional<std::string> xmlAttribute(const std::string& tag,
-                                        const std::string& name)
-{
-    const std::string marker = name + "=\"";
-    const size_t begin = tag.find(marker);
-    if (begin == std::string::npos) return std::nullopt;
-    const size_t valueBegin = begin + marker.size();
-    const size_t end = tag.find('"', valueBegin);
-    if (end == std::string::npos) return std::nullopt;
-    return tag.substr(valueBegin, end - valueBegin);
-}
-
-uint32_t xmlUInt(const std::string& tag, const std::string& name,
-                 uint32_t fallback = 0u)
-{
-    const auto text = xmlAttribute(tag, name);
-    if (!text) return fallback;
-    try {
-        const unsigned long long value = std::stoull(*text);
-        return value > (std::numeric_limits<uint32_t>::max)()
-            ? fallback : static_cast<uint32_t>(value);
-    } catch (...) {
-        return fallback;
-    }
-}
-
 struct TilesetData {
     std::string name;
     std::string image;
@@ -114,39 +93,76 @@ struct TilesetData {
 };
 
 bool parseTsx(const std::filesystem::path& path, TilesetData& result,
-              TiledMapExchangeReport* report, std::string* error)
+              TiledMapExchangeReport* /*report*/, std::string* error)
 {
     std::string text;
     if (!readText(path, text, error)) return false;
-    const size_t tilesetBegin = text.find("<tileset");
-    const size_t tilesetEnd = text.find('>', tilesetBegin);
-    const size_t imageBegin = text.find("<image", tilesetEnd);
-    const size_t imageEnd = text.find('>', imageBegin);
-    if (tilesetBegin == std::string::npos || tilesetEnd == std::string::npos
-        || imageBegin == std::string::npos || imageEnd == std::string::npos) {
+    pugi::xml_document xml;
+    const pugi::xml_parse_result parsed = xml.load_buffer(
+        text.data(), text.size(), pugi::parse_default);
+    if (!parsed) {
+        setError(error, "Invalid external TSX XML: " + path.string());
+        return false;
+    }
+    const pugi::xml_node tileset = xml.child("tileset");
+    const pugi::xml_node image = tileset.child("image");
+    if (!tileset || !image || !image.attribute("source")) {
         setError(error, "External TSX must contain one atlas image: "
             + path.string());
         return false;
     }
-    const std::string tilesetTag = text.substr(
-        tilesetBegin, tilesetEnd - tilesetBegin + 1u);
-    const std::string imageTag = text.substr(
-        imageBegin, imageEnd - imageBegin + 1u);
-    result.name = xmlAttribute(tilesetTag, "name").value_or(path.stem().string());
-    result.tileWidth = xmlUInt(tilesetTag, "tilewidth");
-    result.tileHeight = xmlUInt(tilesetTag, "tileheight");
-    result.tileCount = xmlUInt(tilesetTag, "tilecount");
-    result.columns = xmlUInt(tilesetTag, "columns");
-    result.margin = xmlUInt(tilesetTag, "margin");
-    result.spacing = xmlUInt(tilesetTag, "spacing");
-    result.image = xmlAttribute(imageTag, "source").value_or(std::string{});
-    result.imageWidth = xmlUInt(imageTag, "width");
-    result.imageHeight = xmlUInt(imageTag, "height");
-    if (report != nullptr
-        && (text.find("<tile ") != std::string::npos
-            || text.find("<tile>") != std::string::npos)) {
-        report->warnings.push_back(
-            "TSX per-tile properties and animations are not imported yet.");
+    auto uintAttribute = [](pugi::xml_node node, const char* name)
+        -> std::optional<uint32_t> {
+        const std::string_view value = node.attribute(name).value();
+        uint32_t parsedValue = 0u;
+        const auto [end, ec] = std::from_chars(
+            value.data(), value.data() + value.size(), parsedValue);
+        if (ec == std::errc{} && end == value.data() + value.size())
+            return parsedValue;
+        return std::nullopt;
+    };
+    result.name = tileset.attribute("name")
+        ? tileset.attribute("name").value() : path.stem().string();
+    result.tileWidth = uintAttribute(tileset, "tilewidth").value_or(0u);
+    result.tileHeight = uintAttribute(tileset, "tileheight").value_or(0u);
+    result.tileCount = uintAttribute(tileset, "tilecount").value_or(0u);
+    result.columns = uintAttribute(tileset, "columns").value_or(0u);
+    result.margin = uintAttribute(tileset, "margin").value_or(0u);
+    result.spacing = uintAttribute(tileset, "spacing").value_or(0u);
+    result.image = image.attribute("source").value();
+    result.imageWidth = uintAttribute(image, "width").value_or(0u);
+    result.imageHeight = uintAttribute(image, "height").value_or(0u);
+    result.tiles = Json::array();
+    for (const pugi::xml_node tile : tileset.children("tile")) {
+        const auto tileId = uintAttribute(tile, "id");
+        if (!tileId) {
+            setError(error, "External TSX contains a tile without a valid ID.");
+            return false;
+        }
+        Json definition = {{"id", *tileId}};
+        if (tile.attribute("class")) definition["class"] = tile.attribute("class").value();
+        if (tile.attribute("type")) definition["type"] = tile.attribute("type").value();
+        Json properties = Json::array();
+        for (const pugi::xml_node property : tile.child("properties").children("property")) {
+            const std::string name = property.attribute("name").value();
+            const std::string value = property.attribute("value")
+                ? property.attribute("value").value() : property.child_value();
+            properties.push_back({{"name", name}, {"value", value}});
+        }
+        if (!properties.empty()) definition["properties"] = std::move(properties);
+        if (tile.child("objectgroup")) definition["objectgroup"] = Json::object();
+        Json frames = Json::array();
+        for (const pugi::xml_node frame : tile.child("animation").children("frame")) {
+            const auto frameId = uintAttribute(frame, "tileid");
+            const auto duration = uintAttribute(frame, "duration");
+            if (!frameId || !duration || *duration == 0u) {
+                setError(error, "External TSX contains an invalid animation frame.");
+                return false;
+            }
+            frames.push_back({{"tileid", *frameId}, {"duration", *duration}});
+        }
+        if (!frames.empty()) definition["animation"] = std::move(frames);
+        result.tiles.push_back(std::move(definition));
     }
     return !result.image.empty();
 }
@@ -228,17 +244,6 @@ std::optional<uint32_t> propertyUInt(const Json& properties,
     return std::nullopt;
 }
 
-const Json* tileDefinition(const TilesetData& tileset, uint32_t localId)
-{
-    if (!tileset.tiles.is_array()) return nullptr;
-    const auto found = std::find_if(
-        tileset.tiles.begin(), tileset.tiles.end(),
-        [localId](const Json& tile) {
-            return tile.is_object() && tile.value("id", UINT32_MAX) == localId;
-        });
-    return found == tileset.tiles.end() ? nullptr : &*found;
-}
-
 void appendWarning(TiledMapExchangeReport* report, const std::string& text)
 {
     if (report == nullptr) return;
@@ -246,6 +251,140 @@ void appendWarning(TiledMapExchangeReport* report, const std::string& text)
         == report->warnings.end()) {
         report->warnings.push_back(text);
     }
+}
+
+bool decodeBase64(std::string_view source, std::vector<uint8_t>& bytes)
+{
+    std::string compact;
+    compact.reserve(source.size());
+    for (const unsigned char ch : source) {
+        if (std::isspace(ch)) continue;
+        compact.push_back(static_cast<char>(ch));
+    }
+    if (compact.empty() || compact.size() % 4u != 0u) return false;
+    bytes.clear();
+    bytes.reserve(compact.size() / 4u * 3u);
+    auto digit = [](char ch) -> int {
+        if (ch >= 'A' && ch <= 'Z') return ch - 'A';
+        if (ch >= 'a' && ch <= 'z') return ch - 'a' + 26;
+        if (ch >= '0' && ch <= '9') return ch - '0' + 52;
+        if (ch == '+') return 62;
+        if (ch == '/') return 63;
+        return -1;
+    };
+    for (size_t i = 0u; i < compact.size(); i += 4u) {
+        const int a = digit(compact[i]);
+        const int b = digit(compact[i + 1u]);
+        const bool pad2 = compact[i + 2u] == '=';
+        const bool pad3 = compact[i + 3u] == '=';
+        const int c = pad2 ? 0 : digit(compact[i + 2u]);
+        const int d = pad3 ? 0 : digit(compact[i + 3u]);
+        if (a < 0 || b < 0 || c < 0 || d < 0 || (pad2 && !pad3)
+            || ((pad2 || pad3) && i + 4u != compact.size())
+            || (pad2 && (b & 15) != 0) || (pad3 && !pad2 && (c & 3) != 0)) {
+            return false;
+        }
+        bytes.push_back(static_cast<uint8_t>((a << 2) | (b >> 4)));
+        if (!pad2) bytes.push_back(static_cast<uint8_t>((b << 4) | (c >> 2)));
+        if (!pad3) bytes.push_back(static_cast<uint8_t>((c << 6) | d));
+    }
+    return true;
+}
+
+bool decodeCsv(std::string_view source, size_t expected,
+               std::vector<uint32_t>& gids)
+{
+    gids.clear();
+    size_t position = 0u;
+    while (position < source.size()) {
+        while (position < source.size()
+               && std::isspace(static_cast<unsigned char>(source[position]))) ++position;
+        if (position == source.size()) break;
+        const char* begin = source.data() + position;
+        const char* end = source.data() + source.size();
+        uint32_t gid = 0u;
+        const auto [after, ec] = std::from_chars(begin, end, gid);
+        if (ec != std::errc{} || after == begin || gids.size() >= expected) return false;
+        gids.push_back(gid);
+        position = static_cast<size_t>(after - source.data());
+        while (position < source.size()
+               && std::isspace(static_cast<unsigned char>(source[position]))) ++position;
+        if (position == source.size()) break;
+        if (source[position] != ',') return false;
+        ++position;
+    }
+    return gids.size() == expected;
+}
+
+bool decodeGids(const Json& data, std::string_view encoding,
+                std::string_view compression, size_t expected,
+                std::vector<uint32_t>& gids, std::string* error)
+{
+    const auto reject = [error](const char* message) {
+        setError(error, message);
+        return false;
+    };
+    if (expected == 0u || expected > TilemapDocument::kMaxMapCells) {
+        return reject("Tiled tile layer dimensions exceed the editor budget.");
+    }
+    if (data.is_array()) {
+        if ((!encoding.empty() && encoding != "csv")
+            || !compression.empty() || data.size() != expected)
+            return reject("Tiled array layer has an invalid cell count or encoding.");
+        gids.clear();
+        gids.reserve(expected);
+        for (const auto& value : data) {
+            if (!value.is_number_integer() && !value.is_number_unsigned())
+                return reject("Tiled GID must be an unsigned 32-bit integer.");
+            if ((value.is_number_integer() && value.get<int64_t>() < 0)
+                || value.get<uint64_t>() > UINT32_MAX) {
+                return reject("Tiled GID is outside the uint32 range.");
+            }
+            gids.push_back(value.get<uint32_t>());
+        }
+        return true;
+    }
+    if (!data.is_string()) return reject("Encoded Tiled layer data must be text.");
+    const std::string source = data.get<std::string>();
+    if (encoding == "csv") {
+        if (!compression.empty()) return reject("CSV Tiled layers cannot be compressed.");
+        if (!decodeCsv(source, expected, gids))
+            return reject("Tiled CSV layer has malformed data or a wrong cell count.");
+        return true;
+    }
+    if (encoding != "base64") return reject("Unsupported Tiled layer encoding.");
+    std::vector<uint8_t> bytes;
+    if (!decodeBase64(source, bytes)) return reject("Invalid Tiled Base64 layer data.");
+    const size_t expectedBytes = expected * sizeof(uint32_t);
+    if (!compression.empty()) {
+        if (compression != "zlib" && compression != "gzip")
+            return reject("Unsupported Tiled layer compression.");
+        std::vector<uint8_t> expanded(expectedBytes);
+        z_stream stream{};
+        stream.next_in = bytes.data();
+        stream.avail_in = static_cast<uInt>(bytes.size());
+        stream.next_out = expanded.data();
+        stream.avail_out = static_cast<uInt>(expanded.size());
+        if (inflateInit2(&stream, compression == "gzip" ? MAX_WBITS + 16 : MAX_WBITS)
+            != Z_OK) return reject("Could not initialize Tiled decompression.");
+        const int status = inflate(&stream, Z_FINISH);
+        const bool valid = status == Z_STREAM_END
+            && stream.total_out == expectedBytes && stream.avail_in == 0u;
+        inflateEnd(&stream);
+        if (!valid) return reject("Tiled compressed layer is corrupt or has a wrong cell count.");
+        bytes = std::move(expanded);
+    }
+    if (bytes.size() != expectedBytes)
+        return reject("Tiled Base64 layer has a wrong cell count.");
+    gids.resize(expected);
+    for (size_t i = 0u; i < expected; ++i) {
+        const size_t offset = i * 4u;
+        gids[i] = uint32_t(bytes[offset])
+            | (uint32_t(bytes[offset + 1u]) << 8u)
+            | (uint32_t(bytes[offset + 2u]) << 16u)
+            | (uint32_t(bytes[offset + 3u]) << 24u);
+    }
+    return true;
 }
 
 std::string relativeImagePath(const TilemapDocument& document,
@@ -328,6 +467,11 @@ bool importTiledMapDocument(const std::string& path,
                     setError(error, "Negative infinite-map chunks cannot be represented.");
                     return false;
                 }
+                if (x + static_cast<int64_t>(width) > UINT32_MAX
+                    || y + static_cast<int64_t>(height) > UINT32_MAX) {
+                    setError(error, "Tiled chunk coordinates exceed the Tilemap editor range.");
+                    return false;
+                }
                 cols = std::max(cols, static_cast<uint32_t>(x) + width);
                 rows = std::max(rows, static_cast<uint32_t>(y) + height);
             }
@@ -360,14 +504,45 @@ bool importTiledMapDocument(const std::string& path,
                  "tilesets", Json::array())) {
             const uint32_t firstGid = tilesetEntry.value("firstgid", 0u);
             TilesetData tileset;
-            if (firstGid == 0u || !loadTileset(
-                    tilesetEntry, mapPath, tileset, report, error)) {
+            if (firstGid == 0u) {
+                setError(error, "A Tiled tileset has no valid first GID.");
+                return false;
+            }
+            if (!loadTileset(tilesetEntry, mapPath, tileset, report, error)) {
                 return false;
             }
             if (tileset.tileWidth == 0u || tileset.tileHeight == 0u
                 || tileset.columns == 0u || tileset.tileCount == 0u
                 || tileset.imageWidth == 0u || tileset.imageHeight == 0u) {
                 setError(error, "A Tiled tileset has incomplete grid/image metadata.");
+                return false;
+            }
+            const uint64_t rowCount =
+                (static_cast<uint64_t>(tileset.tileCount) + tileset.columns - 1u)
+                / tileset.columns;
+            if (tileset.columns > TilemapDocument::kMaxAtlasCells
+                || rowCount > TilemapDocument::kMaxAtlasCells) {
+                setError(error, "A Tiled tileset grid exceeds the editor budget.");
+                return false;
+            }
+            const uint64_t pitchX = static_cast<uint64_t>(tileset.tileWidth)
+                + tileset.spacing;
+            const uint64_t pitchY = static_cast<uint64_t>(tileset.tileHeight)
+                + tileset.spacing;
+            const uint64_t imageRight = static_cast<uint64_t>(tileset.margin)
+                + (tileset.columns - 1u) * pitchX + tileset.tileWidth;
+            const uint64_t imageBottom = static_cast<uint64_t>(tileset.margin)
+                + (rowCount - 1u) * pitchY + tileset.tileHeight;
+            if (tileset.tileCount > TilemapDocument::kMaxTileAssets
+                    - snapshot.tileAssets.size()
+                || static_cast<uint64_t>(tileset.columns) * rowCount
+                    > TilemapDocument::kMaxAtlasCells
+                || snapshot.tileAtlases.size() >= TilemapDocument::kMaxAtlasSources
+                || imageRight > tileset.imageWidth
+                || imageBottom > tileset.imageHeight
+                || static_cast<uint64_t>(firstGid) + tileset.tileCount - 1u
+                    > kTiledGidMask) {
+                setError(error, "A Tiled tileset exceeds the atlas, GID, or editor budget.");
                 return false;
             }
             TileAtlasSource atlas;
@@ -385,16 +560,34 @@ bool importTiledMapDocument(const std::string& path,
             atlas.marginX = atlas.marginY = tileset.margin;
             atlas.spacingX = atlas.spacingY = tileset.spacing;
             atlas.columns = tileset.columns;
-            atlas.rows = (tileset.tileCount + tileset.columns - 1u)
-                / tileset.columns;
+            atlas.rows = static_cast<uint32_t>(rowCount);
             atlas.layout = TileAtlasLayout::Grid;
             snapshot.tileAtlases.emplace(atlas.atlasId, atlas);
             const std::string folder = "Tiles/" + atlas.name;
             snapshot.assetFolders.push_back(folder);
 
+            std::unordered_map<uint32_t, const Json*> definitions;
+            if (!tileset.tiles.is_array()) {
+                setError(error, "Tiled tileset tile definitions must be an array.");
+                return false;
+            }
+            for (const Json& definition : tileset.tiles) {
+                if (!definition.is_object()) {
+                    setError(error, "A Tiled tile definition is invalid.");
+                    return false;
+                }
+                const uint32_t localId = definition.value("id", UINT32_MAX);
+                if (localId >= tileset.tileCount
+                    || !definitions.emplace(localId, &definition).second) {
+                    setError(error, "A Tiled tile ID is duplicated or outside its tileset.");
+                    return false;
+                }
+            }
             std::unordered_map<uint32_t, uint32_t> localToInternal;
             for (uint32_t localId = 0u; localId < tileset.tileCount; ++localId) {
-                const Json* definition = tileDefinition(tileset, localId);
+                const auto foundDefinition = definitions.find(localId);
+                const Json* definition = foundDefinition == definitions.end()
+                    ? nullptr : foundDefinition->second;
                 uint32_t tileId = firstGid + localId;
                 if (definition != nullptr) {
                     tileId = propertyUInt(definition->value(
@@ -405,7 +598,10 @@ bool importTiledMapDocument(const std::string& path,
                     return false;
                 }
                 localToInternal[localId] = tileId;
-                gidToTile[firstGid + localId] = tileId;
+                if (!gidToTile.emplace(firstGid + localId, tileId).second) {
+                    setError(error, "Tiled tileset GID ranges overlap.");
+                    return false;
+                }
                 TileAssetEntry asset;
                 asset.tileId = tileId;
                 asset.name = definition == nullptr
@@ -415,12 +611,10 @@ bool importTiledMapDocument(const std::string& path,
                             + std::to_string(localId)));
                 asset.folder = folder;
                 asset.atlasId = atlas.atlasId;
-                asset.sourceX = tileset.margin
-                    + (localId % tileset.columns)
-                        * (tileset.tileWidth + tileset.spacing);
-                asset.sourceY = tileset.margin
-                    + (localId / tileset.columns)
-                        * (tileset.tileHeight + tileset.spacing);
+                asset.sourceX = static_cast<uint32_t>(tileset.margin
+                    + (localId % tileset.columns) * pitchX);
+                asset.sourceY = static_cast<uint32_t>(tileset.margin
+                    + (localId / tileset.columns) * pitchY);
                 asset.sourceWidth = tileset.tileWidth;
                 asset.sourceHeight = tileset.tileHeight;
                 snapshot.tileAssets.emplace(tileId, std::move(asset));
@@ -455,15 +649,21 @@ bool importTiledMapDocument(const std::string& path,
 
         bool warnedFlip = false;
         auto writeData = [&](TilemapLayer& layer, const Json& data,
+                             std::string_view encoding,
+                             std::string_view compression,
                              uint32_t offsetX, uint32_t offsetY,
                              uint32_t width, uint32_t height) -> bool {
-            if (width == 0u || height == 0u || !data.is_array() || data.size()
-                > static_cast<size_t>(width) * height) {
-                setError(error, "Encoded/compressed or oversized tile layer data is unsupported.");
+            const uint64_t expected64 = static_cast<uint64_t>(width) * height;
+            if (width == 0u || height == 0u
+                || expected64 > TilemapDocument::kMaxMapCells) {
+                setError(error, "Tiled tile layer dimensions exceed the editor budget.");
                 return false;
             }
-            for (size_t index = 0u; index < data.size(); ++index) {
-                const uint32_t raw = data[index].get<uint32_t>();
+            std::vector<uint32_t> gids;
+            if (!decodeGids(data, encoding, compression,
+                            static_cast<size_t>(expected64), gids, error)) return false;
+            for (size_t index = 0u; index < gids.size(); ++index) {
+                const uint32_t raw = gids[index];
                 const uint32_t gid = raw & kTiledGidMask;
                 if ((raw & kTiledFlipMask) != 0u && !warnedFlip) {
                     appendWarning(report,
@@ -495,16 +695,21 @@ bool importTiledMapDocument(const std::string& path,
             layer.visible = sourceLayer.value("visible", true);
             layer.tiles.assign(cellCount, 0u);
             layer.terrainIds.assign(cellCount, 0u);
+            const std::string encoding = sourceLayer.value("encoding", std::string{});
+            const std::string compression = sourceLayer.value("compression", std::string{});
             const Json chunks = sourceLayer.value("chunks", Json::array());
             if (chunks.is_array() && !chunks.empty()) {
                 for (const auto& chunk : chunks) {
                     if (!writeData(layer, chunk.value("data", Json::array()),
+                                   chunk.value("encoding", encoding),
+                                   chunk.value("compression", compression),
                                    chunk.value("x", 0u), chunk.value("y", 0u),
                                    chunk.value("width", 0u),
                                    chunk.value("height", 0u))) return false;
                 }
             } else if (!writeData(
                     layer, sourceLayer.value("data", Json::array()),
+                    encoding, compression,
                     sourceLayer.value("x", 0u), sourceLayer.value("y", 0u),
                     sourceLayer.value("width", cols),
                     sourceLayer.value("height", rows))) {
@@ -530,7 +735,9 @@ bool importTiledMapDocument(const std::string& path,
                 }
             }
         }
-        destination.restore(snapshot, true);
+        TilemapDocument imported;
+        imported.restore(snapshot, true);
+        destination = std::move(imported);
         return true;
     } catch (const std::exception& exception) {
         setError(error, std::string("Invalid Tiled map fields: ")
