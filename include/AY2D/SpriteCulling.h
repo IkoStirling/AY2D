@@ -30,9 +30,9 @@ namespace ayt::ay2d {
 //   3. std::stable_sort by Sprite::packedSortKey().
 //   4. Emit one SpriteDrawCmd per survivor.
 //
-// All inputs/outputs are in-AY2D types. The future
-// `RenderSystem2D` cross-module PR to AYRenderer (§4.2.1)
-// translates `SpriteDrawCmd` into `DrawItem::payload`.
+// All inputs/outputs are in-AY2D types. This is a standalone CPU
+// helper. The production AYEntity SpriteRenderSystem currently
+// builds renderer DrawItems directly from SpriteComponent.
 void buildSpriteScene(const std::vector<Sprite>&  sprites,
                       const OrthographicCamera&   camera,
                       std::vector<SpriteDrawCmd>& out);

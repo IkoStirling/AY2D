@@ -5734,4 +5734,20 @@ this remains a CPU helper separate from the production AYEntity render path.
 
 ---
 
+### 13.85 Current ownership wording in public headers (2026-10-22)
+
+The Sprite, SpriteSheet, SpriteDrawCmd, SpriteCulling, TileSamplerUV,
+World2DSnapshot and TileCollision headers had
+Phase-era comments describing renderer and physics integration as future work.
+The production Sprite path already builds renderer DrawItems directly in
+`AYEntity::SpriteRenderSystem`, without consuming the AY2D CPU draw-command
+helper. `AYPhysics2DBridge` already consumes `ITileCollisionQuery` for tile
+bodies and character movement, while `Tilemap::flagsAtRaw` reads configured
+flags. The comments now distinguish these existing paths from the standalone
+AY2D types. `SpriteSheet` is copyable but not trivially copyable because of
+its `std::string` path; callers must not treat it as a raw-byte record. This
+entry changes documentation only, not serialization or runtime ownership.
+
+---
+
 ### 13.X Future versions (template)

@@ -5,9 +5,9 @@
 // `SpriteSheet` is the in-AY2D value type that pairs an
 // `AtlasDesc` (the L2 metadata, design.md §5.5) with a
 // `texturePath` string. It is the consumer-facing "atlas +
-// material reference" that the future cross-module PR
-// (RenderPassSlot::Forward2DOpaque + DrawItem::payload,
-// §4.2.1) consumes.
+// material reference" for standalone CPU tools. The production
+// AYEntity SpriteRenderSystem uses SpriteComponent and its own
+// resource-to-DrawItem path; it does not consume SpriteSheet.
 //
 // Per §13.PF C4 reshape: the type is a thin wrapper, NOT
 // a re-implementation of `AtlasDesc` / `AYTileSamplerUV`.
@@ -18,9 +18,9 @@
 // the engine's `FRectangle` shape that `Sprite::sourceRect`
 // already uses.
 //
-// L-3 lock: no `bgfx::TextureHandle` here — only an opaque
-// path string. The future cross-module PR resolves the
-// path into a real handle.
+// L-3 lock: no `bgfx::TextureHandle` here — only a path string.
+// A caller integrating this CPU value with rendering must resolve
+// the path through the resource/renderer ownership boundary.
 //
 // Header-only: no .cpp. Adding a .cpp is a future-only move
 // (e.g. SIMD bulk UV bake for a sprite-bake tool).
@@ -36,20 +36,17 @@
 namespace ayt::ay2d {
 
 // In-AY2D sprite sheet: an atlas + a path. The path is the
-// `.ayatlas`-or-equivalent on-disk artifact; today it is a
-// string the cross-module PR will resolve via AYResource.
-// Header-only struct; trivially copyable (std::string is the
-// only non-POD member; the struct is `std::is_trivially_copyable`
-// when the underlying `std::string` impl is — see the
-// companion test for the static check).
+// `.ayatlas`-or-equivalent on-disk artifact. This is a
+// copyable value, but not trivially copyable because it contains
+// std::string. Do not serialize or copy it as raw bytes.
 struct SpriteSheet {
     // The atlas metadata. POD; mirrors `AtlasDesc` exactly so
     // callers can read either interchangeably.
     AtlasDesc atlas;
 
     // The texture path (`.ayatlas` equivalent). Empty string
-    // means "no path set"; the cross-module PR treats that as
-    // a load failure (F-18 §11.3 contract).
+    // means "no path set"; callers must supply a valid resource
+    // path before attempting to load a texture.
     std::string texturePath;
 
     // Per-tile UV as an `FRectangle` (engine convention used

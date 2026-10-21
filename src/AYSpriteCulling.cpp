@@ -6,10 +6,9 @@
 //     mask is branch-predictable and runs next; sort runs on
 //     the surviving set so it never wastes budget on culled
 //     entries.
-//   * No AYRenderer types in this TU. The future ECS system
-//     cross-module PR to AYRenderer does the `SpriteDrawCmd`
-//     → `DrawItem::payload` translation; today's helper stops
-//     at the in-AY2D data carrier.
+//   * No AYRenderer types in this TU. This standalone CPU helper
+//     stops at the in-AY2D data carrier; the production AYEntity
+//     SpriteRenderSystem builds DrawItems directly.
 //   * `SpriteDrawCmd` is a pure POD; the helper copies fields
 //     through, no allocation per cmd (caller reserves
 //     `sprites.size()` on `out`).

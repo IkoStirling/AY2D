@@ -3,12 +3,10 @@
 //
 // design.md §17.1 + R-3F.1: AY2D ships its **own** POD record
 // for the sprite scene built by `buildSpriteScene(...)`. The
-// struct is **not** a `DrawItem` wrapper — that translation is
-// the cross-module PR to AYRenderer's `DrawItem::payload`
-// (§4.2.1 ownership lock). Today the helper builds a
-// `std::vector<SpriteDrawCmd>` that the future `RenderSystem2D`
-// ECS cross-module PR will translate into AYRenderer's
-// `DrawItem::payload` shape.
+// struct is **not** a `DrawItem` wrapper. The standalone CPU helper
+// builds a `std::vector<SpriteDrawCmd>`; the production AYEntity
+// SpriteRenderSystem currently builds renderer DrawItems directly
+// from SpriteComponent without consuming this carrier.
 //
 // Pure data carrier. No virtual methods. No allocation.
 // Stdlib-only headers + in-AY2D AYMath + AYSprite. No bgfx,

@@ -10,16 +10,16 @@
 //                        minimum parametric distance).
 //   * `RaycastHit2D`  — result of a raycast query.
 //   * `ITileCollisionQuery` — abstract base class consumed by the
-//     AYPhysics 2D backend (§4.2.1 cross-module PR) and any
-//     user-defined resolver. Ships three virtual methods:
+//     AYPhysics2DBridge and any user-defined resolver. Ships
+//     three virtual methods:
 //     `flagsAt` / `isBlocked` / `raycast`.
 //
 // Concrete adapters (e.g. `TilemapCollisionQueryAdapter` in
 // `AY2D/TilemapCollisionAdapter.h`) implement the interface by
 // delegating to a `Tilemap` cell. Production 2D physics
-// integration is deferred per §8.2 — AY2D ships **no** collision
-// resolver (only the interface + a thin adapter that surfaces
-// the placeholder `Tilemap::flagsAtRaw`).
+// integration lives in AYPhysics2DBridge. AY2D ships the CPU
+// query interface and adapter, but no physical response solver;
+// `Tilemap::flagsAtRaw` reads configured per-tile-id flags.
 //
 // §13.PF pre-flight retractions (2026-07-30):
 //   * C6 / `Tilemap::flagsAtRaw` MUST return
@@ -120,8 +120,8 @@ struct RaycastHit2D {
 // compiles; unit tests for cell lookup." A thin adapter
 // (`TilemapCollisionQueryAdapter`) is the only in-AY2D concrete
 // implementation. The geometry-only raycast walker is implemented
-// in AY2D; the production 2D physics resolver lands via the
-// cross-module PR (§4.2.1).
+// in AY2D; AYPhysics2DBridge consumes the interface for tile
+// bodies and character movement.
 class ITileCollisionQuery {
 public:
     virtual ~ITileCollisionQuery() = default;

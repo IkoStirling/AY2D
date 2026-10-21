@@ -2,9 +2,8 @@
 // AY2D/TileSamplerUV.h — pure-CPU tile sampler UV math.
 //
 // design.md §5.1 + §5.2 + §5.3. Header-only: no .cpp necessary
-// because the math is constexpr-friendly (used in unit tests AND
-// in the eventual render pass which captures the result into a
-// vertex stream — but the inline defs do not bloat the binary).
+// because the math is constexpr-friendly (used in unit tests and
+// CPU-side atlas consumers).
 //
 // L-7 / L-8 / L-9 are the locked decisions restated by the helper
 // surfaces:
@@ -90,10 +89,11 @@ constexpr TileUV tileUV(uint32_t         tileId,
 }
 
 // Pixel-perfect truthfulness (design.md §5.3). The four invariants
-// must ALL hold for pixel-perfect rendering; otherwise artifacts
-// (pixel crawl / aliasing / sparkle) appear. This helper is the
-// single source of truth — RenderSystem2D and the Editor viewport
-// both call it to decide whether to enable pixel-perfect mode.
+// must ALL hold for a pixel-perfect claim; otherwise artifacts
+// (pixel crawl / aliasing / sparkle) can appear. This helper is
+// independently testable. The production rendering path does not
+// currently call it; camera and renderer settings must be validated
+// at their own boundary.
 struct PixelPerfectInvariants {
     bool integerWorldPositions   = false;
     bool integerCameraZoom       = false;

@@ -12,8 +12,9 @@
 //   * sortingKey     — 0..0x00FFFFFF (§7.4).
 //
 // Sprite MUST NOT carry a bgfx handle (L-3 / §3.1). The render path
-// resolves the material (or atlas path) elsewhere; the AYRenderer
-// ECS system will look it up. This struct is a data carrier only.
+// resolves the material (or atlas path) elsewhere. The production
+// AYEntity SpriteRenderSystem uses SpriteComponent and does not
+// consume this standalone AY2D data carrier directly.
 //
 // Animation timing is NOT on Sprite (§3 row "Does NOT own"). The
 // per-tile animation table lives on Tilemap; Sprite flips in place

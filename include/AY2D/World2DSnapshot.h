@@ -19,11 +19,11 @@
 //   * `entries` (vector of views) — handle / layer / sortingKey
 //   * `counters` (Snapshot)     — relaxed atomic snapshot
 //
-// What is intentionally NOT in the snapshot (each is the home of a
-// future cross-module PR):
-//   * The `resource` pointer (`Entry::resource` is `nullptr` until
-//     the `.aytilemap` loader PR lands; §3 + §4.2.1).
-//   * Chunk-source composition (Phase 4 streaming PR; §18.5).
+// What is intentionally NOT in the snapshot:
+//   * The `resource` pointer (`Entry::resource` is currently null;
+//     production .aytilemap resources belong to AYResource/AYEntity).
+//   * Chunk-source composition (`World2D` has a borrowed source;
+//     a value snapshot does not expose that lifetime).
 //   * World bounds / extent (World2D carries no extent today).
 //
 // Lifetime: the snapshot is a value type. The caller may keep it
