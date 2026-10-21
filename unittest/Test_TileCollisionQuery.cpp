@@ -540,4 +540,93 @@ TEST_SUITE(TileCollisionQuerySuite)
             {16.0f, 16.0f}).hit);
     }
 
+    TEST_CASE(AdapterAabbSweepFindsEarliestMaskedTile) {
+        Tilemap map;
+        map.cols = 5u;
+        map.rows = 4u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.cellOrigin = {10.0f, 20.0f};
+        map.setTile(TileCoord{1, 1}, 7u);
+        map.setTile(TileCoord{2, 1}, 8u);
+        map.setTile(TileCoord{1, 2}, 8u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Hazard;
+        map.tileCollisionFlags[8u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+
+        const auto first = query.sweepAabb({10.0f, 38.0f},
+            {20.0f, 48.0f}, {40.0f, 0.0f});
+        CHECK_TRUE(first.hit);
+        CHECK_TRUE(first.fraction == 0.15f);
+        CHECK_INT_EQ(first.cell.x, 1);
+        CHECK_INT_EQ(first.cell.y, 1);
+        CHECK_INT_EQ(first.tileId, 7u);
+        CHECK_TRUE(first.flags == CollisionFlags::Hazard);
+        CHECK_TRUE(first.normal.x == -1.0f && first.normal.y == 0.0f);
+        CHECK_TRUE(first.center.x == 21.0f && first.center.y == 43.0f);
+
+        const auto solid = query.sweepAabb({10.0f, 38.0f},
+            {20.0f, 48.0f}, {40.0f, 0.0f}, CollisionFlags::Solid);
+        CHECK_TRUE(solid.hit);
+        CHECK_TRUE(solid.fraction == 0.55f);
+        CHECK_INT_EQ(solid.cell.x, 2);
+        CHECK_INT_EQ(solid.tileId, 8u);
+        CHECK_TRUE(solid.normal.x == -1.0f);
+        CHECK_FALSE(query.sweepAabb({10.0f, 38.0f},
+            {20.0f, 48.0f}, {40.0f, 0.0f}, CollisionFlags::Empty).hit);
+    }
+
+    TEST_CASE(AdapterAabbSweepInitialOverlapAndEndpointContact) {
+        Tilemap map;
+        map.cols = map.rows = 3u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.setTile(TileCoord{1, 1}, 4u);
+        map.tileCollisionFlags[4u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+
+        const auto overlap = query.sweepAabb({17.0f, 17.0f},
+            {23.0f, 23.0f}, {0.0f, 0.0f});
+        CHECK_TRUE(overlap.hit);
+        CHECK_TRUE(overlap.fraction == 0.0f);
+        CHECK_TRUE(overlap.normal.x == 0.0f && overlap.normal.y == 0.0f);
+        const auto endpoint = query.sweepAabb({0.0f, 17.0f},
+            {8.0f, 23.0f}, {8.0f, 0.0f});
+        CHECK_TRUE(endpoint.hit);
+        CHECK_TRUE(endpoint.fraction == 1.0f);
+        CHECK_TRUE(endpoint.normal.x == -1.0f);
+        CHECK_FALSE(query.sweepAabb({0.0f, 17.0f},
+            {8.0f, 23.0f}, {0.0f, 0.0f}).hit);
+        CHECK_FALSE(query.sweepAabb({8.0f, 17.0f},
+            {16.0f, 23.0f}, {-8.0f, 0.0f}).hit);
+    }
+
+    TEST_CASE(AdapterAabbSweepVerticalTieAndInvalidInputs) {
+        Tilemap map;
+        map.cols = map.rows = 3u;
+        map.tileWidth = map.tileHeight = 16u;
+        map.setTile(TileCoord{1, 1}, 4u);
+        map.tileCollisionFlags[4u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+
+        const auto vertical = query.sweepAabb({17.0f, 0.0f},
+            {23.0f, 8.0f}, {0.0f, 16.0f});
+        CHECK_TRUE(vertical.hit);
+        CHECK_TRUE(vertical.fraction == 0.5f);
+        CHECK_TRUE(vertical.normal.x == 0.0f && vertical.normal.y == -1.0f);
+        const auto corner = query.sweepAabb({0.0f, 0.0f},
+            {8.0f, 8.0f}, {16.0f, 16.0f});
+        CHECK_TRUE(corner.hit);
+        CHECK_TRUE(corner.fraction == 0.5f);
+        CHECK_TRUE(corner.normal.x == -1.0f && corner.normal.y == 0.0f);
+
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        CHECK_FALSE(query.sweepAabb({nan, 0.0f}, {8.0f, 8.0f}, {16.0f, 0.0f}).hit);
+        CHECK_FALSE(query.sweepAabb({0.0f, 0.0f}, {0.0f, 8.0f}, {16.0f, 0.0f}).hit);
+        CHECK_FALSE(query.sweepAabb({0.0f, 0.0f}, {8.0f, 8.0f}, {nan, 0.0f}).hit);
+        CHECK_FALSE(query.sweepAabb({1.0e30f, 0.0f},
+            {2.0e30f, 8.0f}, {0.0f, 0.0f}).hit);
+        map.cols = static_cast<uint32_t>((std::numeric_limits<int32_t>::max)()) + 1u;
+        CHECK_FALSE(query.sweepAabb({0.0f, 0.0f},
+            {8.0f, 8.0f}, {16.0f, 16.0f}).hit);
+    }
+
 TEST_SUITE_END

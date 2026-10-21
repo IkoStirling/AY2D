@@ -25,6 +25,16 @@ struct TileOverlapHit2D {
     CollisionFlags flags = CollisionFlags::None;
 };
 
+struct TileSweepHit2D {
+    bool hit = false;
+    float fraction = 0.0f;
+    TileCoord cell{};
+    uint32_t tileId = 0u;
+    CollisionFlags flags = CollisionFlags::None;
+    ayt::math::FVector2 center{};
+    ayt::math::FVector2 normal{};
+};
+
 class TilemapCollisionQueryAdapter final : public ITileCollisionQuery {
 public:
     explicit TilemapCollisionQueryAdapter(const Tilemap& map) noexcept
@@ -89,6 +99,16 @@ public:
     [[nodiscard]] TileOverlapHit2D overlapAabb(
         ayt::math::FVector2 worldMin,
         ayt::math::FVector2 worldMax,
+        CollisionFlags mask = kAnyCollisionFlags) const noexcept;
+
+    // Sweep a half-open world AABB over finite XY displacement. Reports the
+    // first masked cell, its tile ID, fraction, moving-box center and cardinal
+    // entry normal; initial strict overlap has fraction/normal zero. Invalid
+    // input returns no hit. This query does not resolve collision response.
+    [[nodiscard]] TileSweepHit2D sweepAabb(
+        ayt::math::FVector2 worldMin,
+        ayt::math::FVector2 worldMax,
+        ayt::math::FVector2 displacement,
         CollisionFlags mask = kAnyCollisionFlags) const noexcept;
 
     // Re-target the adapter at a different tilemap. The previous

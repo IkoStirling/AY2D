@@ -2228,6 +2228,25 @@ workflow. This does not import Tiled map layers or native Wang rules.
 
 ---
 
+### 13.64 Read-only tile AABB sweep (2026-10-22)
+
+`TilemapCollisionQueryAdapter::sweepAabb` moves a half-open world-space box by
+a finite XY displacement and reports the earliest matching flagged tile.
+The broad phase intersects the swept bounds with the finite grid, then each
+candidate cell is tested with slab intervals in double precision. Initial
+strict overlap reports fraction zero and a zero normal; entry contact on the
+path, including the endpoint, reports a cardinal face normal. Equal entry
+times break ties by row and then column. The result includes the tile cell,
+effective tile ID and flags, fraction in [0,1], and moving-box center at the
+hit. Invalid geometry, an empty mask or an unrepresentable grid returns the
+normal no-hit sentinel without narrowing unsafe floating values. This is a
+read-only geometric query; one-way/platform policy, contact resolution and
+relative motion of dynamic bodies remain in physics consumers. The candidate
+scan is bounded by the swept rectangle's grid intersection rather than a
+whole-map pass.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

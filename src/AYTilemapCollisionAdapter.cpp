@@ -326,4 +326,122 @@ TileOverlapHit2D TilemapCollisionQueryAdapter::overlapAabb(
     return {};
 }
 
+TileSweepHit2D TilemapCollisionQueryAdapter::sweepAabb(
+    ayt::math::FVector2 worldMin,
+    ayt::math::FVector2 worldMax,
+    ayt::math::FVector2 displacement,
+    CollisionFlags mask) const noexcept {
+    if (_map == nullptr || _map->tileWidth == 0u || _map->tileHeight == 0u
+        || _map->cols == 0u || _map->rows == 0u
+        || _map->cols > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
+        || _map->rows > static_cast<uint32_t>((std::numeric_limits<int32_t>::max)())
+        || !std::isfinite(_map->cellOrigin.x)
+        || !std::isfinite(_map->cellOrigin.y)
+        || !std::isfinite(worldMin.x) || !std::isfinite(worldMin.y)
+        || !std::isfinite(worldMax.x) || !std::isfinite(worldMax.y)
+        || !std::isfinite(displacement.x) || !std::isfinite(displacement.y)
+        || worldMax.x <= worldMin.x || worldMax.y <= worldMin.y) return {};
+    const CollisionFlags activeMask = mask & kAnyCollisionFlags;
+    if (activeMask == CollisionFlags::None) return {};
+
+    const double minX = worldMin.x, minY = worldMin.y;
+    const double maxX = worldMax.x, maxY = worldMax.y;
+    const double dx = displacement.x, dy = displacement.y;
+    const double originX = _map->cellOrigin.x, originY = _map->cellOrigin.y;
+    const double width = _map->tileWidth, height = _map->tileHeight;
+    const double gridMaxX = originX + static_cast<double>(_map->cols) * width;
+    const double gridMaxY = originY + static_cast<double>(_map->rows) * height;
+    const double broadMinX = (std::min)(minX, minX + dx);
+    const double broadMinY = (std::min)(minY, minY + dy);
+    const double broadMaxX = (std::max)(maxX, maxX + dx);
+    const double broadMaxY = (std::max)(maxY, maxY + dy);
+    if (broadMaxX < originX || broadMaxY < originY
+        || broadMinX > gridMaxX || broadMinY > gridMaxY) return {};
+
+    // One-cell padding retains exact boundary contact at t=0 or t=1.
+    // Clamp in double before narrowing so distant finite inputs stay safe.
+    const auto lowCell = [](double bound, double origin, double size,
+                            uint32_t count) noexcept -> int32_t {
+        const double index = std::floor((bound - origin) / size) - 1.0;
+        return static_cast<int32_t>((std::max)(0.0,
+            (std::min)(index, static_cast<double>(count - 1u))));
+    };
+    const auto highCell = [](double bound, double origin, double size,
+                             uint32_t count) noexcept -> int32_t {
+        const double index = std::floor((bound - origin) / size) + 1.0;
+        return static_cast<int32_t>((std::max)(0.0,
+            (std::min)(index, static_cast<double>(count - 1u))));
+    };
+    const int32_t x0 = lowCell(broadMinX, originX, width, _map->cols);
+    const int32_t x1 = highCell(broadMaxX, originX, width, _map->cols);
+    const int32_t y0 = lowCell(broadMinY, originY, height, _map->rows);
+    const int32_t y1 = highCell(broadMaxY, originY, height, _map->rows);
+    const double infinity = (std::numeric_limits<double>::infinity)();
+    double bestT = infinity;
+    TileSweepHit2D best{};
+
+    for (int64_t row = y0; row <= y1; ++row) {
+        for (int64_t col = x0; col <= x1; ++col) {
+            const TileCoord cell{static_cast<int32_t>(col),
+                                 static_cast<int32_t>(row)};
+            const CollisionFlags flags = static_cast<CollisionFlags>(
+                _map->flagsAtRaw(cell));
+            if ((flags & activeMask) == CollisionFlags::None) continue;
+
+            const double tileMinX = originX + static_cast<double>(col) * width;
+            const double tileMinY = originY + static_cast<double>(row) * height;
+            const double tileMaxX = tileMinX + width;
+            const double tileMaxY = tileMinY + height;
+            double entryX = -infinity, entryY = -infinity;
+            double exitX = infinity, exitY = infinity;
+            ayt::math::FVector2 normalX{}, normalY{};
+
+            if (dx > 0.0) {
+                entryX = (tileMinX - maxX) / dx;
+                exitX = (tileMaxX - minX) / dx;
+                normalX = {-1.0f, 0.0f};
+            } else if (dx < 0.0) {
+                entryX = (tileMaxX - minX) / dx;
+                exitX = (tileMinX - maxX) / dx;
+                normalX = {1.0f, 0.0f};
+            } else if (maxX <= tileMinX || minX >= tileMaxX) {
+                continue;
+            }
+            if (dy > 0.0) {
+                entryY = (tileMinY - maxY) / dy;
+                exitY = (tileMaxY - minY) / dy;
+                normalY = {0.0f, -1.0f};
+            } else if (dy < 0.0) {
+                entryY = (tileMaxY - minY) / dy;
+                exitY = (tileMinY - maxY) / dy;
+                normalY = {0.0f, 1.0f};
+            } else if (maxY <= tileMinY || minY >= tileMaxY) {
+                continue;
+            }
+
+            const bool initialOverlap = minX < tileMaxX && maxX > tileMinX
+                && minY < tileMaxY && maxY > tileMinY;
+            const double entry = (std::max)(entryX, entryY);
+            const double exit = (std::min)(exitX, exitY);
+            const double t = initialOverlap ? 0.0 : entry;
+            if ((!initialOverlap && (t < 0.0 || t > 1.0 || t > exit || exit < 0.0))
+                || t >= bestT) continue;
+            const double centerX = (minX + maxX) * 0.5 + dx * t;
+            const double centerY = (minY + maxY) * 0.5 + dy * t;
+            if (std::fabs(centerX) > (std::numeric_limits<float>::max)()
+                || std::fabs(centerY) > (std::numeric_limits<float>::max)()) continue;
+            bestT = t;
+            best.hit = true;
+            best.fraction = static_cast<float>(t);
+            best.cell = cell;
+            best.tileId = _map->getTile(cell);
+            best.flags = flags;
+            best.center = {static_cast<float>(centerX), static_cast<float>(centerY)};
+            best.normal = initialOverlap ? ayt::math::FVector2{}
+                : (entryX >= entryY ? normalX : normalY);
+        }
+    }
+    return best;
+}
+
 } // namespace ayt::ay2d
