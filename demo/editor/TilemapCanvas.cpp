@@ -938,6 +938,49 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             {static_cast<float>(_hover.x + 1) * tw,
              static_cast<float>(_hover.y) * th});
         const ayt::math::FRectangle hoverRect = normalizedRect(a, b, offset);
+        if (_model.tool() == PaintTool::Stamp) {
+            const TileStampDefinition* stamp = doc.tileStamp(
+                _model.selectedStampId());
+            if (stamp != nullptr) {
+                for (const TileStampCell& cell : stamp->cells) {
+                    const int64_t col = static_cast<int64_t>(_hover.x)
+                        + cell.offsetCol;
+                    const int64_t row = static_cast<int64_t>(_hover.y)
+                        + cell.offsetRow;
+                    if (col < 0 || row < 0 || col >= doc.cols()
+                        || row >= doc.rows()) continue;
+                    const ayt::math::FVector2 cellA = _viewport.worldToScreen(
+                        {static_cast<float>(col) * tw,
+                         static_cast<float>(row + 1) * th});
+                    const ayt::math::FVector2 cellB = _viewport.worldToScreen(
+                        {static_cast<float>(col + 1) * tw,
+                         static_cast<float>(row) * th});
+                    const ayt::math::FRectangle preview = normalizedRect(
+                        cellA, cellB, offset);
+                    if (preview.maxX < bounds.minX
+                        || preview.minX > bounds.maxX
+                        || preview.maxY < bounds.minY
+                        || preview.minY > bounds.maxY) continue;
+                    uint32_t tileId = cell.tileId;
+                    if (cell.terrainId != 0u) {
+                        if (const TerrainDefinition* terrain =
+                                doc.terrainDefinition(cell.terrainId)) {
+                            tileId = terrain->fallbackTileId;
+                        }
+                    }
+                    renderer.drawRect(preview, withAlpha(
+                        tilePreviewColor(doc, tileId), 0.24f));
+                    renderer.drawBorderRect(preview,
+                        cell.terrainId != 0u
+                            ? ayt::math::FVector4{0.57f, 0.86f, 0.53f, 1.0f}
+                            : ayt::math::FVector4{0.56f, 0.80f, 1.0f, 1.0f},
+                        1.0f);
+                }
+            }
+            drawToolMode();
+            renderer.popClip();
+            return;
+        }
         if (_model.tool() == PaintTool::Shadow) {
             if (_model.selectedShadowMask() == 0u) {
                 renderer.drawRect(

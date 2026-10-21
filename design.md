@@ -2322,6 +2322,10 @@ existing +/-4096 offset budget before replacing the definition. Symmetric
 no-ops and out-of-budget transforms do not change history; a successful
 transform is one undoable document edit. Native and Tiled persistence continue
 to use the existing cell-offset representation with no schema change.
+The canvas previews each in-bounds occupied Stamp cell at the hover anchor,
+matching paint clipping and sparse holes. Terrain cells use their definition's
+fallback tile color with a distinct outline; actual variants are resolved
+against destination neighbors only when painted. The preview is read-only.
 
 ---
 
