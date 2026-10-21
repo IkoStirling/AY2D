@@ -8,12 +8,10 @@
 // integrates the chunk-source interface and may grow into a real
 // async pump (Phase 3+) without forcing header churn.
 //
-// Out of scope (Phase 5+ or cross-module PR):
-//   - .aytilemap loader / .aytilemap binary format (cross-module
-//     PR to AYResource/interface/AYResource/assetsDefs/ITilemap.h).
-//   - Per-tile flagsAt backing store (Phase 5+ replaces the
-//     `Empty` default with a real .aytilemap-backed data source).
-//   - Asynchronous completion via EventBus (Phase 3+).
+// Current boundary: .aytilemap loading and cooked resource ownership live
+// in AYResource/AYEntity. This finite CPU Tilemap stores per-tile-id flags
+// and assembles in-memory chunks; it does not own asynchronous disk/network
+// chunk delivery. See design.md §13.38 and the architecture review.
 
 #include "AY2D/Tilemap.h"
 
@@ -156,10 +154,8 @@ bool loadChunkFromSource(Tilemap&             t,
 // cellToWorld(c+{1,1})` would be off by half a cell because
 // `cellToWorld` returns the cell center, not the corner.
 //
-// `cellOrigin` defaults to world `(0, 0)` to match the P3E
-// world-coord `setTile` / `getTile` overloads; a future cross-
-// module PR (camera composition, §4.2.1) lifts this to a
-// member-field-driven origin.
+// `cellOrigin` is a Tilemap member shared by world-coordinate reads,
+// writes, cell AABBs and collision queries. Its default is `(0, 0)`.
 ayt::math::FRectangle Tilemap::aabbOfCell(TileCoord c) const noexcept {
     using ayt::math::FVector2;
     // `fromCenterExtent(center, extent)` is named `extent` but

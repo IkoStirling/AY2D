@@ -10,9 +10,9 @@
 // in a 65 k-vector).
 //
 // Animation state (frame index + ms remainder accumulator) lives on
-// Tilemap::animationState. The tick is a free function — the ECS
-// system wrapper (TilemapAnimationTickSystem @ priority 460) lands
-// with the AYEntity cross-module PR in Phase 3+.
+// Tilemap::animationState. The AY2D tick is a standalone CPU helper.
+// AYEntity's production TilemapAnimationTickSystem (priority 460) uses
+// a separate per-resource-path runtime that mirrors this data model.
 
 #include <cstdint>
 #include <vector>

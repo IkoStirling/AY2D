@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 
 project(AY2D_Tests
     VERSION 0.1.0
-    DESCRIPTION "AY2D unit tests (Phase 1+ scaffold; TU placeholders per design.md §11.2 CI gate)"
+    DESCRIPTION "AY2D CPU runtime and authoring unit tests"
 )
 
 set(TEST_TARGET AY2D_Tests)
@@ -14,9 +14,8 @@ set(TEST_TARGET AY2D_Tests)
 #     file = one TU). This follows the AYPhysics CLAUDE.md rule
 #     "每个 Test_*.cpp 是一个独�?TU (避免 MSVC include-order 问题, �?#     �?AYAudio 范本)".
 #
-#   * The AY2D module itself is INTERFACE in Phase 0 (no .lib/.a
-#     artifact). Tests link against it as an INTERFACE library; their
-#     PUBLIC include dir comes through automatically.
+#   * Tests link the AY2D static library and inherit its PUBLIC include
+#     path. The earlier INTERFACE-only phase is retained in design history.
 #
 #   * AYTest comes from AYFoundation/AYTest/CMakeLists.txt. AY2D depends
 #     on AYTest via target_link_libraries(... AYTest) and a small set of
@@ -71,10 +70,10 @@ add_executable(${TEST_TARGET}
     Test_TileMath.cpp
     # Phase 3F in-AY2D tests - sprite scene AABB cull + stable
     # sort + emit. design.md §13.11 / §17. The helper is a pure
-    # data-carrier builder; the future RenderSystem2D cross-
-    # module PR to AYRenderer (§4.2.1) translates SpriteDrawCmd
-    # into DrawItem::payload. No new AYMath / AYRenderer
-    # dependency - AYMath is already linked.
+    # data-carrier builder. The standalone engine demo translates
+    # SpriteDrawCmd into DrawItem payload;
+    # production AYEntity SpriteRenderSystem builds draws directly.
+    # No new AYRenderer dependency is added to AY2D.
     Test_SpriteCulling.cpp
     # Phase 3G in-AY2D tests - chunk-source budget gates
     # (setCapacity / setMaxIoBytesPerSec / setBudget) + the
@@ -142,7 +141,7 @@ add_executable(${TEST_TARGET}
     # so the new bump is not double-counted.
     Test_ChunkSourceEraseByKey.cpp
     # P3J.2 in-AY2D tests - SpriteDrawCmd POD layout
-    # static_assert (sizeof 88B + trivially_copyable +
+    # static_assert (sizeof 112B + trivially_copyable +
     # standard_layout + offsetof audit). design.md §13.26.
     # Test-only, no surface change. Layout lock promotes the
     # existing §17.3 layout comment to compile-time + runtime.

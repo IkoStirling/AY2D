@@ -5835,4 +5835,18 @@ slice does not alter its resource ownership or runtime behavior.
 
 ---
 
+### 13.92 Build and source-entry documentation audit (2026-10-22)
+
+The module and test CMake introductions still described a Phase 0 docs-only
+or INTERFACE target, and the Tilemap implementation described resource
+loading and collision flags as future work. Current targets build a static
+CPU library, authoring core, tests and demos; AYResource owns cooked
+`.aytilemap` loading; AYEntity owns production Scene integration; and the
+CPU Tilemap already stores configured collision flags. The top-level comments
+were reconciled with those current boundaries. The in-memory chunk source
+still does not provide disk/network streaming. These edits alter comments and
+CMake metadata descriptions only; target definitions and dependencies remain.
+
+---
+
 ### 13.X Future versions (template)

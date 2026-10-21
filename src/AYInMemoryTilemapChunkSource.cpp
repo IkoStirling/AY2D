@@ -1,10 +1,9 @@
 // AYInMemoryTilemapChunkSource.cpp — Phase 2 in-memory chunk source.
 //
 // design.md §6.2 + LRU eviction semantics. The class is a thin
-// LRU cache + a request-id-to-coord pending map. Real backend
-// (`.aytilemap` ↔ `AYResource::IAYTilemap`) lands via
-// cross-module PR in Phase 3+; this file stays as the test /
-// demo-immediate source.
+// LRU cache + a request-id-to-coord pending map. AYResource already owns
+// the .aytilemap loader, while this source remains an immediate in-memory
+// source for CPU tools and tests. It is not a disk/network streaming source.
 //
 // Member-style helpers (`touch` / `putFront` / `eraseByKey` /
 // `contains` / `find`) are class members rather than namespace-
