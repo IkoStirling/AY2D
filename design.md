@@ -3764,6 +3764,10 @@ flat for the cross-module consumer (a future
 
 ### 13.23 P3I.4 — `World2DSnapshot::diff` + O(1) epoch fast path (v0.1.21)
 
+> **2026-10-22 amendment:** The historical same-world precondition and decision
+> not to add world identity below are superseded by §13.70. The original phase
+> record remains here to show why the first snapshot shape was chosen.
+
 > Phase 3I.4 closes A-9: a snapshot-diff helper that
 > downstream systems (e.g. the future `RenderSystem2D`
 > cross-module PR, the editor's undo stack) can use to
@@ -5515,6 +5519,21 @@ failure leaves the document unchanged. The model records this as one undo
 step, and the standalone layer panel exposes a Duplicate action. The shared
 shadow mask belongs to the map, not a layer, so duplicating a layer does not
 copy or alter it.
+
+---
+
+### 13.70 Snapshot world identity (2026-10-22)
+
+The original §13.23 epoch shortcut assumed both snapshots came from one
+`World2D`. Distinct worlds can independently reach the same epoch and mint the
+same local tilemap handles, so the shortcut could report an empty diff across a
+scene switch. `World2D` now mints a process-local, nonzero identity on
+construction and `World2DSnapshot::build` captures it. A matching nonzero
+identity plus matching epoch keeps the O(1) shortcut. Different identities
+return all old entries in `removed` and all new entries in `added`, sorted by
+handle; no cross-world pair is labeled `modified`. A default or manually built
+snapshot has identity zero and does not use the shortcut. This identity is a
+runtime comparison token, not a serialized resource or network identity.
 
 ---
 

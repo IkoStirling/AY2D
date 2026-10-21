@@ -26,20 +26,29 @@ World2DSnapshot World2DSnapshot::build(const World2D& world) noexcept {
     // P3I.4 / §13.23: copy the world epoch so `diff()` can
     // short-circuit the "world did not change" case in O(1).
     out.resourceEpoch = world.resourceEpochValue();
+    out.worldId = world.instanceId();
     return out;
 }
 
 World2DSnapshotDiff
 World2DSnapshot::diff(const World2DSnapshot& old) const {
-    // P3I.4 / §13.23 L-3I-7: O(1) fast path. The
-    // `resourceEpoch` of the two snapshots is the same iff
-    // the world has not been touched between the two
-    // `build()` calls. The "same world" precondition is a
-    // docs lock (L-3I-8): cross-world `diff` is undefined
-    // because `resourceEpoch` is a world-local counter and
-    // can collide. A consumer that swaps worlds is expected
-    // to drop both snapshots and rebuild.
-    if (resourceEpoch == old.resourceEpoch) {
+    // Epochs are comparable only within one world. A changed identity
+    // replaces the old registry even if local handles and epochs match.
+    if (worldId != old.worldId) {
+        World2DSnapshotDiff out;
+        out.added = entries;
+        out.removed = old.entries;
+        const auto byHandle = [](const TilemapEntryView& a,
+                                 const TilemapEntryView& b) {
+            return a.handle.id < b.handle.id
+                || (a.handle.id == b.handle.id
+                    && a.handle.generation < b.handle.generation);
+        };
+        std::sort(out.added.begin(), out.added.end(), byHandle);
+        std::sort(out.removed.begin(), out.removed.end(), byHandle);
+        return out;
+    }
+    if (worldId != 0u && resourceEpoch == old.resourceEpoch) {
         return World2DSnapshotDiff{};
     }
 

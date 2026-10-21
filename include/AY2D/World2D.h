@@ -84,6 +84,8 @@ class IAYTilemap;
 class ITilemapChunkSource;
 
 struct World2D {
+    World2D() noexcept;
+
     // Monotonically increasing counter. Bumped on every
     // addTilemap / removeTilemap / swapTilemap call, AND when a
     // resource handle resolves a new IResource instance (Phase 3+
@@ -165,6 +167,10 @@ struct World2D {
         return resourceEpoch;
     }
 
+    // Stable process-local identity for snapshot comparison. Distinct worlds
+    // may have equal epochs and equal tilemap handles.
+    [[nodiscard]] uint64_t instanceId() const noexcept { return _instanceId; }
+
     [[nodiscard]] uint32_t size() const noexcept {
         return static_cast<uint32_t>(entries.size());
     }
@@ -200,6 +206,7 @@ struct World2D {
     }
 
 private:
+    uint64_t _instanceId = 0;
     uint32_t _nextTilemapId = 1;            // 0 = invalid
     uint32_t _nextTilemapGeneration = 1;    // monotonic, ABA-safe
 

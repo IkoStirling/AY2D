@@ -114,6 +114,9 @@ struct World2DSnapshot {
     // `diff()` would have to walk both `entries` vectors to
     // reach the same conclusion.
     uint64_t resourceEpoch = 0;
+    // Process-local origin identity. A zero ID denotes a manually constructed
+    // or default snapshot; it never qualifies for the epoch fast path.
+    uint64_t worldId = 0;
 
     // Build a snapshot of `world` at this moment. `world` is
     // observed via const-ref so the caller may pass a non-mutable
@@ -136,11 +139,9 @@ struct World2DSnapshot {
     // new (layer, sortingKey) so the consumer can react to
     // either direction.
     //
-    // O(1) fast path: when `resourceEpoch` matches between the
-    // two snapshots AND the two come from the same world, the
-    // result is empty (the `entries` vectors are necessarily
-    // identical). Same-world precondition is a doc lock, not
-    // an enforced field — see §13.23.
+    // O(1) fast path: matching nonzero worldId and resourceEpoch imply no
+    // registry change. Different world IDs return all old entries as removed
+    // and all new entries as added, even when handles and epochs coincide.
     //
     // NOT marked `noexcept`: the function allocates three
     // `std::vector`s. This is the only public method in the

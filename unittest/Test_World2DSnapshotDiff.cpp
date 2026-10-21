@@ -2,8 +2,8 @@
 //
 // design.md §13.23: `World2DSnapshot::diff` returns three
 // sorted vectors: `added`, `removed`, `modified`. O(1) fast
-// path on matching `resourceEpoch`; sort+two-pointer merge
-// otherwise. The eight cases below lock:
+// path on matching world identity and `resourceEpoch`; sort+two-pointer merge
+// otherwise. Cross-world comparisons replace the complete registry.
 //
 //   * O(1) fast path (empty diff on same epoch)
 //   * add / remove / swap each show up in the right bucket
@@ -55,6 +55,43 @@ TEST_SUITE(World2DSnapshotDiffSuite)
         CHECK_INT_EQ(d.added.size(),    0u);
         CHECK_INT_EQ(d.removed.size(),  0u);
         CHECK_INT_EQ(d.modified.size(), 0u);
+    }
+
+    TEST_CASE(DifferentWorldsWithEqualEpochAndHandlesReplaceAllEntries) {
+        World2D oldWorld;
+        World2D newWorld;
+        (void)oldWorld.addTilemap(1u, 3u);
+        (void)oldWorld.addTilemap(2u, 4u);
+        (void)newWorld.addTilemap(1u, 3u);
+        (void)newWorld.addTilemap(2u, 4u);
+        const auto oldSnapshot = World2DSnapshot::build(oldWorld);
+        const auto newSnapshot = World2DSnapshot::build(newWorld);
+        CHECK_INT_EQ(oldSnapshot.resourceEpoch, newSnapshot.resourceEpoch);
+        CHECK_TRUE(oldSnapshot.worldId != newSnapshot.worldId);
+        CHECK_TRUE(oldSnapshot.entries[0].handle
+            == newSnapshot.entries[0].handle);
+
+        const auto difference = newSnapshot.diff(oldSnapshot);
+        CHECK_INT_EQ(difference.added.size(), 2u);
+        CHECK_INT_EQ(difference.removed.size(), 2u);
+        CHECK_TRUE(difference.modified.empty());
+        CHECK_INT_EQ(difference.added[0].handle.id, 1u);
+        CHECK_INT_EQ(difference.removed[1].handle.id, 2u);
+    }
+
+    TEST_CASE(DefaultSnapshotDoesNotHideAnUnchangedWorld) {
+        World2D world;
+        const auto snapshot = World2DSnapshot::build(world);
+        const World2DSnapshot baseline{};
+        CHECK_INT_EQ(snapshot.resourceEpoch, baseline.resourceEpoch);
+        CHECK_TRUE(snapshot.worldId != baseline.worldId);
+        CHECK_TRUE(snapshot.diff(baseline).empty());
+
+        World2DSnapshot handAuthored;
+        handAuthored.entries.push_back({{1u, 1u}, 0u, 0u});
+        CHECK_INT_EQ(handAuthored.worldId, 0u);
+        const auto difference = handAuthored.diff(baseline);
+        CHECK_INT_EQ(difference.added.size(), 1u);
     }
 
     TEST_CASE(AddTilemap_ShowsUpInAdded) {

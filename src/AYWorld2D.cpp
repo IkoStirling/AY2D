@@ -18,8 +18,16 @@
 #include "AY2D/TilemapChunkSource.h"  // P3I.2: need the full type to call purgeChunks()
 
 #include <algorithm>
+#include <atomic>
 
 namespace ayt::ay2d {
+
+namespace {
+std::atomic<uint64_t> nextWorldId{1u};
+}
+
+World2D::World2D() noexcept
+    : _instanceId(nextWorldId.fetch_add(1u, std::memory_order_relaxed)) {}
 
 TilemapHandle World2D::addTilemap(uint32_t layer, uint32_t sortingKey) noexcept {
     // Legacy 2-arg overload: delegate with `nullptr`. The 3-arg
