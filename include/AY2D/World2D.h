@@ -124,8 +124,9 @@ struct World2D {
     // -----------------------------------------------------------------------
 
     // Add a tilemap at `layer / sortingKey`. Returns the assigned
-    // handle. The resource pointer is null until the loader resolves
-    // it (Phase 3+ cross-module PR).
+    // handle. Allocation failure or exhausted 32-bit handle space returns an
+    // invalid handle without changing the registry, epoch or counters. The
+    // resource pointer is null until the loader resolves it.
     [[nodiscard]] TilemapHandle addTilemap(uint32_t layer,
                                            uint32_t sortingKey) noexcept;
 

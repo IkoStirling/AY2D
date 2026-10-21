@@ -124,7 +124,8 @@ struct World2DSnapshot {
     // lives in `src/AYWorld2DSnapshot.cpp` (out-of-line so future
     // additions — e.g. a derived "diff vs previous snapshot"
     // helper — do not require header churn).
-    [[nodiscard]] static World2DSnapshot build(const World2D& world) noexcept;
+    // Allocation failure propagates as std::bad_alloc instead of terminating.
+    [[nodiscard]] static World2DSnapshot build(const World2D& world);
 
     // P3I.4 / §13.23: diff `*this` (the NEW snapshot) against
     // `old` (the OLD snapshot). Returns three vectors:

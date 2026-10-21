@@ -206,3 +206,10 @@ else()
 endif()
 
 ay_add_test(${TEST_TARGET})
+
+# Separate process: a scoped global allocator fault must not affect the
+# ordinary AY2D_Tests executable or its test framework.
+add_executable(AY2D_AllocationTests Test_World2DAllocationFailure.cpp)
+target_link_libraries(AY2D_AllocationTests PRIVATE AY2D)
+target_compile_definitions(AY2D_AllocationTests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+ay_add_test(AY2D_AllocationTests)

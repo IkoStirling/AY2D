@@ -19,6 +19,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <new>
+#include <stdexcept>
 
 namespace ayt::ay2d {
 
@@ -38,13 +40,14 @@ TilemapHandle World2D::addTilemap(uint32_t layer, uint32_t sortingKey) noexcept 
 TilemapHandle World2D::addTilemap(uint32_t layer,
                                   uint32_t sortingKey,
                                   ITilemapChunkSource* chunkSource) noexcept {
+    if (_nextTilemapId == 0u || _nextTilemapGeneration == 0u) return {};
     Entry e;
-    e.handle.id         = _nextTilemapId++;
+    e.handle.id         = _nextTilemapId;
     // Phase 3: each add advances a monotonic generation so a
     // removed-then-re-added handle at the same id position has a
     // different generation. The (id, generation) pair is the
     // ABA-safe handle.
-    e.handle.generation = _nextTilemapGeneration++;
+    e.handle.generation = _nextTilemapGeneration;
     e.layer             = layer;
     e.sortingKey        = sortingKey;
     e.resource          = nullptr;
@@ -53,7 +56,15 @@ TilemapHandle World2D::addTilemap(uint32_t layer,
     // valid; `removeTilemap` just skips the purge step in that
     // case.
     e.chunkSource       = chunkSource;
-    entries.push_back(std::move(e));
+    try {
+        entries.push_back(std::move(e));
+    } catch (const std::bad_alloc&) {
+        return {};
+    } catch (const std::length_error&) {
+        return {};
+    }
+    ++_nextTilemapId;
+    ++_nextTilemapGeneration;
     bumpEpoch();
     // Phase 3C (§14.2): in-world gauge bump on successful add.
     counters.tilemaps_in_world.fetch_add(1u, std::memory_order_relaxed);

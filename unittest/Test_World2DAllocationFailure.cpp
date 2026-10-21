@@ -1,0 +1,79 @@
+#include <AY2D/World2D.h>
+#include <AY2D/World2DSnapshot.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <new>
+
+namespace {
+// Count a successful build first: Debug STL may allocate an iterator proxy
+// before the vector storage, while Release STL may not.
+std::atomic<int> allocationsBeforeFailure{-1};
+std::atomic<bool> countAllocations{false};
+std::atomic<int> observedAllocations{0};
+}
+
+void* operator new(std::size_t size)
+{
+    if (countAllocations.load()) observedAllocations.fetch_add(1);
+    const int remaining = allocationsBeforeFailure.load();
+    if (remaining >= 0
+        && allocationsBeforeFailure.fetch_sub(1) == 0) {
+        allocationsBeforeFailure.store(-1);
+        throw std::bad_alloc{};
+    }
+    if (void* memory = std::malloc(size)) return memory;
+    throw std::bad_alloc{};
+}
+
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+
+int main()
+{
+    ayt::ay2d::World2D world;
+    allocationsBeforeFailure.store(0);
+    const ayt::ay2d::TilemapHandle rejected = world.addTilemap(1u, 2u);
+    if (rejected.id != 0u || world.size() != 0u
+        || world.resourceEpochValue() != 0u
+        || world.counters.tilemaps_in_world.load() != 0u) {
+        std::puts("Failed add changed World2D state");
+        return 1;
+    }
+    const ayt::ay2d::TilemapHandle accepted = world.addTilemap(1u, 2u);
+    if (accepted.id != 1u || accepted.generation != 1u
+        || world.resourceEpochValue() != 1u || world.size() != 1u) {
+        std::puts("Failed add consumed a handle or blocked retry");
+        return 2;
+    }
+
+    observedAllocations.store(0);
+    countAllocations.store(true);
+    const auto probe = ayt::ay2d::World2DSnapshot::build(world);
+    countAllocations.store(false);
+    if (probe.entries.size() != 1u || observedAllocations.load() < 1) {
+        std::puts("Could not identify snapshot storage allocation");
+        return 3;
+    }
+    allocationsBeforeFailure.store(observedAllocations.load() - 1);
+    bool propagated = false;
+    try {
+        (void)ayt::ay2d::World2DSnapshot::build(world);
+    } catch (const std::bad_alloc&) {
+        propagated = true;
+    }
+    if (!propagated || world.size() != 1u
+        || world.resourceEpochValue() != 1u) {
+        std::puts("Snapshot allocation failure did not propagate cleanly");
+        return 4;
+    }
+    const auto snapshot = ayt::ay2d::World2DSnapshot::build(world);
+    if (snapshot.entries.size() != 1u
+        || snapshot.entries[0].handle != accepted) {
+        std::puts("Snapshot retry failed");
+        return 5;
+    }
+    std::puts("World2D allocation failure checks passed");
+    return 0;
+}

@@ -21,6 +21,9 @@ AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正�
 `World2DSnapshot` 会记录创建它的 `World2D` 身份；同一世界且 epoch 未变化时
 差异查询保持常数时间，不同世界即使句柄和 epoch 相同，也明确把旧条目视为移除、
 新条目视为加入。
+`World2D::addTilemap` 在注册表分配失败时返回无效句柄，不消费下一个句柄，
+也不更改 epoch 或计数器；`World2DSnapshot::build` 的分配失败会抛出
+`std::bad_alloc`，由调用方决定是否重试。
 
 ## 公开接口
 

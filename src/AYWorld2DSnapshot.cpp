@@ -12,7 +12,7 @@
 
 namespace ayt::ay2d {
 
-World2DSnapshot World2DSnapshot::build(const World2D& world) noexcept {
+World2DSnapshot World2DSnapshot::build(const World2D& world) {
     World2DSnapshot out;
     out.entries.reserve(world.entries.size());
     for (const auto& e : world.entries) {

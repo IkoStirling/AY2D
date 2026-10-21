@@ -5549,4 +5549,20 @@ file schema and leaves other layers, shadows and collision metadata intact.
 
 ---
 
+### 13.72 World registry and snapshot allocation failure (2026-10-22)
+
+`World2D::addTilemap` remains `noexcept` and uses its invalid handle as the
+failure value. It now catches vector growth failures, commits the next local
+handle counters only after a successful insertion, and leaves the registry,
+resource epoch and telemetry unchanged on rejection. Exhausted 32-bit local
+IDs likewise return an invalid handle. `World2DSnapshot::build` allocates a
+value snapshot; its former `noexcept` was incorrect because vector reserve
+could terminate the process on allocation failure. It now propagates
+`std::bad_alloc`, leaving the source world intact. A dedicated allocation test
+executable injects one failed global allocation into each operation and then
+verifies a normal retry. This updates the historical §13.23 statement that
+`diff` was the only throwing snapshot method.
+
+---
+
 ### 13.X Future versions (template)
