@@ -282,11 +282,8 @@ bool setTileRange(Tilemap&             t,
     // before delegating — saves a function frame for the common
     // "AABB far away" miss.
     if (t.cols == 0 || t.rows == 0) return false;
-    // cellOrigin defaults to (0, 0) at Phase 3E scope — the ECS
-    // camera-aware path lands with the cross-module PR.
-    ayt::math::FVector2 origin{0.0f, 0.0f};
     TileRect cells = aabbOverlappingCells(
-        worldMin, worldMax, origin,
+        worldMin, worldMax, t.cellOrigin,
         static_cast<float>(t.tileWidth),
         static_cast<float>(t.tileHeight));
     if (isEmpty(cells)) return false;

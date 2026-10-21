@@ -5791,4 +5791,16 @@ self-copies; existing separate-map copy cases remain green.
 
 ---
 
+### 13.89 World-range edits honor Tilemap cellOrigin (2026-10-22)
+
+The world-coordinate `setTileRange` overload still passed literal `(0, 0)`
+to `aabbOverlappingCells`, whereas `Tilemap::setTile`, `getTile`, cell AABBs
+and collision queries already used the map's `cellOrigin`. On a displaced
+grid, a valid world-space rectangle could miss the map entirely or paint the
+wrong cells. The overload now reads `t.cellOrigin`, preserving its existing
+half-open range and batch counter rules. A regression sets a mixed-sign,
+nonzero origin and verifies that single-cell and range writes agree.
+
+---
+
 ### 13.X Future versions (template)

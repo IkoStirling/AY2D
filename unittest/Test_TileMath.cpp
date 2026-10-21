@@ -267,4 +267,26 @@ TEST_SUITE(TileMathSuite)
             t.getTile(TileCoord{0, 0})), 0u);
     }
 
+    TEST_CASE(WorldRangeWriteUsesTilemapCellOrigin)
+    {
+        Tilemap map;
+        map.resizeGrid(4, 4, TileIdPackMode::Narrow16);
+        map.tileWidth = 10u;
+        map.tileHeight = 20u;
+        map.cellOrigin = {100.0f, -50.0f};
+        map.setTile(ayt::math::FVector2{115.0f, -20.0f}, 3u);
+        map.counters.resetAll();
+
+        CHECK(setTileRange(map,
+            ayt::math::FVector2{110.0f, -30.0f},
+            ayt::math::FVector2{130.0f, 10.0f}, 7u));
+        CHECK_INT_EQ(map.getTile(TileCoord{1, 1}), 7u);
+        CHECK_INT_EQ(map.getTile(TileCoord{2, 1}), 7u);
+        CHECK_INT_EQ(map.getTile(TileCoord{1, 2}), 7u);
+        CHECK_INT_EQ(map.getTile(TileCoord{2, 2}), 7u);
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 0}), 0u);
+        CHECK_INT_EQ(map.getTile(TileCoord{3, 3}), 0u);
+        CHECK_INT_EQ(map.counters.snapshot().tiles_mutated, 1u);
+    }
+
 TEST_SUITE_END

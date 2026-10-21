@@ -380,9 +380,9 @@ void fillTile(Tilemap& t, uint32_t tileId) noexcept;
 [[nodiscard]] TileRect gridRect(const Tilemap& t) noexcept;
 
 // Phase 3E (§16.3): world-coord batch overload. Translates the
-// world AABB to a cell rect via `aabbOverlappingCells`, then
-// delegates to the cell-coord `setTileRange` — so the
-// counter / lazy-fill / clamp contract is identical. Empty AABB
+// world AABB to a cell rect via `aabbOverlappingCells` using this
+// map's `cellOrigin`, then delegates to the cell-coord `setTileRange`.
+// The counter / lazy-fill / clamp contract is identical. Empty AABB
 // or an AABB that does not overlap the grid is a no-op.
 // Defined in src/AYTilemapBatch.cpp.
 [[nodiscard]] bool setTileRange(Tilemap&             t,
