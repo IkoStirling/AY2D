@@ -763,6 +763,69 @@ TEST_CASE(FloodFillSameResolvedTileClearsTerrainProvenance)
     CHECK_INT_EQ(document.tileAt(0u, 0u), 10u);
 }
 
+TEST_CASE(TerrainFillUsesSemanticRegionAndRecomputesVariants)
+{
+    TilemapDocument document;
+    CHECK_TRUE(document.create(4u, 3u, 16u, 16u, 0u));
+    TerrainDefinition grass;
+    grass.terrainId = 7u;
+    grass.name = "Grass";
+    grass.fallbackTileId = 20u;
+    grass.rules = {{TerrainNeighbor_East, TerrainNeighbor_East, 21u}};
+    TerrainDefinition water;
+    water.terrainId = 8u;
+    water.name = "Water";
+    water.fallbackTileId = 30u;
+    CHECK_TRUE(document.setTerrainDefinition(grass));
+    CHECK_TRUE(document.setTerrainDefinition(water));
+    CHECK_TRUE(document.paint(0u, 0u, 5u));
+    CHECK_TRUE(document.paint(1u, 0u, 5u));
+    CHECK_TRUE(document.paint(1u, 1u, 5u));
+    CHECK_TRUE(document.paint(2u, 0u, 9u));
+    CHECK_TRUE(document.paint(3u, 0u, 5u));
+    CHECK_TRUE(document.floodFillTerrain(0u, 0u, 7u) >= 3u);
+    CHECK_INT_EQ(document.terrainAt(0u, 0u), 7u);
+    CHECK_INT_EQ(document.terrainAt(1u, 0u), 7u);
+    CHECK_INT_EQ(document.terrainAt(1u, 1u), 7u);
+    CHECK_INT_EQ(document.tileAt(0u, 0u), 21u);
+    CHECK_INT_EQ(document.tileAt(1u, 0u), 20u);
+    CHECK_INT_EQ(document.terrainAt(3u, 0u), 0u);
+    CHECK_INT_EQ(document.tileAt(3u, 0u), 5u);
+    CHECK_INT_EQ(document.floodFillTerrain(0u, 0u, 7u), 0u);
+    CHECK_TRUE(document.floodFillTerrain(0u, 0u, 8u) >= 3u);
+    CHECK_INT_EQ(document.terrainAt(0u, 0u), 8u);
+    CHECK_INT_EQ(document.terrainAt(1u, 1u), 8u);
+    CHECK_INT_EQ(document.tileAt(0u, 0u), 30u);
+    CHECK_INT_EQ(document.floodFillTerrain(3u, 0u, 99u), 0u);
+    CHECK_INT_EQ(document.terrainAt(3u, 0u), 0u);
+}
+
+TEST_CASE(TerrainFillToolIsOneUndoStep)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(3u, 1u, 16u, 16u, 0u));
+    model.setSelectedTileId(5u);
+    model.setTool(PaintTool::Pencil);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_TRUE(model.applyAt(1u, 0u));
+    TerrainDefinition terrain;
+    terrain.terrainId = 7u;
+    terrain.name = "Grass";
+    terrain.fallbackTileId = 20u;
+    CHECK_TRUE(model.setTerrainDefinition(terrain));
+    model.setSelectedTerrainId(7u);
+    model.setTool(PaintTool::TerrainFill);
+    CHECK_TRUE(model.applyAt(0u, 0u));
+    CHECK_INT_EQ(model.document().terrainAt(0u, 0u), 7u);
+    CHECK_INT_EQ(model.document().terrainAt(1u, 0u), 7u);
+    CHECK_INT_EQ(model.document().terrainAt(2u, 0u), 0u);
+    CHECK_TRUE(model.undo());
+    CHECK_INT_EQ(model.document().terrainAt(0u, 0u), 0u);
+    CHECK_INT_EQ(model.document().tileAt(0u, 0u), 5u);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().terrainAt(1u, 0u), 7u);
+}
+
 TEST_CASE(LayerIdentitySurvivesStructuralUndoRedo)
 {
     TilemapEditorModel model;

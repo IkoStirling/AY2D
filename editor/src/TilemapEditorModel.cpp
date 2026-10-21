@@ -455,6 +455,10 @@ bool TilemapEditorModel::applyAt(uint32_t col, uint32_t row)
     case PaintTool::Terrain:
         accepted = _document.paintTerrain(col, row, _selectedTerrainId);
         break;
+    case PaintTool::TerrainFill:
+        accepted = _document.floodFillTerrain(
+            col, row, _selectedTerrainId) > 0u;
+        break;
     case PaintTool::Stamp:
         if (const TileStampDefinition* stamp =
                 _document.tileStamp(_selectedStampId)) {

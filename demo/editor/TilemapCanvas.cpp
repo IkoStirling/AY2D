@@ -308,7 +308,8 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
         markDirty();
         return true;
     }
-    if (_model.tool() == PaintTool::FloodFill) {
+    if (_model.tool() == PaintTool::FloodFill
+        || _model.tool() == PaintTool::TerrainFill) {
         _model.applyAt(static_cast<uint32_t>(_hover.x),
                        static_cast<uint32_t>(_hover.y));
         if (_onEdited) {
@@ -525,6 +526,10 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             break;
         case PaintTool::Terrain:
             text = L"TERRAIN  ·  rule "
+                + std::to_wstring(_model.selectedTerrainId());
+            break;
+        case PaintTool::TerrainFill:
+            text = L"TERRAIN FILL  ·  rule "
                 + std::to_wstring(_model.selectedTerrainId());
             break;
         case PaintTool::Stamp:
@@ -811,7 +816,8 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
             tilePreviewColor(doc, _model.selectedTileId());
         if (_model.tool() == PaintTool::Eraser) {
             previewColor = {0.92f, 0.33f, 0.30f, 1.0f};
-        } else if (_model.tool() == PaintTool::Terrain) {
+        } else if (_model.tool() == PaintTool::Terrain
+                   || _model.tool() == PaintTool::TerrainFill) {
             const TerrainDefinition* terrain = doc.terrainDefinition(
                 _model.selectedTerrainId());
             if (terrain != nullptr) {
@@ -819,7 +825,8 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
                     doc, terrain->fallbackTileId);
             }
         }
-        if (_model.tool() != PaintTool::FloodFill) {
+        if (_model.tool() != PaintTool::FloodFill
+            && _model.tool() != PaintTool::TerrainFill) {
             renderer.drawRect(hoverRect, withAlpha(previewColor, 0.18f));
         }
         renderer.drawBorderRect(

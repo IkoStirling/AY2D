@@ -224,6 +224,11 @@ public:
                        uint32_t lastCol, uint32_t lastRow,
                        uint32_t tileId) noexcept;
     uint32_t floodFill(uint32_t col, uint32_t row, uint32_t tileId);
+    // Fill a four-connected semantic region with a terrain definition.
+    // Source terrain cells match provenance; manual cells match tile ID.
+    // Collects the region before mutation and returns changed-cell count.
+    uint32_t floodFillTerrain(uint32_t col, uint32_t row,
+                              uint32_t terrainId);
     [[nodiscard]] uint8_t shadowMaskAt(uint32_t col,
                                        uint32_t row) const noexcept;
     bool paintShadow(uint32_t col, uint32_t row, uint8_t mask) noexcept;

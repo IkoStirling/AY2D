@@ -5351,4 +5351,21 @@ query or physics controller.
 
 ---
 
+### 13.60 Semantic terrain flood fill (2026-10-22)
+
+The editor gains a distinct Terrain Fill tool. A click selects a four-connected
+region on the active layer. If the seed has terrain provenance, membership is
+the same terrain ID regardless of its currently resolved tile variant. If the
+seed is a manual cell, membership is the same visible tile ID with no terrain
+provenance. The selected terrain definition must exist, and filling a region
+already carrying that terrain is a no-op. The document gathers the complete
+region before changing any cell, so allocation failure leaves the document
+unchanged. It then writes provenance and resolves terrain variants across the
+layer once, including neighbors at the region boundary. A single model
+gesture becomes one undo step. The existing tile-ID Flood Fill retains its
+manual-tile behavior; the standalone editor offers a separate terrain action
+and Shift+T shortcut.
+
+---
+
 ### 13.X Future versions (template)

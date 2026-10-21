@@ -555,6 +555,9 @@ void TilemapEditorSession::wireChrome()
         }
         setTool(PaintTool::Terrain);
     });
+    bind("btn_terrain_fill", [this]() {
+        setTool(PaintTool::TerrainFill);
+    });
     bind("btn_frame", [this]() { _canvas->frameDocument(); });
     bind("btn_grid", [this]() {
         _canvas->setShowGrid(!_canvas->showGrid());
@@ -1173,7 +1176,8 @@ void TilemapEditorSession::syncTerrains()
         selectedId = _visibleTerrainIds.empty() ? 0u : _visibleTerrainIds[0];
         _model.setSelectedTerrainId(selectedId);
     }
-    if (selectedId == 0u && _model.tool() == PaintTool::Terrain) {
+    if (selectedId == 0u && (_model.tool() == PaintTool::Terrain
+        || _model.tool() == PaintTool::TerrainFill)) {
         _model.setTool(PaintTool::Pencil);
     }
     _updatingTerrains = true;
@@ -1386,7 +1390,8 @@ void TilemapEditorSession::beginNewTerrain()
     uint32_t nextId = 1u;
     while (_model.document().terrainDefinition(nextId) != nullptr) ++nextId;
     _model.setSelectedTerrainId(0u);
-    if (_model.tool() == PaintTool::Terrain) {
+    if (_model.tool() == PaintTool::Terrain
+        || _model.tool() == PaintTool::TerrainFill) {
         _model.setTool(PaintTool::Pencil);
         syncToolButtons();
         syncCanvasHeader();
@@ -1448,7 +1453,7 @@ void TilemapEditorSession::removeTerrainDefinition()
 
 void TilemapEditorSession::setTool(PaintTool tool)
 {
-    if (tool == PaintTool::Terrain
+    if ((tool == PaintTool::Terrain || tool == PaintTool::TerrainFill)
         && _model.document().terrainDefinition(
             _model.selectedTerrainId()) == nullptr) {
         setStatus(L"Create or select a terrain rule first");
@@ -1468,6 +1473,7 @@ void TilemapEditorSession::setTool(PaintTool tool)
     case PaintTool::FloodFill: setStatus(L"Tool: Flood fill (F)"); break;
     case PaintTool::Rectangle: setStatus(L"Tool: Rectangle (R)"); break;
     case PaintTool::Terrain: setStatus(L"Tool: Auto terrain (T)"); break;
+    case PaintTool::TerrainFill: setStatus(L"Tool: Terrain fill (Shift+T)"); break;
     case PaintTool::Stamp: setStatus(L"Tool: Stamp (S)"); break;
     case PaintTool::Shadow: setStatus(L"Tool: Shadow mask (H)"); break;
     }
@@ -1558,6 +1564,7 @@ void TilemapEditorSession::syncToolButtons()
         {"btn_fill", PaintTool::FloodFill},
         {"btn_rectangle", PaintTool::Rectangle},
         {"btn_terrain", PaintTool::Terrain},
+        {"btn_terrain_fill", PaintTool::TerrainFill},
     };
     for (const ToolButton& entry : buttons) {
         if (auto* button = dynamic_cast<ayt::ui::Button*>(
@@ -1669,6 +1676,11 @@ void TilemapEditorSession::syncCanvasHeader()
             break;
         case PaintTool::Terrain:
             label->setText(L"MODE: TERRAIN  ·  Terrain "
+                + std::to_wstring(_model.selectedTerrainId()));
+            label->setStyleId("__tme_mode");
+            break;
+        case PaintTool::TerrainFill:
+            label->setText(L"MODE: TERRAIN FILL  ·  Terrain "
                 + std::to_wstring(_model.selectedTerrainId()));
             label->setStyleId("__tme_mode");
             break;
@@ -2008,7 +2020,8 @@ bool TilemapEditorSession::onKeyDown(int keyCode)
     if (keyCode == ayt::ui::UIKey_T) {
         if (_model.document().terrainDefinition(
                 _model.selectedTerrainId()) != nullptr) {
-            setTool(PaintTool::Terrain);
+            setTool(_shiftDown ? PaintTool::TerrainFill
+                               : PaintTool::Terrain);
         } else {
             setStatus(L"Create or select a terrain rule first");
         }

@@ -7,6 +7,7 @@
 #include <cctype>
 #include <filesystem>
 #include <limits>
+#include <new>
 #include <queue>
 #include <set>
 #include <utility>
@@ -541,6 +542,54 @@ uint32_t TilemapDocument::floodFill(uint32_t col, uint32_t row,
     }
     if (clearedTerrain) changed += refreshTerrains(_state.activeLayer);
     _dirty = _dirty || changed > 0u;
+    return changed;
+}
+
+uint32_t TilemapDocument::floodFillTerrain(uint32_t col, uint32_t row,
+                                            uint32_t terrainId)
+{
+    if (col >= _state.cols || row >= _state.rows
+        || terrainDefinition(terrainId) == nullptr) return 0u;
+    TilemapLayer& layer = _state.layers[_state.activeLayer];
+    const uint32_t sourceTerrain = terrainAt(col, row);
+    if (sourceTerrain == terrainId) return 0u;
+    const uint32_t sourceTile = tileAt(col, row);
+    const size_t cellCount = static_cast<size_t>(_state.cols) * _state.rows;
+    std::vector<uint8_t> visited;
+    std::vector<size_t> region;
+    try {
+        visited.assign(cellCount, 0u);
+        region.push_back(indexOf(col, row));
+        visited[region.front()] = 1u;
+        for (size_t cursor = 0u; cursor < region.size(); ++cursor) {
+            const size_t index = region[cursor];
+            const uint32_t x = static_cast<uint32_t>(index % _state.cols);
+            const uint32_t y = static_cast<uint32_t>(index / _state.cols);
+            const auto enqueue = [&](uint32_t nx, uint32_t ny) {
+                const size_t next = indexOf(nx, ny);
+                if (visited[next] != 0u) return;
+                visited[next] = 1u;
+                const uint32_t provenance = layer.terrainIds[next];
+                if (sourceTerrain != 0u
+                    ? provenance == sourceTerrain
+                    : provenance == 0u && layer.tiles[next] == sourceTile) {
+                    region.push_back(next);
+                }
+            };
+            if (x > 0u) enqueue(x - 1u, y);
+            if (x + 1u < _state.cols) enqueue(x + 1u, y);
+            if (y > 0u) enqueue(x, y - 1u);
+            if (y + 1u < _state.rows) enqueue(x, y + 1u);
+        }
+    } catch (const std::bad_alloc&) {
+        return 0u;
+    }
+    for (const size_t index : region) {
+        layer.terrainIds[index] = terrainId;
+    }
+    const uint32_t changed = static_cast<uint32_t>(region.size())
+        + refreshTerrains(_state.activeLayer);
+    _dirty = true;
     return changed;
 }
 

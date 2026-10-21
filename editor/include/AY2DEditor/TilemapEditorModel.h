@@ -17,6 +17,7 @@ enum class PaintTool : uint8_t {
     FloodFill,
     Rectangle,
     Terrain,
+    TerrainFill,
     Stamp,
     Shadow,
 };

@@ -362,7 +362,8 @@
                       { "type": "Button", "id": "btn_terrain_new", "style": "__tme_command", "text": "+ New", "size": { "w": 56, "h": 30 }, "slot": { "width": 56 } },
                       { "type": "Button", "id": "btn_terrain_save", "style": "__tme_command", "text": "Save", "size": { "w": 54, "h": 30 }, "slot": { "width": 54 } },
                       { "type": "Button", "id": "btn_terrain_delete", "style": "__tme_command", "text": "Delete", "size": { "w": 58, "h": 30 }, "slot": { "width": 58 } },
-                      { "type": "Button", "id": "btn_terrain_use", "style": "__tme_primary", "text": "Use Brush", "size": { "w": 78, "h": 30 }, "slot": { "width": 78 } }
+                      { "type": "Button", "id": "btn_terrain_use", "style": "__tme_primary", "text": "Use Brush", "size": { "w": 78, "h": 30 }, "slot": { "width": 78 } },
+                      { "type": "Button", "id": "btn_terrain_fill", "style": "__tme_command", "text": "Fill Area", "size": { "w": 74, "h": 30 }, "slot": { "width": 74 } }
                     ]
                   },
                   { "type": "TextLabel", "id": "section_map", "style": "__tme_accent", "text": "MAP", "size": { "h": 22 }, "slot": { "height": 22 } },
