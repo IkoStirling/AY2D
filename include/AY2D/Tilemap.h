@@ -182,24 +182,28 @@ struct Tilemap {
 
     // Phase 3E (§16): world-coord overloads for `setTile` /
     // `getTile`. These internally delegate to the cell-coordinate
-    // forms; the cell-coord contract (OOB drops / `defaultTileId`)
-    // carries through unchanged. `cellOrigin` defaults to world
+    // forms after checked conversion. Invalid/non-finite or unrepresentable
+    // world points drop writes and return `defaultTileId` on reads;
+    // ordinary out-of-grid cells keep the cell-coordinate contract.
+    // `cellOrigin` defaults to world
     // `(0, 0)` and may be authored explicitly for a displaced grid.
     void setTile(ayt::math::FVector2 world, uint32_t tileId) noexcept {
-        const TileCoord c = worldToCell(
+        TileCoord c;
+        if (!tryWorldToCell(
             world,
             cellOrigin,
             static_cast<float>(tileWidth),
-            static_cast<float>(tileHeight));
+            static_cast<float>(tileHeight), c)) return;
         setTile(c, tileId);
     }
 
     [[nodiscard]] uint32_t getTile(ayt::math::FVector2 world) const noexcept {
-        const TileCoord c = worldToCell(
+        TileCoord c;
+        if (!tryWorldToCell(
             world,
             cellOrigin,
             static_cast<float>(tileWidth),
-            static_cast<float>(tileHeight));
+            static_cast<float>(tileHeight), c)) return defaultTileId;
         return getTile(c);
     }
 

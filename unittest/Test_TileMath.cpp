@@ -53,6 +53,55 @@ TEST_SUITE(TileMathSuite)
         CHECK_INT_EQ(valid.y1, 1);
     }
 
+    TEST_CASE(InvalidWorldCoordinatesCannotAliasOriginCell) {
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        const float inf = (std::numeric_limits<float>::infinity)();
+        Tilemap map;
+        map.resizeGrid(2, 2, TileIdPackMode::Narrow16);
+        map.tileWidth = 16;
+        map.tileHeight = 16;
+        map.defaultTileId = 3;
+        map.cellOrigin = {100.0f, 200.0f};
+        map.setTile(TileCoord{0, 0}, 7);
+        const auto before = map.counters.snapshot();
+
+        CHECK_INT_EQ(map.getTile(ayt::math::FVector2{nan, 201.0f}), 3);
+        CHECK_INT_EQ(map.getTile(ayt::math::FVector2{inf, 201.0f}), 3);
+        CHECK_INT_EQ(map.getTile(ayt::math::FVector2{1.0e20f, 201.0f}), 3);
+        map.setTile(ayt::math::FVector2{nan, 201.0f}, 8);
+        map.setTile(ayt::math::FVector2{inf, 201.0f}, 8);
+        map.setTile(ayt::math::FVector2{1.0e20f, 201.0f}, 8);
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 0}), 7);
+        CHECK_INT_EQ(map.counters.snapshot().tiles_mutated,
+                     before.tiles_mutated);
+
+        map.tileWidth = 0;
+        CHECK_INT_EQ(map.getTile(ayt::math::FVector2{100.0f, 201.0f}), 3);
+        map.setTile(ayt::math::FVector2{100.0f, 201.0f}, 8);
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 0}), 7);
+        map.tileWidth = 16;
+        CHECK_INT_EQ(map.getTile(ayt::math::FVector2{101.0f, 201.0f}), 7);
+        map.setTile(ayt::math::FVector2{101.0f, 201.0f}, 9);
+        CHECK_INT_EQ(map.getTile(TileCoord{0, 0}), 9);
+    }
+
+    TEST_CASE(CheckedWorldToCellPreservesOutputOnFailure) {
+        const float nan = (std::numeric_limits<float>::quiet_NaN)();
+        TileCoord cell{12, 34};
+        CHECK_FALSE(tryWorldToCell({nan, 0.0f}, {0.0f, 0.0f},
+                                   16.0f, 16.0f, cell));
+        CHECK_INT_EQ(cell.x, 12);
+        CHECK_INT_EQ(cell.y, 34);
+        CHECK_FALSE(tryWorldToCell({1.0e20f, 0.0f}, {0.0f, 0.0f},
+                                   16.0f, 16.0f, cell));
+        CHECK_INT_EQ(cell.x, 12);
+        CHECK_INT_EQ(cell.y, 34);
+        CHECK_TRUE(tryWorldToCell({101.0f, 201.0f}, {100.0f, 200.0f},
+                                  16.0f, 16.0f, cell));
+        CHECK_INT_EQ(cell.x, 0);
+        CHECK_INT_EQ(cell.y, 0);
+    }
+
     TEST_CASE(TileRectAreaSaturatesInsteadOfOverflowing) {
         constexpr int32_t low = (std::numeric_limits<int32_t>::min)();
         constexpr int32_t high = (std::numeric_limits<int32_t>::max)();

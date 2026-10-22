@@ -5,13 +5,13 @@
 // (float) and cell (integer) coordinates. The layer is **pure
 // math** — every OOB guard happens downstream at the
 // `setTile` / `getTile` boundary. Helpers do NOT cache any state
-// on `Tilemap`; consumers compose them as needed.
+// on `Tilemap`; consumers compose them as needed. World-coordinate map
+// access uses the checked conversion so invalid input cannot alias a cell.
 //
 // World-space framing:
 //   * `cellOrigin` is the world position of cell `(0, 0)`'s
-//     corner. Default in the subsystem = `(0, 0)` (see design
-//     note §16.3; future camera-derived origin lands in
-//     cross-module ECS PR).
+//     corner. Default in the subsystem = `(0, 0)`; a Tilemap can
+//     author a displaced `cellOrigin` directly.
 //   * `cellSizeW` / `cellSizeH` are floats; real tilemaps hold
 //     them as `uint32_t tileWidth` / `tileHeight` — the cast is
 //     the caller's responsibility (matches the rest of §16).
@@ -35,18 +35,19 @@ namespace ayt::ay2d {
 // which inherit the existing OOB-drop + `defaultTileId` contract
 // (design.md §6.3).
 //
-// Invalid/non-finite inputs or an unrepresentable int32 result return
-// `TileCoord{0, 0}`. Real tilemaps have finite positive cell sizes.
-[[nodiscard]] inline TileCoord worldToCell(
+// Returns false and leaves `out` unchanged for invalid/non-finite inputs
+// or an unrepresentable int32 result. A valid origin cell returns true.
+[[nodiscard]] inline bool tryWorldToCell(
     ayt::math::FVector2 world,
     ayt::math::FVector2 cellOrigin,
     float               cellSizeW,
-    float               cellSizeH) noexcept {
+    float               cellSizeH,
+    TileCoord&          out) noexcept {
     if (!std::isfinite(world.x) || !std::isfinite(world.y)
         || !std::isfinite(cellOrigin.x) || !std::isfinite(cellOrigin.y)
         || !std::isfinite(cellSizeW) || !std::isfinite(cellSizeH)
-        || cellSizeW <= 0.0f || cellSizeH <= 0.0f) return TileCoord{};
-    // floorf is the standard "round toward -infinity" primitive
+        || cellSizeW <= 0.0f || cellSizeH <= 0.0f) return false;
+    // std::floor is the standard "round toward -infinity" primitive
     // in `<cmath>`. We keep the conversion explicit so the floor
     // is visible at the helper boundary (no operator overloading
     // hiding it). Negative results are allowed here; downstream
@@ -61,10 +62,23 @@ namespace ayt::ay2d {
         (std::numeric_limits<int32_t>::max)());
     if (!std::isfinite(lx) || !std::isfinite(ly)
         || lx < minCoord || lx > maxCoord
-        || ly < minCoord || ly > maxCoord) return TileCoord{};
+        || ly < minCoord || ly > maxCoord) return false;
     const int32_t cx = static_cast<int32_t>(lx);
     const int32_t cy = static_cast<int32_t>(ly);
-    return TileCoord{cx, cy};
+    out = TileCoord{cx, cy};
+    return true;
+}
+
+// Legacy value-returning helper. Invalid inputs return TileCoord{0, 0};
+// use tryWorldToCell when that sentinel could name a valid grid cell.
+[[nodiscard]] inline TileCoord worldToCell(
+    ayt::math::FVector2 world,
+    ayt::math::FVector2 cellOrigin,
+    float               cellSizeW,
+    float               cellSizeH) noexcept {
+    TileCoord result{};
+    (void)tryWorldToCell(world, cellOrigin, cellSizeW, cellSizeH, result);
+    return result;
 }
 
 // Convert a cell coord to the world-space point at its **center**

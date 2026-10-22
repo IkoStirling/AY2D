@@ -5849,4 +5849,22 @@ CMake metadata descriptions only; target definitions and dependencies remain.
 
 ---
 
+### 13.93 Checked world-coordinate tile access (2026-10-22)
+
+`worldToCell` historically returns `(0,0)` for invalid or non-finite input,
+zero/non-positive cell dimensions, and a coordinate outside the int32 range.
+That remains its value-returning compatibility contract, but `(0,0)` is also a
+valid cell. The `Tilemap` world-coordinate `setTile`/`getTile` overloads used to
+forward that sentinel to the cell overload, so malformed world input could
+mutate the origin cell or read its unrelated value. The new `tryWorldToCell`
+reports conversion success separately and leaves its output untouched on
+failure. The world overloads now drop invalid writes and return
+`defaultTileId` on invalid reads, including for a displaced `cellOrigin`.
+Normal representable out-of-grid coordinates still use the existing
+cell-coordinate bounds behavior. A regression first demonstrated the alias,
+then verified non-finite and huge coordinates, zero tile width, untouched
+mutation counters, valid origin access and the checked helper's output rule.
+
+---
+
 ### 13.X Future versions (template)
