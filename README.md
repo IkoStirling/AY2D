@@ -187,8 +187,9 @@ Tile 列表、正交编辑画布、图层/碰撞属性、工具快捷键和统�
 无效时会报错并保留原作者文档。导出仍写有限地图的 JSON 数组层。
 Tiled 单格翻转位因 AY 作者层尚无对应字段会被移除并提示。AY Terrain 规则和 Stamp
 定义是编辑器元数据，导出时会保留已解析的 Tile 结果并给出提示。zstd 图层压缩、
-负坐标 chunks 仍不支持。图片集合 tileset 的分图路径、局部 ID、源矩形和动画
-可由 Tiled JSON/TSX 导入，并可从 AY Regions 导出为图片集合 tileset。
+负坐标 chunks 仍不支持。Tiled JSON/TSX 图片集合导入保留分图路径、局部 ID、
+源矩形和动画；AY Regions 导出为一个图片集合 tileset 时会重排原分组和局部 ID，
+保持地图引用，超出该集合的动画帧会提示并省略。
 
 ```powershell
 cmake --build <build-dir> --target AY2D_Editor
