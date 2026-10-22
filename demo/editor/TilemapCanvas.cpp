@@ -555,8 +555,7 @@ void TilemapCanvas::tick(float dt)
 {
     Widget::tick(dt);
     if (_animationPreviewEnabled && !_model.document().animations().empty()
-        && dt > 0.0f) {
-        _animationElapsedMs += static_cast<uint64_t>(dt * 1000.0f);
+        && _animationClock.advance(dt)) {
         markDirty();
     }
     if (getParent() == nullptr) {
@@ -773,7 +772,7 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
                 }
                 tileId = _animationPreviewEnabled
                     ? _model.animationPreviewTileId(
-                        layerTile, _animationElapsedMs)
+                        layerTile, _animationClock.elapsedMs())
                     : layerTile;
                 ayt::ui::ImageTextureHandle texture;
                 ayt::math::FRectangle uv;

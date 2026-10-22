@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TilemapPreviewClock.h"
+
 #include <AY2DEditor/TilemapEditorModel.h>
 #include <AY2DEditor/Viewport2DModel.h>
 #include <AYUI/ImageTexture.h>
@@ -91,7 +93,7 @@ private:
     bool _showCollision = true;
     bool _showShadows = true;
     bool _animationPreviewEnabled = true;
-    uint64_t _animationElapsedMs = 0u;
+    TilemapPreviewClock _animationClock;
     const std::map<uint32_t, ayt::ui::ImageTextureHandle>* _atlasTextures =
         nullptr;
     bool _drawing = false;
