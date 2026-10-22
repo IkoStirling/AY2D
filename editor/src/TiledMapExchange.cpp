@@ -26,8 +26,9 @@ namespace {
 
 using Json = nlohmann::json;
 
-constexpr uint32_t kTiledFlipMask = 0xe0000000u;
-constexpr uint32_t kTiledGidMask = ~kTiledFlipMask;
+// Tiled keeps bit 29 after orientation changes, even for orthogonal maps.
+constexpr uint32_t kTiledTransformMask = 0xf0000000u;
+constexpr uint32_t kTiledGidMask = ~kTiledTransformMask;
 constexpr uintmax_t kMaxExchangeBytes = 64u * 1024u * 1024u;
 
 void setError(std::string* error, const std::string& text)
@@ -1003,9 +1004,9 @@ static bool importTiledMapRoot(const Json& root,
             for (size_t index = 0u; index < gids.size(); ++index) {
                 const uint32_t raw = gids[index];
                 const uint32_t gid = raw & kTiledGidMask;
-                if ((raw & kTiledFlipMask) != 0u && !warnedFlip) {
+                if ((raw & kTiledTransformMask) != 0u && !warnedFlip) {
                     appendWarning(report,
-                        "Tiled per-cell flip flags were removed; AY Tilemap has no flip field yet.");
+                        "Tiled per-cell flip/rotation flags were removed; AY Tilemap has no per-cell transform field yet.");
                     warnedFlip = true;
                 }
                 const uint32_t x = offsetX + static_cast<uint32_t>(index % width);

@@ -23,7 +23,8 @@ struct TiledMapExchangeReport {
  * restored from versioned custom properties when present. Native Tiled Wang
  * Sets are not treated as AY neighbor-mask rules.
  * On failure, destination is unchanged and error describes the rejection.
- * Per-cell Tiled flip flags are currently dropped with a warning.
+ * Per-cell Tiled transform flags, including a retained bit 29 from a prior
+ * hexagonal orientation, are dropped with a warning.
  */
 bool importTiledMapDocument(const std::string& path,
                             TilemapDocument& destination,

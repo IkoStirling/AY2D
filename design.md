@@ -5369,8 +5369,11 @@ GIDs. Decode into a bounded temporary buffer before changing the destination;
 the existing 64 MiB JSON input limit and TilemapDocument cell/layer budgets
 remain active. Malformed encoding, unsupported compression, trailing bytes,
 truncated streams, and decompression beyond the expected cell count fail the
-import instead of silently dropping cells. Existing Tiled flip-bit warnings
-remain until the authoring and runtime cell model can represent them.
+import instead of silently dropping cells. All four high GID bits are cleared
+before tileset lookup, including bit 29 that Tiled can retain when a map
+changes from hexagonal to orthogonal orientation. Any of these bits produces
+one transform-loss warning per import; the authoring and runtime cell models
+still cannot preserve per-cell transforms.
 Tileset GID ranges must fit the unflipped GID space and not overlap; atlas
 grid extents and total imported tile count must fit the existing editor limits.
 Tile definitions are indexed once by local ID to avoid repeated scans.

@@ -75,6 +75,20 @@ TEST_CASE(ArrayCsvBase64ZlibAndGzipProduceEqualCells)
     std::remove(kMapPath);
 }
 
+TEST_CASE(OrthogonalGidClearsRetainedHexRotationBit)
+{
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(importFrom(mapJson(
+        R"("data":[268435457,2147483650,3,4])"),
+        model, error, warnings));
+    CHECK_TRUE(error.empty());
+    CHECK_INT_EQ(warnings.size(), 1u);
+    checkFourCells(model);
+    std::remove(kMapPath);
+}
+
 TEST_CASE(EncodedInfiniteChunkUsesLayerEncoding)
 {
     const std::string json = mapJson(
