@@ -5903,4 +5903,19 @@ altered by this standalone-editor fix.
 
 ---
 
+### 13.96 Standalone viewport state validation (2026-10-22)
+
+`Viewport2DModel` previously accepted non-finite camera centers and grid
+origins. A NaN zoom factor also passed the `factor <= 0` guard, poisoning
+view height and subsequent picking. Camera/grid setters and pixel pan now
+reject non-finite arguments without changing state. Pan computes its candidate
+center in double and commits only when both axes fit a finite float. Anchor
+zoom rejects non-finite factor/anchor; if computing the new center overflows,
+it restores the previous view height and center together. Positive finite
+sizes still keep the existing minimum clamp, and valid pan/zoom behavior is
+unchanged. A regression first reproduced viewport state corruption and now
+checks that invalid updates leave the center, zoom and displaced grid intact.
+
+---
+
 ### 13.X Future versions (template)

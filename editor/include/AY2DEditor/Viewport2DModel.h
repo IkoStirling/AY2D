@@ -18,8 +18,10 @@ struct TileCell {
 class Viewport2DModel {
 public:
     void setViewport(uint32_t widthPx, uint32_t heightPx) noexcept;
+    // Non-finite inputs are rejected without changing the current view.
     void setCamera(ayt::math::FVector2 center,
                    float verticalWorldSize) noexcept;
+    // Reject non-finite grid sizes and origin without changing the grid.
     void setGrid(float tileWidth, float tileHeight,
                  ayt::math::FVector2 origin = {0.0f, 0.0f}) noexcept;
 
@@ -32,7 +34,9 @@ public:
     [[nodiscard]] TileCell worldToCell(
         ayt::math::FVector2 world) const noexcept;
 
+    // Invalid or unrepresentable changes leave the view unchanged.
     void panPixels(float dx, float dy) noexcept;
+    // Keeps the anchor fixed when the resulting center is representable.
     void zoomAt(float factor, ayt::math::FVector2 screenAnchor) noexcept;
 
     [[nodiscard]] ayt::math::FVector2 center() const noexcept { return _center; }

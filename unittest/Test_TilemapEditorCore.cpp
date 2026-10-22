@@ -738,6 +738,40 @@ TEST_CASE(ViewportInvalidWorldPointDoesNotAliasDocumentCell)
     CHECK_INT_EQ(origin.y, 0);
 }
 
+TEST_CASE(ViewportRejectsNonFiniteStateUpdates)
+{
+    Viewport2DModel viewport;
+    viewport.setViewport(800u, 400u);
+    viewport.setCamera({10.0f, 20.0f}, 200.0f);
+    viewport.setGrid(16.0f, 16.0f, {100.0f, 200.0f});
+    const float nan = (std::numeric_limits<float>::quiet_NaN)();
+    const float inf = (std::numeric_limits<float>::infinity)();
+
+    viewport.setCamera({nan, 20.0f}, 100.0f);
+    viewport.setCamera({5.0f, 6.0f}, nan);
+    viewport.panPixels(inf, 4.0f);
+    viewport.zoomAt(nan, {400.0f, 200.0f});
+    viewport.zoomAt(2.0f, {nan, 200.0f});
+    viewport.zoomAt(0.0001f,
+                    {(std::numeric_limits<float>::max)(),
+                     (std::numeric_limits<float>::max)()});
+    viewport.setGrid(nan, 16.0f, {100.0f, 200.0f});
+    viewport.setGrid(16.0f, 16.0f, {nan, 200.0f});
+
+    const auto center = viewport.center();
+    CHECK_FLOAT_EQ(center.x, 10.0f, 1e-5f);
+    CHECK_FLOAT_EQ(center.y, 20.0f, 1e-5f);
+    CHECK_FLOAT_EQ(viewport.verticalWorldSize(), 200.0f, 1e-5f);
+    const TileCell cell = viewport.worldToCell({101.0f, 201.0f});
+    CHECK_INT_EQ(cell.x, 0);
+    CHECK_INT_EQ(cell.y, 0);
+
+    viewport.setCamera({10.0f, 20.0f}, 10'000'000.0f);
+    viewport.panPixels((std::numeric_limits<float>::max)(), 0.0f);
+    CHECK_FLOAT_EQ(viewport.center().x, 10.0f, 1e-5f);
+    CHECK_FLOAT_EQ(viewport.center().y, 20.0f, 1e-5f);
+}
+
 TEST_CASE(DocumentResizePreservesOverlapAndMetadata)
 {
     TilemapDocument document;
