@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 
 namespace ayt::ay2d::editor {
@@ -270,6 +271,8 @@ void TilemapCanvas::updateHover(ayt::math::FVector2 worldPoint)
 
 bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
 {
+    if (!std::isfinite(event.mousePos.x)
+        || !std::isfinite(event.mousePos.y)) return false;
     _lastPointer = event.mousePos;
     updateHover(event.mousePos);
     if (_colorSampling && event.mouseButton == 0 && isInDocument(_hover)) {
@@ -360,6 +363,8 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
 
 bool TilemapCanvas::onMouseMove(const ayt::ui::UIMouseEvent& event)
 {
+    if (!std::isfinite(event.mousePos.x)
+        || !std::isfinite(event.mousePos.y)) return false;
     if (_panning) {
         _viewport.panPixels(event.mousePos.x - _lastPointer.x,
                             event.mousePos.y - _lastPointer.y);
@@ -370,6 +375,8 @@ bool TilemapCanvas::onMouseMove(const ayt::ui::UIMouseEvent& event)
         return true;
     }
     updateHover(event.mousePos);
+    constexpr int32_t invalid = (std::numeric_limits<int32_t>::min)();
+    if (_hover.x == invalid && _hover.y == invalid) return false;
     _lastPointer = event.mousePos;
     if (_rectangleDrawing) {
         _rectangleCurrent = clampToDocument(_hover);
@@ -504,6 +511,9 @@ bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
 
 bool TilemapCanvas::onMouseWheel(const ayt::ui::UIMouseWheelEvent& event)
 {
+    if (!std::isfinite(event.mousePos.x)
+        || !std::isfinite(event.mousePos.y)
+        || !std::isfinite(event.deltaY)) return false;
     const float steps = -event.deltaY / 40.0f;
     _viewport.zoomAt(std::pow(1.1f, steps), localPoint(event.mousePos));
     updateHover(event.mousePos);

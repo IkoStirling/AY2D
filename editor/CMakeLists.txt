@@ -15,6 +15,7 @@ add_library(${AY2D_EDITOR_CORE} STATIC
 
 target_include_directories(${AY2D_EDITOR_CORE} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include
 )
 
 target_link_libraries(${AY2D_EDITOR_CORE} PUBLIC

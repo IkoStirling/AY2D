@@ -1,7 +1,9 @@
 #include <AY2DEditor/Viewport2DModel.h>
+#include <AY2D/TileMath.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ayt::ay2d::editor {
 
@@ -52,11 +54,13 @@ ayt::math::FVector2 Viewport2DModel::worldToScreen(
 TileCell Viewport2DModel::worldToCell(
     ayt::math::FVector2 world) const noexcept
 {
-    return {
-        static_cast<int32_t>(std::floor(
-            (world.x - _gridOrigin.x) / _gridSize.x)),
-        static_cast<int32_t>(std::floor(
-            (world.y - _gridOrigin.y) / _gridSize.y))};
+    TileCoord cell;
+    if (!ayt::ay2d::tryWorldToCell(world, _gridOrigin,
+                                   _gridSize.x, _gridSize.y, cell)) {
+        constexpr int32_t invalid = (std::numeric_limits<int32_t>::min)();
+        return {invalid, invalid};
+    }
+    return {cell.x, cell.y};
 }
 
 void Viewport2DModel::panPixels(float dx, float dy) noexcept

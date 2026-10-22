@@ -27,6 +27,8 @@ public:
         ayt::math::FVector2 screen) const noexcept;
     [[nodiscard]] ayt::math::FVector2 worldToScreen(
         ayt::math::FVector2 world) const noexcept;
+    // Invalid/non-finite or unrepresentable input returns (INT32_MIN,
+    // INT32_MIN), outside every editor document's nonnegative grid.
     [[nodiscard]] TileCell worldToCell(
         ayt::math::FVector2 world) const noexcept;
 

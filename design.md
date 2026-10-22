@@ -5885,4 +5885,22 @@ its own timing-contract alignment before this behavior reaches Scene playback.
 
 ---
 
+### 13.95 Checked standalone editor viewport picking (2026-10-22)
+
+The standalone editor's `Viewport2DModel::worldToCell` directly cast floored
+float coordinates to int32. Non-finite or out-of-range input made that cast
+undefined and could yield a valid row alongside an invalid column. It now
+reuses AY2D's checked, header-only `tryWorldToCell` math through a private
+include path (no new EditorCore runtime dependency), returning the pair
+`(INT32_MIN, INT32_MIN)` for invalid input. The editor canvas treats this
+pair as outside every nonnegative document and ignores it during active
+drags; mouse handlers also reject non-finite event positions before panning,
+painting or zooming. Valid negative coordinates and ordinary off-document
+drag clamping retain their previous behavior. A regression verifies the
+complete invalid pair for NaN and a huge finite world point and a valid
+displaced origin. The main AYEditor viewport has its own model and is not
+altered by this standalone-editor fix.
+
+---
+
 ### 13.X Future versions (template)

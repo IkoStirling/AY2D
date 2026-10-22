@@ -721,6 +721,23 @@ TEST_CASE(ViewportRoundTripPanAndAnchorZoom)
     CHECK_FLOAT_EQ(after.y, before.y, 1e-5f);
 }
 
+TEST_CASE(ViewportInvalidWorldPointDoesNotAliasDocumentCell)
+{
+    Viewport2DModel viewport;
+    viewport.setGrid(16.0f, 16.0f, {100.0f, 200.0f});
+    const int32_t invalid = (std::numeric_limits<int32_t>::min)();
+    const float nan = (std::numeric_limits<float>::quiet_NaN)();
+    const TileCell badNan = viewport.worldToCell({nan, 201.0f});
+    CHECK_INT_EQ(badNan.x, invalid);
+    CHECK_INT_EQ(badNan.y, invalid);
+    const TileCell tooFar = viewport.worldToCell({1.0e20f, 201.0f});
+    CHECK_INT_EQ(tooFar.x, invalid);
+    CHECK_INT_EQ(tooFar.y, invalid);
+    const TileCell origin = viewport.worldToCell({101.0f, 201.0f});
+    CHECK_INT_EQ(origin.x, 0);
+    CHECK_INT_EQ(origin.y, 0);
+}
+
 TEST_CASE(DocumentResizePreservesOverlapAndMetadata)
 {
     TilemapDocument document;
