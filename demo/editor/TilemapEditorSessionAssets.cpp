@@ -69,7 +69,7 @@ std::string resolvedAtlasSourcePath(const TilemapDocument& document,
 {
     std::filesystem::path path = std::filesystem::u8path(sourcePath);
     if (!path.is_relative() || document.path().empty()) {
-        return path.lexically_normal().string();
+        return pathPartUtf8(path.lexically_normal());
     }
     const std::filesystem::path documentPath =
         std::filesystem::u8path(document.path());
@@ -88,9 +88,10 @@ std::string resolvedAtlasSourcePath(const TilemapDocument& document,
     if (!assetRoot.empty()
         && std::filesystem::is_regular_file(assetRelative, error)
         && !error) {
-        return assetRelative.lexically_normal().string();
+        return pathPartUtf8(assetRelative.lexically_normal());
     }
-    return (documentPath.parent_path() / path).lexically_normal().string();
+    return pathPartUtf8(
+        (documentPath.parent_path() / path).lexically_normal());
 }
 
 } // namespace

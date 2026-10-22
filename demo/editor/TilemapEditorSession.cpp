@@ -1139,7 +1139,8 @@ bool TilemapEditorSession::open(const std::string& path)
     }
     syncAll();
     _canvas->frameDocument();
-    setStatus(L"Opened " + widenAscii(std::filesystem::path(path).filename().string()));
+    const auto name = std::filesystem::u8path(path).filename().generic_u8string();
+    setStatus(L"Opened " + wideUtf8({name.begin(), name.end()}));
     return true;
 }
 
@@ -1163,7 +1164,8 @@ bool TilemapEditorSession::saveAs(const std::string& path)
         return false;
     }
     syncAll();
-    setStatus(L"Saved " + widenAscii(std::filesystem::path(path).filename().string()));
+    const auto name = std::filesystem::u8path(path).filename().generic_u8string();
+    setStatus(L"Saved " + wideUtf8({name.begin(), name.end()}));
     return true;
 }
 
@@ -2166,8 +2168,9 @@ void TilemapEditorSession::refreshTitle()
     std::wstring title = L"AY2D Tilemap Editor";
     if (!_model.document().path().empty()) {
         title += L" — ";
-        title += widenAscii(std::filesystem::path(
-            _model.document().path()).filename().string());
+        const auto name = std::filesystem::u8path(
+            _model.document().path()).filename().generic_u8string();
+        title += wideUtf8({name.begin(), name.end()});
     }
     if (_model.dirty()) title += L" *";
     _titleUpdater(title);

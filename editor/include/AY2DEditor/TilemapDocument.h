@@ -198,7 +198,11 @@ public:
     // default tile and no terrain/shadow provenance. A zero or full-canvas
     // shift is rejected. Existing state remains intact on allocation failure.
     bool shift(int32_t deltaCols, int32_t deltaRows);
+    /// Load an AY author document from a UTF-8 filesystem path. Failure
+    /// leaves the current document unchanged.
     bool load(const std::string& path, std::string* error = nullptr);
+    /// Atomically save to a UTF-8 filesystem path. An empty path reuses the
+    /// last successful load/save destination.
     bool save(const std::string& path = {}, std::string* error = nullptr);
 
     [[nodiscard]] uint32_t cols() const noexcept { return _state.cols; }

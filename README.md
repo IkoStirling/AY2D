@@ -196,6 +196,17 @@ Tiled 单格翻转位因 AY 作者层尚无对应字段会被移除并提示。A
 cmake --build <build-dir> --target AY2D_Editor
 ```
 
+独立编辑器也可直接打开作者文件，适合从内容样本或资源管理器进入：
+
+```powershell
+<build-dir>/AYRuntime/AY2D/demo/AY2D_Editor.exe --open Samples/TilemapPipeline/Assets/harbor.aytilemap.json
+```
+
+路径可作为唯一位置参数传入；含空格的路径应加引号。Windows 中文路径按 UTF-8
+读取与原子保存，图集预览路径也从作者文件位置解析。未传路径仍打开空白编辑器，
+无效命令参数会在初始化图形窗口前显示用法。打开失败时编辑器保持运行并显示错误状态，
+不会替换当前文档。该入口只加载 AY 作者文档；Tiled `.tmj` 须走导入工作流。
+
 ## 引擎骨架选择
 
 - 正式运行时只使用 `AYEntity` 的 `TilemapComponent` / `SpriteComponent` /

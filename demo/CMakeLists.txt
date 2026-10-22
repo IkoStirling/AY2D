@@ -52,6 +52,7 @@ target_compile_definitions(AY2D_EngineDemo PRIVATE
 # seam, following AYUI_LayoutEditor/AudioEditor's standalone-first pattern.
 add_executable(AY2D_Editor WIN32
     editor/AY2D_Editor.cpp
+    editor/TilemapEditorStartup.h
     editor/TilemapCanvas.h
     editor/TilemapCanvas.cpp
     editor/TileAtlasImportPreview.h
@@ -78,7 +79,7 @@ target_link_libraries(AY2D_Editor PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(AY2D_Editor PRIVATE user32 gdi32 comdlg32)
+    target_link_libraries(AY2D_Editor PRIVATE user32 gdi32 comdlg32 shell32)
 endif()
 
 if(MSVC)

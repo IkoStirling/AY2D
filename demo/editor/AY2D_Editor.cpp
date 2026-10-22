@@ -10,6 +10,7 @@
 
 #include <Windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -17,6 +18,7 @@
 #include <stb_image.h>
 
 #include "TilemapEditorSession.h"
+#include "TilemapEditorStartup.h"
 #include "TilemapVisuals.h"
 
 #include <AYDevice/DeviceManager.h>
@@ -33,6 +35,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cmath>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -407,6 +410,22 @@ void resizeApp(AppState& state, int width, int height)
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
+    int argumentCount = 0;
+    LPWSTR* arguments = ::CommandLineToArgvW(
+        ::GetCommandLineW(), &argumentCount);
+    if (arguments == nullptr) return 2;
+    std::vector<std::wstring> startupArguments;
+    for (int index = 1; index < argumentCount; ++index)
+        startupArguments.emplace_back(arguments[index]);
+    ::LocalFree(arguments);
+    const auto startup = ayt::ay2d::editor::parseTilemapEditorStartup(
+        startupArguments);
+    if (!startup.error.empty()) {
+        ::MessageBoxW(nullptr, startup.error.c_str(),
+                      L"AY2D Tilemap Editor", MB_OK | MB_ICONERROR);
+        return 2;
+    }
+
     ayt::device::DeviceManager devices;
     ayt::device::DeviceConfig config{};
     config.window.title = "AY2D Tilemap Editor";
@@ -496,6 +515,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         renderer.shutdown();
         devices.shutdown();
         return 1;
+    }
+    if (!startup.documentPath.empty()) {
+        try {
+            session.open(wideToUtf8(startup.documentPath.c_str()));
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "[AY2D_Editor] document open exception: %s\n",
+                         error.what());
+            const std::wstring message = utf8ToWide(error.what());
+            ::MessageBoxW(hwnd, message.c_str(), L"Tilemap open failed",
+                          MB_OK | MB_ICONERROR);
+        }
     }
 
     AppState state{&ui, &renderer, &uiBackend};

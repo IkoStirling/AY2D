@@ -7,6 +7,7 @@
 #include <AYTest.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <string>
@@ -15,6 +16,30 @@
 using namespace ayt::ay2d::editor;
 
 TEST_SUITE(TilemapEditorCoreTests)
+
+TEST_CASE(AuthorDocumentRoundTripsThroughUnicodeDirectory)
+{
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::u8path(u8"ay2d_地图 含空格");
+    const fs::path file = folder / fs::u8path(u8"港口.aytilemap.json");
+    const auto encoded = file.generic_u8string();
+    const std::string path(encoded.begin(), encoded.end());
+    std::error_code ignored;
+    fs::create_directories(folder, ignored);
+    CHECK_FALSE(static_cast<bool>(ignored));
+
+    TilemapDocument document;
+    CHECK_TRUE(document.create(2u, 1u, 16u, 16u, 0u));
+    CHECK_TRUE(document.paint(1u, 0u, 7u));
+    CHECK_TRUE(document.save(path));
+    TilemapDocument loaded;
+    CHECK_TRUE(loaded.load(path));
+    CHECK_TRUE(loaded.path() == path);
+    CHECK_INT_EQ(loaded.tileAt(1, 0), 7u);
+
+    fs::remove(file, ignored);
+    fs::remove(folder, ignored);
+}
 
 TEST_CASE(AtlasTileSizeSuggestionPrefersCommonGridThenDocumentSize)
 {

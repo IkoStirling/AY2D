@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <new>
 #include <set>
@@ -25,7 +27,8 @@ void setError(std::string* error, const std::string& message)
 
 std::string documentName(const std::string& path)
 {
-    std::string name = std::filesystem::path(path).filename().string();
+    const auto encoded = std::filesystem::u8path(path).filename().generic_u8string();
+    std::string name(encoded.begin(), encoded.end());
     for (int i = 0; i < 2; ++i) {
         const size_t dot = name.find_last_of('.');
         if (dot == std::string::npos) {
@@ -1381,14 +1384,13 @@ void TilemapDocument::restore(const Snapshot& snapshot, bool dirty)
 
 bool TilemapDocument::load(const std::string& path, std::string* error)
 {
-    ayt::io::File file(path, ayt::io::File::Mode::Read);
-    if (!file.isOpen()) {
+    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
+    if (!file) {
         setError(error, "Could not open tilemap document.");
         return false;
     }
-    std::string source(file.size(), '\0');
-    if (!source.empty()
-        && file.read(source.data(), source.size()) != source.size()) {
+    const std::string source(std::istreambuf_iterator<char>{file}, {});
+    if (file.bad()) {
         setError(error, "Could not read tilemap document.");
         return false;
     }
@@ -1810,7 +1812,7 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
         root["animations"].push_back(std::move(entry));
     }
     const std::string serialized = root.dump(2) + "\n";
-    if (!ayt::io::File::atomicWrite(destination, serialized.data(),
+    if (!ayt::io::File::atomicWriteUtf8(destination, serialized.data(),
                                     serialized.size())) {
         setError(error, "Atomic tilemap save failed.");
         return false;

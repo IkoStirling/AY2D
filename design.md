@@ -2362,6 +2362,25 @@ the full `AY2D_Editor` target was rebuilt with the widget change.
 
 ---
 
+### 13.97 Standalone editor document launch (2026-10-22)
+
+The standalone editor accepts one AY author document path, either positionally
+or after `--open`. `CommandLineToArgvW` preserves Windows quoting and Unicode;
+the path is converted to UTF-8 at the existing `TilemapEditorSession::open`
+boundary after the UI session attaches. Author JSON reads from a UTF-8 decoded
+filesystem path and saves with AYIO's atomic UTF-8 path write. Atlas preview
+paths return UTF-8 bytes instead of locale-converted `path::string()`, and the
+title/status derive their Unicode names from the same path. Startup with no
+path retains the blank editor. Invalid argument shapes are rejected before
+device initialization, while a document load failure stays in the editor's
+status line and leaves the empty/current document intact. The private parser
+is shared with module-local tests for paths containing spaces and Unicode and
+malformed argument counts; an author-document round trip uses a Unicode path.
+This launch path does not import Tiled maps or change the recommended runtime
+tilemap API.
+
+---
+
 ### 13.X Future versions (template)
 
 ---
