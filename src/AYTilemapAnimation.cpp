@@ -1,6 +1,6 @@
 // AYTilemapAnimation.cpp — Phase 3B tick + resolve impl.
 //
-// design.md §7.2 + §9.4: integer-ms remainder accumulator. Each tick
+// design.md §7.2 + §9.4: integer-ms frame remainder and sub-ms tick carry. Each tick
 // walks animationTable once. Positive-duration entries sum a cycle and
 // walk at most one cycle after skipping complete loops; the historical
 // §11 Phase 3 timing budget has not been remeasured for this version.
@@ -43,34 +43,47 @@ void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept {
         if (!ensureStateSize(t.animationState, t.animationTable.size()))
             return;
         t.lastTickUs    = nowUs;
+        t.subMillisecondUs = 0;
         t.hasBeenTicked = true;
         return;
     }
 
+    if (nowUs < t.lastTickUs) {
+        t.lastTickUs = nowUs;
+        t.subMillisecondUs = 0;
+        return;
+    }
     // Subtract as unsigned only after the order check: a forward jump across
     // INT64_MIN..INT64_MAX is valid but signed subtraction would overflow.
-    const uint64_t deltaUs = nowUs >= t.lastTickUs
-        ? static_cast<uint64_t>(nowUs) - static_cast<uint64_t>(t.lastTickUs)
-        : 0u;
-    if (deltaUs == 0) {
-        t.lastTickUs = nowUs;
-        return;
-    }
-
-    // Integer-ms (design.md §7.2 lock — no float drift).
-    const uint64_t deltaMs = deltaUs / 1000u;
-    if (deltaMs == 0) {
-        t.lastTickUs = nowUs;
-        return;
-    }
+    const uint64_t deltaUs = static_cast<uint64_t>(nowUs)
+        - static_cast<uint64_t>(t.lastTickUs);
+    if (deltaUs == 0) return;
 
     const size_t n = t.animationTable.size();
     if (n == 0) {
         t.lastTickUs = nowUs;
-        return;                              // no animations registered
+        t.subMillisecondUs = 0;
+        return; // no animations registered: no pre-registration backlog
     }
+
+    // Carry microseconds across calls without overflowing even when the
+    // signed clock crosses INT64_MIN..INT64_MAX.
+    uint64_t deltaMs = deltaUs / 1000u;
+    uint32_t fractionalUs = static_cast<uint32_t>(deltaUs % 1000u)
+        + t.subMillisecondUs;
+    if (fractionalUs >= 1000u) {
+        ++deltaMs;
+        fractionalUs -= 1000u;
+    }
+    if (deltaMs == 0) {
+        t.lastTickUs = nowUs;
+        t.subMillisecondUs = static_cast<uint16_t>(fractionalUs);
+        return;
+    }
+
     if (!ensureStateSize(t.animationState, n)) return;
     t.lastTickUs = nowUs;
+    t.subMillisecondUs = static_cast<uint16_t>(fractionalUs);
 
     for (size_t i = 0; i < n; ++i) {
         const auto& frames = t.animationTable[i];

@@ -37,8 +37,8 @@ using TileAnimationTable = std::vector<std::vector<TileFrame>>;
 // Per-tile mutable animation state. Frame indices advance on every
 // tick; elapsedMs accumulates the integer-ms remainder so a frame
 // duration that does not divide the tick period evenly carries the
-// excess into the next tick (design.md §7.2 + §9.4 locks — no float
-// drift across long play sessions).
+// excess into the next tick. Tilemap also carries microseconds below
+// one millisecond across calls (design.md §7.2 + §9.4 — no float drift).
 struct TileAnimationState {
     std::vector<uint32_t> currentFrameIdx;  // index into the inner vec; 0 when no anim
     std::vector<uint32_t> elapsedMs;        // ms into the current frame

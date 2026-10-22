@@ -258,9 +258,11 @@ int main()
         return 27;
     }
     animated.animationTable.resize(2u);
+    ayt::ay2d::tickTilemapAnimation(animated, 600);
     allocationsBeforeFailure.store(1);
     ayt::ay2d::tickTilemapAnimation(animated, 10'000);
-    if (animated.lastTickUs != 0
+    if (animated.lastTickUs != 600
+        || animated.subMillisecondUs != 600u
         || animated.animationState.currentFrameIdx.size() != 1u
         || animated.animationState.elapsedMs.size() != 1u
         || animated.animationState.currentFrameIdx[0] != 0u) {
@@ -269,6 +271,7 @@ int main()
     }
     ayt::ay2d::tickTilemapAnimation(animated, 10'000);
     if (animated.lastTickUs != 10'000
+        || animated.subMillisecondUs != 0u
         || animated.animationState.currentFrameIdx.size() != 2u
         || animated.animationState.elapsedMs.size() != 2u
         || animated.animationState.currentFrameIdx[0] != 1u) {

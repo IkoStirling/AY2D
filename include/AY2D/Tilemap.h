@@ -79,9 +79,11 @@ struct Tilemap {
     // without advancing frames (no initial jump from a stale `now`).
     // Stored as raw us (int64_t) — the value-type `ayt::time::TimePoint`
     // is owned by the caller; this is the cache of the last tick's
-    // clock reading.
-    int64_t lastTickUs    = 0;
-    bool    hasBeenTicked = false;
+    // clock reading. The sub-millisecond carry keeps short ticks from
+    // losing time when frame durations are expressed in integer ms.
+    int64_t  lastTickUs         = 0;
+    uint16_t subMillisecondUs   = 0; // always in [0, 999]
+    bool     hasBeenTicked      = false;
 
     // P3I.1 / §13.20 / R3: the per-tile-id collision-flags table. Source of
     // truth = `.aytilemap` loader metadata (cross-module PR to AYResource,
@@ -312,17 +314,18 @@ struct Tilemap {
 // Behavior (design.md §7.2 + §9.4):
 //   * First call (`hasBeenTicked == false`) sets the baseline and
 //     returns without advancing frames (no initial jump).
-//   * Reversed clock (nowUs < lastTickUs) clamps delta to 0 (R-7
-//     spirit: never let time run backwards).
-//   * deltaMs == 0 is a no-op (no allocation, no walk).
+//   * Reversed clock (nowUs < lastTickUs) clamps delta to 0 and clears
+//     the sub-millisecond carry (R-7 spirit: no backward playback).
+//   * Sub-millisecond deltas carry across calls while animations are
+//     registered; deltaMs == 0 performs no allocation or table walk.
 //   * For each non-empty animation entry, accumulates the full
 //     64-bit millisecond delta. Positive-duration clips skip whole
 //     cycles, then walk at most one cycle; a zero-duration frame
 //     stops advancement and saturates its uint32 elapsed counter.
 //   * Animation state vectors lazily resize to the table extent
 //     (allocation only when a new higher tileId is registered).
-//     If either resize fails, vector lengths and the tick baseline
-//     stay unchanged so the next call may retry.
+//     If either resize fails, vector lengths, tick baseline and
+//     sub-millisecond carry stay unchanged so the next call may retry.
 void tickTilemapAnimation(Tilemap& t, int64_t nowUs) noexcept;
 
 // Phase 3B: resolve the live tile id under animation. Returns the

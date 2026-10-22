@@ -52,7 +52,7 @@ target_include_directories(${MODULE_NAME} PUBLIC
 # Tilemap is a public value type. Bump this whenever its object layout changes
 # so incremental builds recompile every consumer instead of retaining an old
 # inline special-member COMDAT from a partially rebuilt static-library graph.
-target_compile_definitions(${MODULE_NAME} PUBLIC AY2D_TILEMAP_LAYOUT_VERSION=2)
+target_compile_definitions(${MODULE_NAME} PUBLIC AY2D_TILEMAP_LAYOUT_VERSION=3)
 
 # Phase 2 keeps the AYFoundation PUBLIC dep list minimal:
 # AY2D's pure-CPU implementation is intentionally self-contained

@@ -336,11 +336,46 @@ TEST_SUITE(TilemapAnimationSuite)
                                    TileFrame{101, 10},
                                    TileFrame{102, 10}});
         tickTilemapAnimation(map, (std::numeric_limits<int64_t>::min)());
+        tickTilemapAnimation(map, (std::numeric_limits<int64_t>::min)() + 600);
+        CHECK_INT_EQ(map.subMillisecondUs, 600u);
         tickTilemapAnimation(map, (std::numeric_limits<int64_t>::max)());
         // UINT64_MAX microseconds contains 18,446,744,073,709,551 ms;
         // modulo the 30 ms cycle leaves 21 ms.
         CHECK_INT_EQ(map.animationState.currentFrameIdx[0], 2u);
         CHECK_INT_EQ(map.animationState.elapsedMs[0], 1u);
+        CHECK_INT_EQ(map.subMillisecondUs, 615u);
+    }
+
+    TEST_CASE(SubMillisecondTicksAccumulateAcrossCalls)
+    {
+        Tilemap map;
+        setAnimationEntry(map, 0, {TileFrame{100, 1},
+                                   TileFrame{101, 1}});
+        tickTilemapAnimation(map, 0);
+        tickTilemapAnimation(map, 600);
+        CHECK_INT_EQ(resolveAnimatedTileId(map, 0), 100u);
+        CHECK_INT_EQ(map.subMillisecondUs, 600u);
+        tickTilemapAnimation(map, 1'200);
+        CHECK_INT_EQ(resolveAnimatedTileId(map, 0), 101u);
+        CHECK_INT_EQ(map.animationState.elapsedMs[0], 0u);
+        CHECK_INT_EQ(map.subMillisecondUs, 200u);
+
+        tickTilemapAnimation(map, -100);
+        CHECK_INT_EQ(map.subMillisecondUs, 0u);
+        tickTilemapAnimation(map, 400);
+        CHECK_INT_EQ(resolveAnimatedTileId(map, 0), 101u);
+        tickTilemapAnimation(map, 900);
+        CHECK_INT_EQ(resolveAnimatedTileId(map, 0), 100u);
+
+        Tilemap many;
+        setAnimationEntry(many, 0, {TileFrame{200, 1'000},
+                                    TileFrame{201, 1'000}});
+        tickTilemapAnimation(many, 0);
+        for (int64_t i = 1; i <= 60; ++i)
+            tickTilemapAnimation(many, i * 16'666);
+        CHECK_INT_EQ(many.animationState.elapsedMs[0], 999u);
+        CHECK_INT_EQ(resolveAnimatedTileId(many, 0), 200u);
+        CHECK_INT_EQ(many.subMillisecondUs, 960u);
     }
 
     TEST_CASE(ZeroDurationFrameStopsAfterLargeTimeJump)

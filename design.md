@@ -5867,4 +5867,22 @@ mutation counters, valid origin access and the checked helper's output rule.
 
 ---
 
+### 13.94 Sub-millisecond animation tick carry (2026-10-22)
+
+The CPU animation tick previously divided each microsecond delta by 1000 and
+then moved `lastTickUs` to the current clock value. Every remainder below one
+millisecond was discarded: 60 calls spaced 16,666 us advanced only 960 ms
+instead of the elapsed 999 ms. Tilemap now keeps a `subMillisecondUs` carry in
+the range [0, 999] and combines it with the next forward delta using a
+quotient plus remainder, avoiding overflow across the signed clock extremes.
+The first tick and backward clock reset this carry; an empty animation table
+does not accumulate pre-registration time. If lazy animation-state growth
+fails, the carry and clock baseline remain unchanged for retry. This changes
+the public Tilemap object layout, so `AY2D_TILEMAP_LAYOUT_VERSION` moves to 3.
+Tests cover repeated 600 us and 16,666 us calls, backward-clock reset and
+allocation failure retry. AYEntity's production animation mirror still needs
+its own timing-contract alignment before this behavior reaches Scene playback.
+
+---
+
 ### 13.X Future versions (template)
