@@ -2350,12 +2350,12 @@ author reopen, Tiled reimport, Cook and the production Scene lane.
 integer number of milliseconds before adding it to the preview clock. Sixty
 frames of 16.666 ms therefore advanced only 960 ms instead of 999.96 ms,
 making the authoring preview run visibly slow relative to the Scene clock.
-The private `TilemapPreviewClock` now retains sub-millisecond time across UI
+The shared `AY2DEditor/TilemapPreviewClock.h` helper now retains sub-millisecond time across UI
 frames; disabled preview calls do not advance or discard that remainder.
 Non-finite or nonpositive `dt` is ignored, and an extreme duration saturates
 instead of wrapping the elapsed counter. The canvas requests a redraw only
 when a whole preview millisecond advances. This changes only the independent
-editor preview; the saved animation durations, AY2D CPU `Tilemap` state and
+editor preview. Both the standalone editor and main AYEditor canvas use it; the saved animation durations, AY2D CPU `Tilemap` state and
 AYEntity runtime animation implementation remain separate. Three module
 tests cover fractional steps, a 60-frame sequence and invalid/huge durations;
 the full `AY2D_Editor` target was rebuilt with the widget change.

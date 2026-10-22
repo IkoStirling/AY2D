@@ -6,9 +6,10 @@
 
 namespace ayt::ay2d::editor {
 
-// Keeps sub-millisecond editor-frame time until it reaches a whole millisecond.
-// The author model consumes elapsed milliseconds, so this clock belongs to the
-// preview widget and does not change the saved map or runtime animation table.
+/// Keeps sub-millisecond editor-frame time until it reaches a whole millisecond.
+/// Shared by AY2D's standalone tilemap editor and AYEditor's tilemap canvas.
+/// The author model consumes elapsed milliseconds; this preview-only clock does
+/// not change the saved map or the runtime animation table.
 class TilemapPreviewClock {
 public:
     [[nodiscard]] uint64_t elapsedMs() const noexcept { return _elapsedMs; }

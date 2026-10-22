@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TilemapPreviewClock.h"
+#include <AY2DEditor/TilemapPreviewClock.h>
 
 #include <AY2DEditor/TilemapEditorModel.h>
 #include <AY2DEditor/Viewport2DModel.h>

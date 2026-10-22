@@ -266,3 +266,9 @@ sim.submit(std::move(input));
 `advance()` 才推进。AYEntity 已由 DET-04 提供 Sim/Bridge/Present 分轨和
 固定平移到表现变换的插值桥；网络传输、重发、输入预测和 rollback/Replay
 仍由后续 DET-05–06 集成层负责，不嵌入 AY2D。
+
+## Tilemap 编辑器预览时钟
+
+独立 Tilemap 编辑器与主 AYEditor 的 Tilemap 画布共用
+`AY2DEditor/TilemapPreviewClock.h`。它累计 UI 帧的不足 1 毫秒余量，暂停时不推进，
+避免 60 Hz 预览每帧截断导致的动画变慢；不修改地图保存格式或 Scene 动画时间。

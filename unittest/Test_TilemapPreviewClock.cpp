@@ -1,6 +1,6 @@
 #include <AYTest.h>
 
-#include "../demo/editor/TilemapPreviewClock.h"
+#include <AY2DEditor/TilemapPreviewClock.h>
 
 #include <limits>
 
