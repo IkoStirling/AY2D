@@ -726,7 +726,10 @@ std::string relativeImagePath(const TilemapDocument& document,
     std::error_code error;
     const std::filesystem::path relative = std::filesystem::relative(
         source, mapPath.parent_path(), error);
-    return error ? source.generic_string() : relative.generic_string();
+    // Windows cannot express a path relative to another drive. Some STL
+    // implementations report an empty path with no error in that case.
+    return error || relative.empty()
+        ? source.generic_string() : relative.generic_string();
 }
 
 } // namespace

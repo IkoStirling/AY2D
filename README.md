@@ -189,7 +189,8 @@ Tiled 单格翻转位因 AY 作者层尚无对应字段会被移除并提示。A
 定义是编辑器元数据，导出时会保留已解析的 Tile 结果并给出提示。zstd 图层压缩、
 负坐标 chunks 仍不支持。Tiled JSON/TSX 图片集合导入保留分图路径、局部 ID、
 源矩形和动画；AY Regions 导出为一个图片集合 tileset 时会重排原分组和局部 ID，
-保持地图引用，超出该集合的动画帧会提示并省略。
+保持地图引用，超出该集合的动画帧会提示并省略。导出图片路径优先相对目标地图；
+源图与目标地图分属不同 Windows 盘符时保留绝对路径，避免写出空图片路径。
 
 ```powershell
 cmake --build <build-dir> --target AY2D_Editor

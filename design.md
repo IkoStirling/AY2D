@@ -2329,6 +2329,21 @@ against destination neighbors only when painted. The preview is read-only.
 
 ---
 
+### 13.97 Tiled image paths across Windows volumes (2026-10-22)
+
+The harbor content sample exercised Tiled export from an AY author document
+whose atlas images were on `D:` while the export map was under the user's
+temporary directory on `C:`. `std::filesystem::relative` returned an empty
+path without setting an error, and the exporter wrote empty `image` values
+for both Grid and Regions tilesets. Reimport rejected the Regions entries.
+`relativeImagePath` now retains the absolute source path when relative path
+calculation fails or returns empty. Same-volume export still emits a relative
+path. A Windows-only module regression pins the cross-volume Regions case;
+the root `Samples/TilemapPipeline` exercise covers both atlas layouts,
+author reopen, Tiled reimport, Cook and the production Scene lane.
+
+---
+
 ### 13.X Future versions (template)
 
 ---

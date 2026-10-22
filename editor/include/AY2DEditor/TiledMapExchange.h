@@ -46,6 +46,8 @@ bool importTiledTilesetAssets(const std::string& path,
  * Export supported authoring fields as finite Tiled JSON array layers.
  * Regions atlas tiles become one image-collection tileset with normalized
  * local IDs and source rectangles; Grid atlases remain grid tilesets.
+ * Image paths are relative to the export map when possible; cross-volume
+ * sources keep an absolute path so the exported map remains importable.
  * AY Terrain/Stamp authoring data is retained in versioned custom map and
  * layer properties while ordinary Tiled tile arrays show resolved art.
  */

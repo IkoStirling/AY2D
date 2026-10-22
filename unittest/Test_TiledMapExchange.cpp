@@ -308,6 +308,40 @@ TEST_CASE(GridAndCollectionShareMapAndRepeatedCollectionImage)
     std::remove(kMapPath);
 }
 
+#ifdef _WIN32
+TEST_CASE(CrossVolumeCollectionExportKeepsAbsoluteImagePath)
+{
+    const char* path = "ay2d_cross_volume_collection.tmj";
+    const char currentDrive = std::filesystem::absolute(path)
+        .root_name().string().front();
+    const char otherDrive = currentDrive == 'Z' || currentDrive == 'z'
+        ? 'Y' : 'Z';
+    const std::string imagePath = std::string(1u, otherDrive)
+        + ":/ay2d_cross_volume_collection.png";
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(1u, 1u, 16u, 16u));
+    TileAtlasSource source;
+    source.atlasId = 9u;
+    source.name = "cross-volume";
+    source.sourcePath = imagePath;
+    source.imageWidth = 16u;
+    source.imageHeight = 16u;
+    source.layout = TileAtlasLayout::Regions;
+    CHECK_TRUE(model.importTileAtlas(source, "Tiles", {
+        {9u, "Cross-volume tile", 0u, 0u, 16u, 16u, 0u}}));
+    CHECK_TRUE(model.document().paint(0u, 0u, 9u));
+
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK_TRUE(model.exportTiledMap(path, &warnings, &error));
+    std::ifstream exportedFile(path, std::ios::binary);
+    const nlohmann::json exported = nlohmann::json::parse(exportedFile);
+    const auto& tile = exported.at("tilesets").at(0).at("tiles").at(0);
+    CHECK_TRUE(tile.at("image").get<std::string>() == imagePath);
+    std::remove(path);
+}
+#endif
+
 TEST_CASE(InvalidImageCollectionKeepsExistingDocument)
 {
     TilemapEditorModel model;
