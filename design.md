@@ -2381,6 +2381,38 @@ tilemap API.
 
 ---
 
+### 13.97 Fixed-step authored action clips (2026-10-24)
+
+`ActionLibrary2D` holds bounded, named, ordered frame tracks. A frame's tick
+duration, UV, entry-event IDs, hit boxes, hurt boxes, invulnerability intent
+and cancellation window are authored together. The separate editor core reads
+and writes version 1 JSON without introducing JSON into the CPU runtime.
+Validation rejects malformed geometry, duplicate names and excessive tracks.
+Runtime construction caches this validation so stepping does not rescan every
+authored frame on every tick.
+The library is immutable for the lifetime of an `ActionRuntime2D`; its clip
+indices are part of the restorable state.
+
+`ActionRuntime2D` takes one consecutive tick at a time. It advances frame
+boundaries before accepting that tick's input edge, so a newly cancelable
+frame can accept a buffered request immediately. A request on a busy frame
+replaces the single pending slot and expires after the configured buffer
+window. Entry events fire once on entry, including a loop wrap. A loop wrap
+or accepted new action begins a new hit cycle. Already-hit target IDs stay
+sorted and prevent repeated hits until that boundary. Target IDs and world
+hurt boxes are supplied by the caller in ascending ID order. Box ownership,
+team filtering, damage and physical motion belong to the gameplay/physics
+adapter; runtime input and hit results do not mutate those systems. The step
+also exposes transformed hit/hurt boxes for diagnostics and consumers; each
+active hit box is transformed once per tick before target overlap checks.
+
+The Sprite adapter copies only UV and horizontal facing from a completed
+step. It must not race SpriteAnimationSystem as another UV writer. Floating
+point boxes and the simple state copy are ordinary fixed-step behavior;
+existing `DeterministicAttack2D` wire/profile, checkpoint and rollback are
+unchanged. Joining this action track to that deterministic authority requires
+a separately versioned policy/wire integration and replay tests.
+
 ### 13.X Future versions (template)
 
 ### 13.98 Seeded bounded room assembly (2026-10-24)

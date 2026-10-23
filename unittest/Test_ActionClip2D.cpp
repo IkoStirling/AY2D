@@ -1,0 +1,153 @@
+#include <AY2D/ActionClip2D.h>
+#include <AY2DEditor/ActionClipDocument2D.h>
+#include <AYTest.h>
+
+using namespace ayt::ay2d;
+
+namespace {
+ActionLibrary2D library() {
+    ActionFrame2D windup;
+    windup.durationTicks = 2;
+    windup.enterEvents = {11};
+    windup.hurtBoxes = {{-0.2f, -0.5f, 0.2f, 0.5f}};
+    ActionFrame2D strike;
+    strike.durationTicks = 2;
+    strike.uv = {0.5f, 0.0f, 1.0f, 0.5f};
+    strike.enterEvents = {12};
+    strike.hitBoxes = {{0.2f, -0.2f, 1.0f, 0.2f}};
+    strike.cancelable = true;
+    ActionFrame2D idle;
+    idle.durationTicks = 1;
+    return {{{"slash", {windup, strike}, false}, {"idle", {idle}, true}}};
+}
+}
+
+TEST_SUITE(ActionClip2DTests)
+TEST_CASE(FrameEdgesHitsAndDedupe) {
+    auto clips = library();
+    ActionRuntime2D runtime(clips);
+    const std::vector<ActionTarget2D> targets{{7, {{10.3f, -0.2f, 10.8f, 0.2f}}, true}};
+    ActionStep2D step;
+    CHECK(runtime.step(0, {"slash", true}, 10.0f, 0.0f, targets, step));
+    CHECK_INT_EQ(0u, step.frame);
+    CHECK_INT_EQ(1u, step.enterEvents.size());
+    CHECK_INT_EQ(0u, step.hits.size());
+    CHECK(runtime.step(1, {}, 10.0f, 0.0f, targets, step));
+    CHECK_INT_EQ(0u, step.enterEvents.size());
+    CHECK(runtime.step(2, {}, 10.0f, 0.0f, targets, step));
+    CHECK_INT_EQ(1u, step.frame);
+    CHECK_INT_EQ(12u, step.enterEvents.front());
+    CHECK_INT_EQ(1u, step.hits.size());
+    CHECK_INT_EQ(7u, step.hits.front().target);
+    CHECK(runtime.step(3, {}, 10.0f, 0.0f, targets, step));
+    CHECK_INT_EQ(0u, step.hits.size());
+    CHECK(runtime.step(4, {}, 10.0f, 0.0f, targets, step));
+    CHECK(!step.active);
+}
+
+TEST_CASE(BufferCancelAndRestore) {
+    auto clips = library();
+    ActionRuntime2D runtime(clips, 3);
+    ActionStep2D step;
+    CHECK(runtime.step(0, {"slash", false}, 0.0f, 0.0f, {}, step));
+    CHECK(runtime.step(1, {"idle", false}, 0.0f, 0.0f, {}, step));
+    CHECK_INT_EQ(0u, step.frame);
+    const auto saved = runtime.state();
+    ActionRuntime2D resumed(clips, 3);
+    CHECK(resumed.restore(saved));
+    CHECK(resumed.step(2, {}, 0.0f, 0.0f, {}, step));
+    CHECK(step.clip == "idle");
+    CHECK(!step.facingRight);
+    CHECK(!resumed.step(4, {}, 0.0f, 0.0f, {}, step));
+    CHECK_INT_EQ(3u, resumed.state().nextTick);
+}
+
+TEST_CASE(LeftFacingMirrorsAndRejectsInvalidTargetWithoutMutation) {
+    auto clips = library();
+    ActionRuntime2D runtime(clips);
+    ActionStep2D step;
+    const std::vector<ActionTarget2D> targets{{9, {{-0.8f, -0.1f, -0.3f, 0.1f}}, true}};
+    CHECK(runtime.step(0, {"slash", false}, 0.0f, 0.0f, targets, step));
+    CHECK(!runtime.step(1, {}, 0.0f, 0.0f, {{9, {}}, {9, {}}}, step));
+    CHECK_INT_EQ(1u, runtime.state().nextTick);
+    CHECK(runtime.step(1, {}, 0.0f, 0.0f, targets, step));
+    CHECK(runtime.step(2, {}, 0.0f, 0.0f, targets, step));
+    CHECK_INT_EQ(1u, step.hits.size());
+    CHECK(step.worldHitBoxes.front().minX == -1.0f);
+    CHECK(step.worldHitBoxes.front().maxX == -0.2f);
+}
+
+TEST_CASE(DodgeInvulnerabilityWindowAndCancelableRecovery) {
+    auto clips = library();
+    ActionFrame2D evade;
+    evade.durationTicks = 2;
+    evade.invulnerable = true;
+    evade.enterEvents = {21};
+    ActionFrame2D recovery;
+    recovery.durationTicks = 1;
+    recovery.cancelable = true;
+    clips.clips.push_back({"dodge", {evade, recovery}, false});
+    ActionRuntime2D runtime(clips);
+    ActionStep2D step;
+    CHECK(runtime.step(0, {"dodge", true}, 0.0f, 0.0f, {}, step));
+    CHECK(step.invulnerable);
+    CHECK_INT_EQ(21u, step.enterEvents.front());
+    CHECK(runtime.step(1, {"slash", true}, 0.0f, 0.0f, {}, step));
+    CHECK(step.invulnerable);
+    CHECK(runtime.step(2, {}, 0.0f, 0.0f, {}, step));
+    CHECK(step.clip == "slash");
+    CHECK(!step.invulnerable);
+}
+
+TEST_CASE(BufferedRequestExpiresAndSameTickCancelStartsFreshCycle) {
+    auto clips = library();
+    clips.clips[0].frames[0].durationTicks = 3;
+    ActionRuntime2D runtime(clips, 1);
+    ActionStep2D step;
+    CHECK(runtime.step(0, {"slash", true}, 0.0f, 0.0f, {}, step));
+    CHECK(runtime.step(1, {"idle", true}, 0.0f, 0.0f, {}, step));
+    CHECK(runtime.step(2, {}, 0.0f, 0.0f, {}, step));
+    CHECK(step.clip == "slash");
+    CHECK_INT_EQ(0u, step.frame);
+    CHECK(runtime.step(3, {"idle", true}, 0.0f, 0.0f, {}, step));
+    CHECK(step.clip == "idle");
+    CHECK_INT_EQ(2u, step.cycle);
+}
+
+TEST_CASE(LoopStartsNewHitCycleAndRestoreRejectsMalformedState) {
+    ActionFrame2D contact;
+    contact.durationTicks = 1;
+    contact.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"loop", {contact}, true}}};
+    ActionRuntime2D runtime(clips);
+    ActionStep2D step;
+    const std::vector<ActionTarget2D> targets{{1, {{0.2f, 0.2f, 0.8f, 0.8f}}, true}};
+    CHECK(runtime.step(0, {"loop", true}, 0.0f, 0.0f, targets, step));
+    CHECK_INT_EQ(1u, step.hits.size());
+    const auto state = runtime.state();
+    CHECK(runtime.step(1, {}, 0.0f, 0.0f, targets, step));
+    CHECK_INT_EQ(1u, step.hits.size());
+    CHECK_INT_EQ(2u, step.cycle);
+    auto malformed = state;
+    malformed.hitTargets = {2, 1};
+    CHECK(!runtime.restore(malformed));
+    CHECK_INT_EQ(2u, runtime.state().nextTick);
+    CHECK(runtime.restore(state));
+    CHECK_INT_EQ(1u, runtime.state().nextTick);
+}
+
+TEST_CASE(DocumentRoundTripAndInvalidInputAreTransactional) {
+    auto clips = library();
+    std::string json, error;
+    CHECK(ayt::ay2d::editor::saveActionClipDocument2D(clips, json, error));
+    ActionLibrary2D loaded;
+    CHECK(ayt::ay2d::editor::loadActionClipDocument2D(json, loaded, error));
+    CHECK(loaded.valid());
+    CHECK_INT_EQ(2u, loaded.clips.size());
+    CHECK_INT_EQ(2u, loaded.clips[0].frames[1].durationTicks);
+    CHECK(!ayt::ay2d::editor::loadActionClipDocument2D("{\"version\":2,\"clips\":[]}", loaded, error));
+    CHECK_INT_EQ(2u, loaded.clips.size());
+    loaded.clips[0].frames[0].durationTicks = 0;
+    CHECK(!ayt::ay2d::editor::saveActionClipDocument2D(loaded, json, error));
+}
+TEST_SUITE_END

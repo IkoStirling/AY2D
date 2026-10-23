@@ -18,6 +18,7 @@ set(MODULE_NAME AY2D)
 # through AY2D's PUBLIC include path.
 set(SRC_FILES
     src/AYRoomAssembly2D.cpp           # bounded seeded room graph and tilemap handoff
+    src/AYActionClip2D.cpp             # fixed-step authored 2D action clips
     src/AYTilemap.cpp                    # loadChunkFromSource + chunk-width-mismatch guard
     src/AYInMemoryTilemapChunkSource.cpp # LRU cache + put/get/cancel/evict
     src/AYWorld2D.cpp                    # addTilemap / removeTilemap / swapTilemap + resourceEpoch

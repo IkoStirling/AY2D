@@ -1,0 +1,118 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ayt::ay2d {
+
+/// Local-space box. The owner origin is translated into world space; facing
+/// left reflects X around that origin. This is authored action geometry, not a
+/// Box2D body or a second writer of the owner's physics pose.
+struct ActionBox2D {
+    float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
+};
+
+struct ActionFrame2D {
+    // Top-left-origin texture UVs, matching SpriteComponent::sourceRect.
+    ActionBox2D uv{0.0f, 0.0f, 1.0f, 1.0f};
+    std::uint32_t durationTicks = 1;
+    std::vector<std::uint32_t> enterEvents;
+    std::vector<ActionBox2D> hitBoxes;
+    std::vector<ActionBox2D> hurtBoxes;
+    bool invulnerable = false;
+    bool cancelable = false;
+};
+
+/// Bounded authored clip. Frame durations, event edges and boxes share the
+/// same fixed-tick clock; presentation reads the resulting frame and never
+/// advances the authoritative action clock itself.
+struct ActionClip2D {
+    std::string name;
+    std::vector<ActionFrame2D> frames;
+    bool loop = false;
+};
+
+struct ActionLibrary2D {
+    std::vector<ActionClip2D> clips;
+
+    [[nodiscard]] bool valid() const noexcept;
+    [[nodiscard]] std::uint32_t find(const std::string& name) const noexcept;
+};
+
+inline constexpr std::uint32_t kInvalidActionClip2D = UINT32_MAX;
+
+struct ActionTarget2D {
+    std::uint64_t id = 0;
+    std::vector<ActionBox2D> worldHurtBoxes;
+    bool eligible = true;
+};
+
+/// A request is a one-tick edge. An empty name submits no new request.
+struct ActionInput2D {
+    std::string requestedClip;
+    bool facingRight = true;
+};
+
+struct ActionHit2D {
+    std::uint64_t target = 0;
+    std::uint32_t hitBox = 0;
+};
+
+struct ActionStep2D {
+    bool active = false;
+    std::string clip;
+    std::uint32_t frame = 0;
+    std::uint64_t cycle = 0;
+    bool facingRight = true;
+    bool invulnerable = false;
+    ActionBox2D uv;
+    std::vector<ActionBox2D> worldHitBoxes;
+    std::vector<ActionBox2D> worldHurtBoxes;
+    std::vector<std::uint32_t> enterEvents;
+    std::vector<ActionHit2D> hits;
+};
+
+/// Copyable authority state for explicit save/replay integration. The caller
+/// owns the action library and must restore against the same authored content.
+struct ActionState2D {
+    std::uint64_t nextTick = 0;
+    std::uint64_t cycle = 0;
+    std::uint32_t activeClip = kInvalidActionClip2D;
+    std::uint32_t frame = 0;
+    std::uint32_t elapsedInFrame = 0;
+    bool facingRight = true;
+    std::uint32_t pendingClip = kInvalidActionClip2D;
+    bool pendingFacingRight = true;
+    std::uint64_t pendingExpiresBefore = 0;
+    std::vector<std::uint64_t> hitTargets;
+};
+
+/// Ordinary fixed-step action authority. It accepts already-resolved target
+/// hurt boxes, emits at-most-once hits per target per action cycle, and never
+/// changes HP, Box2D bodies or SpriteComponent. Combat and physics adapters
+/// own those effects. This is not a deterministic Session/rollback adapter.
+/// The referenced library must outlive the runtime and remain immutable.
+class ActionRuntime2D {
+public:
+    explicit ActionRuntime2D(const ActionLibrary2D& library,
+                             std::uint32_t inputBufferTicks = 3);
+
+    /// Advance one consecutive tick. Invalid clips, duplicate target IDs and
+    /// nonconsecutive ticks are rejected without changing the current state.
+    [[nodiscard]] bool step(std::uint64_t tick, const ActionInput2D& input,
+                            float ownerX, float ownerY,
+                            const std::vector<ActionTarget2D>& targets,
+                            ActionStep2D& out);
+    [[nodiscard]] const ActionState2D& state() const noexcept { return state_; }
+    [[nodiscard]] bool restore(const ActionState2D& state);
+    void reset() noexcept { state_ = {}; }
+
+private:
+    const ActionLibrary2D* library_ = nullptr;
+    bool libraryValid_ = false;
+    std::uint32_t bufferTicks_ = 0;
+    ActionState2D state_;
+};
+
+} // namespace ayt::ay2d

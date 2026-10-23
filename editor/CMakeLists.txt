@@ -5,6 +5,7 @@ find_package(pugixml CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
 
 add_library(${AY2D_EDITOR_CORE} STATIC
+    src/ActionClipDocument2D.cpp
     src/SpriteAnimationAuthoringModel.cpp
     src/TileAtlasImportModel.cpp
     src/TilemapDocument.cpp
@@ -19,6 +20,7 @@ target_include_directories(${AY2D_EDITOR_CORE} PUBLIC
 )
 
 target_link_libraries(${AY2D_EDITOR_CORE} PUBLIC
+    AY2D
     AYMath
     PRIVATE
     AYIO

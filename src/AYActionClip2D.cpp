@@ -1,0 +1,220 @@
+#include "AY2D/ActionClip2D.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <utility>
+
+namespace ayt::ay2d {
+namespace {
+
+bool finiteBox(const ActionBox2D& box) noexcept {
+    return std::isfinite(box.minX) && std::isfinite(box.minY)
+        && std::isfinite(box.maxX) && std::isfinite(box.maxY)
+        && box.minX < box.maxX && box.minY < box.maxY;
+}
+
+bool validUv(const ActionBox2D& uv) noexcept {
+    return finiteBox(uv) && uv.minX >= 0.0f && uv.minY >= 0.0f
+        && uv.maxX <= 1.0f && uv.maxY <= 1.0f;
+}
+
+bool overlaps(const ActionBox2D& a, const ActionBox2D& b) noexcept {
+    return a.minX < b.maxX && b.minX < a.maxX
+        && a.minY < b.maxY && b.minY < a.maxY;
+}
+
+ActionBox2D worldBox(const ActionBox2D& box, float x, float y, bool right) noexcept {
+    const float minX = right ? box.minX : -box.maxX;
+    const float maxX = right ? box.maxX : -box.minX;
+    return {x + minX, y + box.minY, x + maxX, y + box.maxY};
+}
+
+bool sortedUnique(const std::vector<std::uint64_t>& ids) noexcept {
+    return std::adjacent_find(ids.begin(), ids.end(), std::greater_equal<std::uint64_t>()) == ids.end();
+}
+
+} // namespace
+
+bool ActionLibrary2D::valid() const noexcept {
+    if (clips.empty() || clips.size() > 64) return false;
+    for (std::size_t ci = 0; ci < clips.size(); ++ci) {
+        const auto& clip = clips[ci];
+        if (clip.name.empty() || clip.name.size() > 64 || clip.frames.empty()
+            || clip.frames.size() > 256) return false;
+        for (std::size_t previous = 0; previous < ci; ++previous) {
+            if (clips[previous].name == clip.name) return false;
+        }
+        std::uint64_t totalTicks = 0;
+        for (const auto& frame : clip.frames) {
+            totalTicks += frame.durationTicks;
+            if (frame.durationTicks == 0 || totalTicks > 65535 || !validUv(frame.uv)
+                || frame.enterEvents.size() > 32 || frame.hitBoxes.size() > 32
+                || frame.hurtBoxes.size() > 32) return false;
+            for (const auto event : frame.enterEvents) if (event == 0) return false;
+            for (const auto& box : frame.hitBoxes) if (!finiteBox(box)) return false;
+            for (const auto& box : frame.hurtBoxes) if (!finiteBox(box)) return false;
+        }
+    }
+    return true;
+}
+
+std::uint32_t ActionLibrary2D::find(const std::string& name) const noexcept {
+    for (std::uint32_t i = 0; i < clips.size(); ++i) {
+        if (clips[i].name == name) return i;
+    }
+    return kInvalidActionClip2D;
+}
+
+ActionRuntime2D::ActionRuntime2D(const ActionLibrary2D& library,
+                                 std::uint32_t inputBufferTicks)
+    : library_(&library), libraryValid_(library.valid()), bufferTicks_(inputBufferTicks) {}
+
+bool ActionRuntime2D::restore(const ActionState2D& restored) {
+    if (!libraryValid_ || restored.nextTick == UINT64_MAX
+        || restored.cycle == UINT64_MAX || restored.hitTargets.size() > 4096
+        || !sortedUnique(restored.hitTargets)
+        || (!restored.hitTargets.empty() && restored.hitTargets.front() == 0)) return false;
+    if (restored.activeClip == kInvalidActionClip2D) {
+        if (restored.frame != 0 || restored.elapsedInFrame != 0
+            || !restored.hitTargets.empty()) return false;
+    } else {
+        if (restored.activeClip >= library_->clips.size()) return false;
+        const auto& frames = library_->clips[restored.activeClip].frames;
+        if (restored.frame >= frames.size()
+            || restored.elapsedInFrame > frames[restored.frame].durationTicks) return false;
+    }
+    if (restored.pendingClip != kInvalidActionClip2D
+        && restored.pendingClip >= library_->clips.size()) return false;
+    if (restored.pendingClip == kInvalidActionClip2D
+        && restored.pendingExpiresBefore != 0) return false;
+    state_ = restored;
+    return true;
+}
+
+bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
+                           float ownerX, float ownerY,
+                           const std::vector<ActionTarget2D>& targets,
+                           ActionStep2D& out) {
+    if (!libraryValid_ || tick != state_.nextTick
+        || tick == UINT64_MAX || targets.size() > 4096
+        || !std::isfinite(ownerX) || !std::isfinite(ownerY)) return false;
+    const auto requested = input.requestedClip.empty()
+        ? kInvalidActionClip2D : library_->find(input.requestedClip);
+    if (!input.requestedClip.empty() && requested == kInvalidActionClip2D) return false;
+    std::uint64_t previousId = 0;
+    for (const auto& target : targets) {
+        if (target.id <= previousId || target.worldHurtBoxes.size() > 32) return false;
+        previousId = target.id;
+        for (const auto& box : target.worldHurtBoxes) if (!finiteBox(box)) return false;
+    }
+
+    ActionState2D next = state_;
+    ActionStep2D result;
+    bool entered = false;
+    if (next.pendingClip != kInvalidActionClip2D && tick >= next.pendingExpiresBefore) {
+        next.pendingClip = kInvalidActionClip2D;
+        next.pendingFacingRight = true;
+        next.pendingExpiresBefore = 0;
+    }
+    if (next.activeClip != kInvalidActionClip2D) {
+        const auto& clip = library_->clips[next.activeClip];
+        if (next.elapsedInFrame >= clip.frames[next.frame].durationTicks) {
+            next.elapsedInFrame = 0;
+            ++next.frame;
+            entered = true;
+            if (next.frame >= clip.frames.size()) {
+                if (clip.loop) {
+                    next.frame = 0;
+                    if (next.cycle == UINT64_MAX - 1) return false;
+                    ++next.cycle;
+                    next.hitTargets.clear();
+                } else {
+                    next.activeClip = kInvalidActionClip2D;
+                    next.frame = 0;
+                    entered = false;
+                    next.hitTargets.clear();
+                }
+            }
+        }
+    }
+    auto start = [&](std::uint32_t index, bool facingRight) {
+        if (next.cycle == UINT64_MAX - 1) return false;
+        next.activeClip = index;
+        next.frame = 0;
+        next.elapsedInFrame = 0;
+        next.facingRight = facingRight;
+        next.hitTargets.clear();
+        next.pendingClip = kInvalidActionClip2D;
+        next.pendingFacingRight = true;
+        next.pendingExpiresBefore = 0;
+        ++next.cycle;
+        entered = true;
+        return true;
+    };
+    if (requested != kInvalidActionClip2D) {
+        if (next.activeClip == kInvalidActionClip2D
+            || library_->clips[next.activeClip].frames[next.frame].cancelable) {
+            if (!start(requested, input.facingRight)) return false;
+        } else if (bufferTicks_ > 0) {
+            next.pendingClip = requested;
+            next.pendingFacingRight = input.facingRight;
+            const auto remaining = UINT64_MAX - tick;
+            next.pendingExpiresBefore = remaining <= bufferTicks_
+                ? UINT64_MAX : tick + static_cast<std::uint64_t>(bufferTicks_) + 1;
+        }
+    } else if (next.pendingClip != kInvalidActionClip2D
+        && (next.activeClip == kInvalidActionClip2D
+            || library_->clips[next.activeClip].frames[next.frame].cancelable)) {
+        if (!start(next.pendingClip, next.pendingFacingRight)) return false;
+    }
+    if (next.activeClip != kInvalidActionClip2D) {
+        const auto& clip = library_->clips[next.activeClip];
+        const auto& frame = clip.frames[next.frame];
+        result.active = true;
+        result.clip = clip.name;
+        result.frame = next.frame;
+        result.cycle = next.cycle;
+        result.facingRight = next.facingRight;
+        result.invulnerable = frame.invulnerable;
+        result.uv = frame.uv;
+        if (entered) result.enterEvents = frame.enterEvents;
+        for (const auto& box : frame.hitBoxes) {
+            const auto transformed = worldBox(box, ownerX, ownerY, next.facingRight);
+            if (!finiteBox(transformed)) return false;
+            result.worldHitBoxes.push_back(transformed);
+        }
+        for (const auto& box : frame.hurtBoxes) {
+            const auto transformed = worldBox(box, ownerX, ownerY, next.facingRight);
+            if (!finiteBox(transformed)) return false;
+            result.worldHurtBoxes.push_back(transformed);
+        }
+        for (const auto& target : targets) {
+            if (!target.eligible || std::binary_search(next.hitTargets.begin(),
+                                                       next.hitTargets.end(), target.id)) continue;
+            for (std::uint32_t hi = 0; hi < result.worldHitBoxes.size(); ++hi) {
+                bool hit = false;
+                for (const auto& hurt : target.worldHurtBoxes) {
+                    if (overlaps(result.worldHitBoxes[hi], hurt)) { hit = true; break; }
+                }
+                if (hit) {
+                    if (next.hitTargets.size() >= 4096) return false;
+                    result.hits.push_back({target.id, hi});
+                    next.hitTargets.insert(std::lower_bound(next.hitTargets.begin(),
+                                                            next.hitTargets.end(), target.id), target.id);
+                    break;
+                }
+            }
+        }
+        ++next.elapsedInFrame;
+    } else {
+        result.facingRight = input.facingRight;
+    }
+    ++next.nextTick;
+    state_ = std::move(next);
+    out = std::move(result);
+    return true;
+}
+
+} // namespace ayt::ay2d

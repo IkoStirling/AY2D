@@ -16,10 +16,16 @@
 # Missing any shaderc hint means runtime shader-compile failure that is
 # much harder to diagnose than a build error — do not diverge.
 
+set(AY_SHADER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYShader")
+
+# Small console encounter for the fixed-step action contract. Rules and
+# health are intentionally demo-owned; AY2D emits action intent and hits.
+add_executable(AY2D_ActionArena AY2DActionArena.cpp)
+target_link_libraries(AY2D_ActionArena PRIVATE AY2D)
+
 add_executable(AY2D_RoomWalk AY2DRoomWalk.cpp)
 target_link_libraries(AY2D_RoomWalk PRIVATE AY2D)
 
-set(AY_SHADER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYShader")
 set(AY_RESOURCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYResource")
 include("${AY_SHADER_ROOT}/cmake/AYBgfx.cmake")
 find_package(nlohmann_json CONFIG REQUIRED)

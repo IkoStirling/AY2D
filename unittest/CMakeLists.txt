@@ -25,6 +25,7 @@ set(TEST_TARGET AY2D_Tests)
 add_executable(${TEST_TARGET}
     main.cpp
     Test_RoomAssembly2D.cpp
+    Test_ActionClip2D.cpp
     # Phase 1+ stubs �?these exercise the placeholder public headers
     # shipped in include/AY2D/*.h (design.md §0 Phase 0 exit: 4 placeholder
     # headers). The tests assert the placeholders compile + instantiate;
