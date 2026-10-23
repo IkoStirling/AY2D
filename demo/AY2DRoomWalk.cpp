@@ -1,0 +1,85 @@
+#include <AY2D/RoomAssembly2D.h>
+#include <AY2D/TilemapCollisionAdapter.h>
+
+#include <cstdint>
+#include <iostream>
+#include <string>
+
+using namespace ayt::ay2d;
+
+namespace {
+RoomTemplate2D room(const char* id, bool cover) {
+    RoomTemplate2D result;
+    result.id = id;
+    result.width = result.height = 7;
+    result.northCol = result.southCol = result.eastRow = result.westRow = 3;
+    result.cells.assign(49, 1);
+    for (std::uint32_t y = 1; y < 6; ++y)
+        for (std::uint32_t x = 1; x < 6; ++x) result.cells[y * 7 + x] = 0;
+    if (cover) result.cells[1 * 7 + 1] = 1;
+    return result;
+}
+
+void draw(const Tilemap& map, const RoomLevel2D& level, TileCoord player,
+          bool rewardTaken) {
+    for (std::uint32_t y = 0; y < map.rows; ++y) {
+        for (std::uint32_t x = 0; x < map.cols; ++x) {
+            const TileCoord cell{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)};
+            char display = map.getTile(cell) == level.wallTileId ? '#'
+                : map.getTile(cell) == level.gateTileId ? 'G' : '.';
+            if (cell.x == level.reward.x && cell.y == level.reward.y && !rewardTaken) display = 'R';
+            if (cell.x == level.exit.x && cell.y == level.exit.y) display = 'E';
+            if (cell.x == player.x && cell.y == player.y) display = '@';
+            std::cout << display;
+        }
+        std::cout << '\n';
+    }
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    RoomAssemblyConfig2D config;
+    config.worldId = "room-walk";
+    config.roomColumns = 3;
+    config.roomRows = 1;
+    config.templates = {room("plain", false), room("cover", true)};
+    if (argc > 1) {
+        try { config.seed = std::stoull(argv[1]); }
+        catch (...) { std::cerr << "invalid seed\n"; return 2; }
+    }
+    const auto level = assembleRoomLevel2D(config);
+    if (level.usedFallback) std::cout << "fallback: " << level.diagnostic << '\n';
+    Tilemap map;
+    if (!applyRoomLevelToTilemap2D(level, map, 1, 1)) return 2;
+    TilemapCollisionQueryAdapter collision(map);
+    TileCoord player = level.start;
+    bool rewardTaken = false;
+    std::cout << "seed " << config.seed << "  identity " << level.generationId
+              << "\nMove with WASD, q to quit. Collect R, open G, reach E.\n";
+    for (;;) {
+        draw(map, level, player, rewardTaken);
+        if (player.x == level.exit.x && player.y == level.exit.y && rewardTaken) {
+            std::cout << "exit reached\n";
+            return 0;
+        }
+        std::cout << "> " << std::flush;
+        std::string input;
+        if (!std::getline(std::cin, input) || input == "q") return 0;
+        TileCoord next = player;
+        if (input == "w") --next.y;
+        else if (input == "a") --next.x;
+        else if (input == "s") ++next.y;
+        else if (input == "d") ++next.x;
+        else continue;
+        if (!map.isInRange(next)) continue;
+        if (next.x == level.gate.x && next.y == level.gate.y && rewardTaken) {
+            map.setTile(level.gate, level.floorTileId);
+        }
+        if (collision.flagsAt(next) == CollisionFlags::Solid) continue;
+        player = next;
+        if (player.x == level.reward.x && player.y == level.reward.y && !rewardTaken) {
+            rewardTaken = true;
+            std::cout << "collected " << level.rewardId << '\n';
+        }
+    }
+}

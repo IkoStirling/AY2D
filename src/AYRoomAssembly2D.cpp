@@ -1,0 +1,488 @@
+#include <AY2D/RoomAssembly2D.h>
+
+#include <algorithm>
+#include <array>
+#include <iomanip>
+#include <queue>
+#include <sstream>
+#include <utility>
+
+namespace ayt::ay2d {
+namespace {
+
+constexpr std::uint64_t kFnvOffset = 14695981039346656037ull;
+constexpr std::uint64_t kFnvPrime = 1099511628211ull;
+
+void hashByte(std::uint64_t& hash, std::uint8_t value) noexcept {
+    hash = (hash ^ value) * kFnvPrime;
+}
+
+void hashWord(std::uint64_t& hash, std::uint64_t value) noexcept {
+    for (unsigned i = 0; i < 8; ++i) hashByte(hash, static_cast<std::uint8_t>(value >> (i * 8)));
+}
+
+std::uint64_t nextRandom(std::uint64_t& state) noexcept {
+    state ^= state >> 12;
+    state ^= state << 25;
+    state ^= state >> 27;
+    return state * 2685821657736338717ull;
+}
+
+std::string hex64(std::uint64_t value) {
+    std::ostringstream stream;
+    stream << std::hex << std::setfill('0') << std::setw(16) << value;
+    return stream.str();
+}
+
+bool validWorldId(const std::string& id) noexcept {
+    if (id.empty() || id.size() > 80 || id.front() == '/' || id.back() == '/') return false;
+    for (const auto c : id) {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '/')) return false;
+    }
+    return id.find("//") == std::string::npos;
+}
+
+std::size_t index(std::uint32_t width, std::uint32_t x, std::uint32_t y) noexcept {
+    return static_cast<std::size_t>(y) * width + x;
+}
+
+bool validTemplate(const RoomTemplate2D& room, std::string& error) {
+    if (!validWorldId(room.id) || room.id.size() > 64
+        || room.width < 5 || room.width > 15
+        || room.height < 5 || room.height > 15
+        || room.cells.size() != static_cast<std::size_t>(room.width) * room.height
+        || room.northCol == 0 || room.northCol >= room.width - 1
+        || room.southCol != room.northCol
+        || room.eastRow == 0 || room.eastRow >= room.height - 1
+        || room.westRow != room.eastRow) {
+        error = "invalid room dimensions or connector offsets";
+        return false;
+    }
+    for (std::uint32_t y = 0; y < room.height; ++y) {
+        for (std::uint32_t x = 0; x < room.width; ++x) {
+            const auto cell = room.cells[index(room.width, x, y)];
+            if (cell > 1 || ((x == 0 || y == 0 || x + 1 == room.width
+                || y + 1 == room.height) && cell != 1)) {
+                error = "room cells must use floor/wall with closed boundary";
+                return false;
+            }
+        }
+    }
+    const std::array<TileCoord, 5> points{{
+        {static_cast<std::int32_t>(room.width / 2), static_cast<std::int32_t>(room.height / 2)},
+        {static_cast<std::int32_t>(room.northCol), 1},
+        {static_cast<std::int32_t>(room.width - 2), static_cast<std::int32_t>(room.eastRow)},
+        {static_cast<std::int32_t>(room.southCol), static_cast<std::int32_t>(room.height - 2)},
+        {1, static_cast<std::int32_t>(room.westRow)}}};
+    for (const auto& p : points) {
+        if (room.cells[index(room.width, static_cast<std::uint32_t>(p.x),
+                             static_cast<std::uint32_t>(p.y))] != 0) {
+            error = "room center and connector approaches must be floor";
+            return false;
+        }
+    }
+    std::vector<std::uint8_t> seen(room.cells.size(), 0);
+    std::queue<TileCoord> frontier;
+    frontier.push(points.front());
+    seen[index(room.width, static_cast<std::uint32_t>(points.front().x),
+               static_cast<std::uint32_t>(points.front().y))] = 1;
+    constexpr std::array<TileCoord, 4> steps{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    while (!frontier.empty()) {
+        const auto p = frontier.front(); frontier.pop();
+        for (const auto& d : steps) {
+            const auto x = p.x + d.x, y = p.y + d.y;
+            if (x < 0 || y < 0 || x >= static_cast<std::int32_t>(room.width)
+                || y >= static_cast<std::int32_t>(room.height)) continue;
+            const auto at = index(room.width, static_cast<std::uint32_t>(x),
+                                  static_cast<std::uint32_t>(y));
+            if (room.cells[at] == 0 && !seen[at]) {
+                seen[at] = 1;
+                frontier.push({x, y});
+            }
+        }
+    }
+    for (const auto& p : points) {
+        if (!seen[index(room.width, static_cast<std::uint32_t>(p.x),
+                        static_cast<std::uint32_t>(p.y))]) {
+            error = "room connector is disconnected from its center";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
+    if (!validWorldId(config.worldId) || config.version != 1
+        || config.roomColumns == 0 || config.roomColumns > 4
+        || config.roomRows == 0 || config.roomRows > 4
+        || config.roomColumns * config.roomRows < 3
+        || config.templates.empty() || config.templates.size() > 16
+        || config.floorTileId > 65535 || config.wallTileId > 65535
+        || config.gateTileId > 65535
+        || config.floorTileId == config.wallTileId
+        || config.floorTileId == config.gateTileId
+        || config.wallTileId == config.gateTileId) {
+        error = "invalid room assembly config";
+        return false;
+    }
+    const auto& first = config.templates.front();
+    for (std::size_t i = 0; i < config.templates.size(); ++i) {
+        const auto& room = config.templates[i];
+        if (!validTemplate(room, error)) return false;
+        if (room.width != first.width || room.height != first.height
+            || room.northCol != first.northCol || room.eastRow != first.eastRow) {
+            error = "templates must share room and connector dimensions";
+            return false;
+        }
+        for (std::size_t j = 0; j < i; ++j) {
+            if (config.templates[j].id == room.id) {
+                error = "duplicate room template id";
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
+    std::uint64_t hash = kFnvOffset;
+    hashWord(hash, config.version);
+    hashWord(hash, config.roomColumns);
+    hashWord(hash, config.roomRows);
+    hashWord(hash, config.floorTileId);
+    hashWord(hash, config.wallTileId);
+    hashWord(hash, config.gateTileId);
+    for (const auto& room : config.templates) {
+        for (const auto c : room.id) hashByte(hash, static_cast<std::uint8_t>(c));
+        hashByte(hash, 0);
+        hashWord(hash, room.width); hashWord(hash, room.height);
+        hashWord(hash, room.northCol); hashWord(hash, room.eastRow);
+        for (const auto cell : room.cells) hashByte(hash, cell);
+    }
+    return hash;
+}
+
+RoomTemplate2D fallbackTemplate() {
+    RoomTemplate2D room;
+    room.id = "safe-room";
+    room.width = room.height = 5;
+    room.northCol = room.southCol = room.eastRow = room.westRow = 2;
+    room.cells.assign(25, 1);
+    for (std::uint32_t y = 1; y < 4; ++y)
+        for (std::uint32_t x = 1; x < 4; ++x) room.cells[index(5, x, y)] = 0;
+    return room;
+}
+
+RoomLevel2D build(const RoomAssemblyConfig2D& config) {
+    RoomLevel2D result;
+    const auto roomWidth = config.templates.front().width;
+    const auto roomHeight = config.templates.front().height;
+    const auto roomCount = config.roomColumns * config.roomRows;
+    result.width = config.roomColumns * (roomWidth - 1) + 1;
+    result.height = config.roomRows * (roomHeight - 1) + 1;
+    result.floorTileId = config.floorTileId;
+    result.wallTileId = config.wallTileId;
+    result.gateTileId = config.gateTileId;
+    result.version = config.version;
+    result.seed = config.seed;
+    result.generationId = config.worldId + "/rooms-v1/" + hex64(config.seed)
+        + "/" + hex64(contentFingerprint(config));
+    result.cells.assign(static_cast<std::size_t>(result.width) * result.height, 1);
+    std::uint64_t random = config.seed ^ 0x9e3779b97f4a7c15ull;
+    if (random == 0) random = 0x6a09e667f3bcc909ull;
+    for (std::uint32_t i = 0; i < roomCount; ++i) {
+        const auto templateIndex = nextRandom(random) % config.templates.size();
+        const auto& authored = config.templates[templateIndex];
+        const std::uint32_t rx = i % config.roomColumns, ry = i / config.roomColumns;
+        const std::uint32_t ox = rx * (roomWidth - 1), oy = ry * (roomHeight - 1);
+        result.rooms.push_back({authored.id,
+            result.generationId + "/room/" + std::to_string(i),
+            {static_cast<std::int32_t>(rx), static_cast<std::int32_t>(ry)},
+            {static_cast<std::int32_t>(ox), static_cast<std::int32_t>(oy)}});
+        for (std::uint32_t y = 0; y < roomHeight; ++y)
+            for (std::uint32_t x = 0; x < roomWidth; ++x)
+                result.cells[index(result.width, ox + x, oy + y)] =
+                    authored.cells[index(roomWidth, x, y)];
+    }
+    std::vector<std::int32_t> parent(roomCount, -1);
+    std::vector<std::uint8_t> visited(roomCount, 0);
+    std::vector<std::uint32_t> stack{0};
+    visited[0] = 1;
+    while (!stack.empty()) {
+        const auto from = stack.back();
+        const auto rx = from % config.roomColumns, ry = from / config.roomColumns;
+        std::array<std::uint32_t, 4> choices{};
+        std::uint32_t count = 0;
+        if (rx > 0 && !visited[from - 1]) choices[count++] = from - 1;
+        if (rx + 1 < config.roomColumns && !visited[from + 1]) choices[count++] = from + 1;
+        if (ry > 0 && !visited[from - config.roomColumns]) choices[count++] = from - config.roomColumns;
+        if (ry + 1 < config.roomRows && !visited[from + config.roomColumns]) choices[count++] = from + config.roomColumns;
+        if (count == 0) { stack.pop_back(); continue; }
+        const auto to = choices[nextRandom(random) % count];
+        parent[to] = static_cast<std::int32_t>(from);
+        visited[to] = 1;
+        stack.push_back(to);
+        const auto& a = result.rooms[from];
+        const auto& b = result.rooms[to];
+        TileCoord door;
+        if (a.grid.x != b.grid.x) {
+            const auto left = a.grid.x < b.grid.x ? from : to;
+            door = {result.rooms[left].origin.x + static_cast<std::int32_t>(roomWidth - 1),
+                    result.rooms[left].origin.y + static_cast<std::int32_t>(config.templates.front().eastRow)};
+        } else {
+            const auto top = a.grid.y < b.grid.y ? from : to;
+            door = {result.rooms[top].origin.x + static_cast<std::int32_t>(config.templates.front().southCol),
+                    result.rooms[top].origin.y + static_cast<std::int32_t>(roomHeight - 1)};
+        }
+        result.connections.push_back({from, to, door});
+        result.cells[index(result.width, static_cast<std::uint32_t>(door.x),
+                           static_cast<std::uint32_t>(door.y))] = 0;
+    }
+    std::vector<std::uint32_t> path;
+    for (auto at = static_cast<std::int32_t>(roomCount - 1); at >= 0; at = parent[at]) {
+        path.push_back(static_cast<std::uint32_t>(at));
+        if (at == 0) break;
+    }
+    std::reverse(path.begin(), path.end());
+    const auto roomCenter = [&](std::uint32_t i) -> TileCoord {
+        return {result.rooms[i].origin.x + static_cast<std::int32_t>(roomWidth / 2),
+                result.rooms[i].origin.y + static_cast<std::int32_t>(roomHeight / 2)};
+    };
+    result.start = roomCenter(0);
+    result.exit = roomCenter(roomCount - 1);
+    result.reward = roomCenter(path[path.size() / 2]);
+    for (const auto& edge : result.connections) {
+        if ((edge.first == roomCount - 1 && edge.second == static_cast<std::uint32_t>(parent.back()))
+            || (edge.second == roomCount - 1 && edge.first == static_cast<std::uint32_t>(parent.back()))) {
+            result.gate = edge.doorway;
+            break;
+        }
+    }
+    result.cells[index(result.width, static_cast<std::uint32_t>(result.gate.x),
+                       static_cast<std::uint32_t>(result.gate.y))] = 2;
+    result.startId = result.generationId + "/start";
+    result.rewardId = result.generationId + "/reward";
+    result.gateId = result.generationId + "/gate";
+    result.exitId = result.generationId + "/exit";
+    return result;
+}
+
+} // namespace
+
+bool captureRoomTemplateFromTilemap2D(const Tilemap& source,
+                                      std::uint32_t floorTileId,
+                                      std::uint32_t wallTileId,
+                                      RoomTemplate2D& inOut,
+                                      std::string* error) {
+    if (floorTileId == wallTileId || source.cols < 5 || source.cols > 15
+        || source.rows < 5 || source.rows > 15) {
+        if (error) *error = "invalid authored Tilemap dimensions or tile IDs";
+        return false;
+    }
+    RoomTemplate2D draft = inOut;
+    draft.width = source.cols;
+    draft.height = source.rows;
+    draft.cells.clear();
+    draft.cells.reserve(static_cast<std::size_t>(source.cols) * source.rows);
+    for (std::uint32_t y = 0; y < source.rows; ++y) {
+        for (std::uint32_t x = 0; x < source.cols; ++x) {
+            const auto tile = source.getTile(TileCoord{static_cast<std::int32_t>(x),
+                                                        static_cast<std::int32_t>(y)});
+            if (tile != floorTileId && tile != wallTileId) {
+                if (error) *error = "authored room contains a third tile ID";
+                return false;
+            }
+            draft.cells.push_back(tile == floorTileId ? 0 : 1);
+        }
+    }
+    std::string detail;
+    if (!validTemplate(draft, detail)) {
+        if (error) *error = detail;
+        return false;
+    }
+    inOut = std::move(draft);
+    if (error) error->clear();
+    return true;
+}
+
+bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
+    const auto fail = [&](const char* reason) {
+        if (error) *error = reason;
+        return false;
+    };
+    if (level.version != 1 || level.width < 5 || level.width > 64
+        || level.height < 5 || level.height > 64
+        || level.cells.size() != static_cast<std::size_t>(level.width) * level.height
+        || level.rooms.size() < 3 || level.rooms.size() > 16
+        || level.connections.size() + 1 != level.rooms.size()
+        || level.generationId.empty() || level.startId.empty()
+        || level.rewardId.empty() || level.gateId.empty() || level.exitId.empty()
+        || level.floorTileId > 65535 || level.wallTileId > 65535
+        || level.gateTileId > 65535
+        || level.floorTileId == level.wallTileId
+        || level.floorTileId == level.gateTileId
+        || level.wallTileId == level.gateTileId
+        || level.startId == level.rewardId || level.startId == level.gateId
+        || level.startId == level.exitId || level.rewardId == level.gateId
+        || level.rewardId == level.exitId || level.gateId == level.exitId)
+        return fail("invalid level shape or identity");
+    const auto in = [&](TileCoord p) {
+        return p.x >= 0 && p.y >= 0 && p.x < static_cast<std::int32_t>(level.width)
+            && p.y < static_cast<std::int32_t>(level.height);
+    };
+    const auto cell = [&](TileCoord p) {
+        return level.cells[index(level.width, static_cast<std::uint32_t>(p.x),
+                                  static_cast<std::uint32_t>(p.y))];
+    };
+    if (!in(level.start) || !in(level.reward) || !in(level.gate) || !in(level.exit)
+        || cell(level.start) != 0 || cell(level.reward) != 0
+        || cell(level.gate) != 2 || cell(level.exit) != 0
+        || (level.start.x == level.reward.x && level.start.y == level.reward.y)
+        || (level.reward.x == level.exit.x && level.reward.y == level.exit.y))
+        return fail("invalid start, reward, gate or exit placement");
+    std::uint32_t gateCount = 0;
+    for (const auto c : level.cells) {
+        if (c > 2) return fail("invalid tile kind");
+        if (c == 2) ++gateCount;
+    }
+    if (gateCount != 1) return fail("level needs exactly one gate");
+    bool gateIsConnection = false;
+    for (const auto& edge : level.connections) {
+        if (edge.first >= level.rooms.size() || edge.second >= level.rooms.size()
+            || edge.first == edge.second || !in(edge.doorway)
+            || cell(edge.doorway) == 1) return fail("invalid room connection");
+        if (edge.doorway.x == level.gate.x && edge.doorway.y == level.gate.y)
+            gateIsConnection = true;
+    }
+    if (!gateIsConnection) return fail("gate must occupy a room connection");
+    const auto slots = level.cells.size();
+    std::vector<std::uint8_t> seen(slots * 2, 0);
+    struct SearchState { TileCoord cell; bool reward; };
+    std::queue<SearchState> frontier;
+    frontier.push({level.start, false});
+    seen[index(level.width, static_cast<std::uint32_t>(level.start.x),
+               static_cast<std::uint32_t>(level.start.y)) * 2] = 1;
+    bool reachedReward = false, reachedExitWithReward = false, reachedExitWithoutReward = false;
+    constexpr std::array<TileCoord, 4> steps{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    while (!frontier.empty()) {
+        const auto state = frontier.front(); frontier.pop();
+        if (state.cell.x == level.reward.x && state.cell.y == level.reward.y) reachedReward = true;
+        if (state.cell.x == level.exit.x && state.cell.y == level.exit.y) {
+            if (state.reward) reachedExitWithReward = true;
+            else reachedExitWithoutReward = true;
+        }
+        for (const auto& step : steps) {
+            TileCoord next{state.cell.x + step.x, state.cell.y + step.y};
+            if (!in(next)) continue;
+            const bool hasReward = state.reward
+                || (next.x == level.reward.x && next.y == level.reward.y);
+            const auto kind = cell(next);
+            if (kind == 1 || (kind == 2 && !hasReward)) continue;
+            const auto at = index(level.width, static_cast<std::uint32_t>(next.x),
+                                  static_cast<std::uint32_t>(next.y)) * 2 + (hasReward ? 1u : 0u);
+            if (!seen[at]) { seen[at] = 1; frontier.push({next, hasReward}); }
+        }
+    }
+    if (!reachedReward || !reachedExitWithReward || reachedExitWithoutReward)
+        return fail("reward-gated exit is unreachable or bypassable");
+    // The gate itself must be the cut separating start from exit; collecting
+    // the reward does not justify a route that walks around its closed tile.
+    std::vector<std::uint8_t> withoutGate(slots, 0);
+    std::queue<TileCoord> closedFrontier;
+    closedFrontier.push(level.start);
+    withoutGate[index(level.width, static_cast<std::uint32_t>(level.start.x),
+                      static_cast<std::uint32_t>(level.start.y))] = 1;
+    while (!closedFrontier.empty()) {
+        const auto current = closedFrontier.front(); closedFrontier.pop();
+        if (current.x == level.exit.x && current.y == level.exit.y)
+            return fail("exit bypasses the locked gate");
+        for (const auto& step : steps) {
+            TileCoord next{current.x + step.x, current.y + step.y};
+            if (!in(next) || cell(next) != 0) continue;
+            const auto at = index(level.width, static_cast<std::uint32_t>(next.x),
+                                  static_cast<std::uint32_t>(next.y));
+            if (!withoutGate[at]) { withoutGate[at] = 1; closedFrontier.push(next); }
+        }
+    }
+    if (error) error->clear();
+    return true;
+}
+
+RoomLevel2D assembleRoomLevel2D(const RoomAssemblyConfig2D& config) {
+    std::string diagnostic;
+    if (validConfig(config, diagnostic)) {
+        auto result = build(config);
+        if (validateRoomLevel2D(result, &diagnostic)) return result;
+    }
+    RoomAssemblyConfig2D safe;
+    safe.worldId = validWorldId(config.worldId) ? config.worldId : "fallback-world";
+    safe.seed = config.seed;
+    safe.roomColumns = 3;
+    safe.roomRows = 1;
+    safe.floorTileId = config.floorTileId;
+    safe.wallTileId = config.wallTileId;
+    safe.gateTileId = config.gateTileId;
+    if (safe.floorTileId > 65535 || safe.wallTileId > 65535
+        || safe.gateTileId > 65535 || safe.floorTileId == safe.wallTileId
+        || safe.floorTileId == safe.gateTileId || safe.wallTileId == safe.gateTileId) {
+        safe.floorTileId = 0; safe.wallTileId = 1; safe.gateTileId = 2;
+    }
+    safe.templates = {fallbackTemplate()};
+    auto result = build(safe);
+    result.usedFallback = true;
+    result.diagnostic = diagnostic.empty() ? "authored generation failed" : diagnostic;
+    return result;
+}
+
+bool restoreRoomLevel2D(const RoomAssemblyConfig2D& config,
+                        std::string_view savedGenerationId,
+                        RoomLevel2D& out, std::string* error) {
+    if (savedGenerationId.empty()) {
+        if (error) *error = "saved generation identity is empty";
+        return false;
+    }
+    auto rebuilt = assembleRoomLevel2D(config);
+    if (rebuilt.generationId != savedGenerationId) {
+        if (error) *error = "saved generation identity differs from current content";
+        return false;
+    }
+    out = std::move(rebuilt);
+    if (error) error->clear();
+    return true;
+}
+
+bool applyRoomLevelToTilemap2D(const RoomLevel2D& level, Tilemap& map,
+                                std::uint32_t tileWidth, std::uint32_t tileHeight) {
+    if (tileWidth == 0 || tileHeight == 0 || tileWidth > 4096
+        || tileHeight > 4096 || !validateRoomLevel2D(level)) return false;
+    try {
+        std::vector<std::uint16_t> dense;
+        dense.reserve(level.cells.size());
+        for (const auto cell : level.cells) {
+            dense.push_back(static_cast<std::uint16_t>(cell == 0 ? level.floorTileId
+                : cell == 1 ? level.wallTileId : level.gateTileId));
+        }
+        std::unordered_map<std::uint32_t, CollisionFlags> flags;
+        flags.emplace(level.floorTileId, CollisionFlags::Empty);
+        flags.emplace(level.wallTileId, CollisionFlags::Solid);
+        flags.emplace(level.gateTileId, CollisionFlags::Solid);
+        map.tileIds16.swap(dense);
+        map.tileIds32.clear();
+        map.tileCollisionFlags.swap(flags);
+        map.cols = level.width;
+        map.rows = level.height;
+        map.tileWidth = tileWidth;
+        map.tileHeight = tileHeight;
+        map.defaultTileId = level.wallTileId;
+        map.mode = TileIdPackMode::Narrow16;
+        map.loadState = TileLoadState::Loaded;
+        map.counters.tiles_resident.store(level.cells.size(), std::memory_order_relaxed);
+        map.counters.tiles_mutated.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+} // namespace ayt::ay2d

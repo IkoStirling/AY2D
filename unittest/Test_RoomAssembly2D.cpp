@@ -1,0 +1,145 @@
+#include <AY2D/RoomAssembly2D.h>
+#include <AY2D/TilemapCollisionAdapter.h>
+#include <AYTest.h>
+
+using namespace ayt::ay2d;
+
+namespace {
+RoomTemplate2D plainRoom(const char* id) {
+    RoomTemplate2D room;
+    room.id = id;
+    room.width = room.height = 7;
+    room.northCol = room.southCol = room.eastRow = room.westRow = 3;
+    room.cells.assign(49, 1);
+    for (std::uint32_t y = 1; y < 6; ++y)
+        for (std::uint32_t x = 1; x < 6; ++x) room.cells[y * 7 + x] = 0;
+    return room;
+}
+
+RoomAssemblyConfig2D config() {
+    RoomAssemblyConfig2D result;
+    result.worldId = "test-world";
+    result.seed = 12345;
+    result.roomColumns = result.roomRows = 2;
+    result.templates = {plainRoom("plain"), plainRoom("cover")};
+    result.templates[1].cells[1 * 7 + 1] = 1;
+    return result;
+}
+}
+
+TEST_SUITE(RoomAssembly2DTests)
+TEST_CASE(SeededLayoutRebuildsStableRoomsAndRewardGatePath) {
+    const auto input = config();
+    const auto first = assembleRoomLevel2D(input);
+    const auto second = assembleRoomLevel2D(input);
+    CHECK(!first.usedFallback);
+    CHECK(validateRoomLevel2D(first));
+    CHECK(first.cells == second.cells);
+    CHECK(first.generationId == second.generationId);
+    CHECK(first.rewardId == second.rewardId);
+    CHECK_INT_EQ(4u, first.rooms.size());
+    CHECK_INT_EQ(3u, first.connections.size());
+    CHECK(first.startId != first.exitId);
+}
+
+TEST_CASE(BoundedRoomShapesKeepRewardGateReachable) {
+    for (const auto shape : {1u, 2u, 3u, 4u}) {
+        auto input = config();
+        input.roomColumns = shape == 1 ? 1u : shape == 2 ? 3u : shape == 3 ? 2u : 4u;
+        input.roomRows = shape == 1 ? 3u : shape == 2 ? 1u : shape == 3 ? 2u : 4u;
+        for (std::uint64_t seed = 0; seed < 32; ++seed) {
+            input.seed = seed;
+            const auto level = assembleRoomLevel2D(input);
+            CHECK(!level.usedFallback);
+            CHECK(validateRoomLevel2D(level));
+            CHECK_INT_EQ(input.roomColumns * input.roomRows, level.rooms.size());
+        }
+    }
+}
+
+TEST_CASE(TilemapCollisionHandoffAndGateUnlock) {
+    const auto level = assembleRoomLevel2D(config());
+    Tilemap map;
+    CHECK(applyRoomLevelToTilemap2D(level, map, 16, 16));
+    TilemapCollisionQueryAdapter query(map);
+    CHECK(query.flagsAt(level.gate) == CollisionFlags::Solid);
+    CHECK(query.flagsAt(level.start) == CollisionFlags::Empty);
+    CHECK(query.flagsAt({0, 0}) == CollisionFlags::Solid);
+    map.setTile(level.gate, level.floorTileId);
+    CHECK(query.flagsAt(level.gate) == CollisionFlags::Empty);
+}
+
+TEST_CASE(InvalidAuthoringGetsDeterministicFallback) {
+    auto input = config();
+    input.templates[0].cells[3 * 7 + 3] = 1;
+    const auto a = assembleRoomLevel2D(input);
+    const auto b = assembleRoomLevel2D(input);
+    CHECK(a.usedFallback);
+    CHECK(!a.diagnostic.empty());
+    CHECK(validateRoomLevel2D(a));
+    CHECK(a.cells == b.cells);
+    CHECK(a.generationId == b.generationId);
+    CHECK_INT_EQ(3u, a.rooms.size());
+}
+
+TEST_CASE(ChangingContentChangesGenerationIdentity) {
+    auto input = config();
+    const auto base = assembleRoomLevel2D(input);
+    input.seed += 1;
+    const auto changedSeed = assembleRoomLevel2D(input);
+    CHECK(base.generationId != changedSeed.generationId);
+    input.seed -= 1;
+    input.templates[1].cells[1 * 7 + 2] = 1;
+    const auto changedContent = assembleRoomLevel2D(input);
+    CHECK(base.generationId != changedContent.generationId);
+    CHECK(!changedContent.usedFallback);
+}
+
+TEST_CASE(RestorationChecksSavedIdentityAndLeavesOldOutputOnMismatch) {
+    auto input = config();
+    const auto saved = assembleRoomLevel2D(input);
+    RoomLevel2D restored;
+    std::string error;
+    CHECK(restoreRoomLevel2D(input, saved.generationId, restored, &error));
+    CHECK(restored.cells == saved.cells);
+    input.templates[0].cells[1 * 7 + 1] = 1;
+    const auto oldId = restored.generationId;
+    CHECK(!restoreRoomLevel2D(input, saved.generationId, restored, &error));
+    CHECK(!error.empty());
+    CHECK(restored.generationId == oldId);
+}
+
+TEST_CASE(ValidationRejectsBypassAndFailedTilemapImportDoesNotMutate) {
+    const auto level = assembleRoomLevel2D(config());
+    auto bypass = level;
+    bypass.cells[static_cast<std::size_t>(level.gate.y) * level.width + level.gate.x] = 0;
+    CHECK(!validateRoomLevel2D(bypass));
+    Tilemap map;
+    CHECK(applyRoomLevelToTilemap2D(level, map, 8, 8));
+    const auto priorWidth = map.cols;
+    const auto priorGate = map.getTile(level.gate);
+    CHECK(!applyRoomLevelToTilemap2D(bypass, map, 8, 8));
+    CHECK_INT_EQ(priorWidth, map.cols);
+    CHECK_INT_EQ(priorGate, map.getTile(level.gate));
+}
+
+TEST_CASE(CapturesExistingAuthoredTilemapTransactionally) {
+    const auto authored = plainRoom("authored");
+    Tilemap source;
+    source.cols = source.rows = 7;
+    source.defaultTileId = 1;
+    for (std::uint32_t y = 0; y < 7; ++y)
+        for (std::uint32_t x = 0; x < 7; ++x)
+            source.setTile(TileCoord{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)},
+                           authored.cells[y * 7 + x]);
+    RoomTemplate2D draft;
+    draft.id = "authored";
+    draft.northCol = draft.southCol = draft.eastRow = draft.westRow = 3;
+    CHECK(captureRoomTemplateFromTilemap2D(source, 0, 1, draft));
+    CHECK(draft.cells == authored.cells);
+    const auto previous = draft.cells;
+    source.setTile(TileCoord{3, 3}, 9);
+    CHECK(!captureRoomTemplateFromTilemap2D(source, 0, 1, draft));
+    CHECK(draft.cells == previous);
+}
+TEST_SUITE_END

@@ -2383,6 +2383,40 @@ tilemap API.
 
 ### 13.X Future versions (template)
 
+### 13.98 Seeded bounded room assembly (2026-10-24)
+
+`RoomAssembly2D` is an ordinary Tilemap content path. It intentionally does
+not reuse the fixed-point deterministic Level2D authoring format or alter its
+checkpoint/wire profile. The caller supplies version 1, a stable World ID,
+seed, 3–16 grid slots and 1–16 compatible room templates. Template boundaries
+remain walls; their four connector approaches must be reachable from center.
+An existing authored Tilemap can be captured into this binary template when
+its floor/wall IDs and connector offsets are explicit; capture is transactional.
+All templates share dimensions and connector offsets. A seeded xorshift64*
+walk builds a spanning tree; only selected seam cells are opened. A gate on
+the edge entering the exit room and a reward on the start-to-exit room path
+make the compact example a genuine gated route.
+
+The value result contains a row-major floor/wall/gate grid, graph connections,
+room placements, content fingerprint and stable IDs. A two-state grid search
+validates reward reachability, gate necessity and exit reachability after
+collecting the reward. Invalid authoring or a failed semantic check rebuilds
+the same bounded three-room safe layout and reports the original failure.
+Seed and version alone are insufficient if templates change: the generation
+identity includes a deterministic fingerprint over template order, IDs,
+geometry, connectors and output tile IDs. Games may use these IDs as save
+ledger keys, and must explicitly migrate records when authored content changes.
+`restoreRoomLevel2D` rebuilds to a temporary value and checks the saved
+generation identity before replacing the caller's output, preventing silent
+application of old object records to a different authored layout.
+
+Tilemap import stages dense IDs and collision flags before swapping into a
+quiescent destination. Wall and gate map to Solid; floor maps to Empty. This
+is the CPU Tilemap/query handoff only. Gameplay decides when a reward unlocks
+the gate, updates its Tilemap cell, and rebuilds any already-created Box2D
+bodies that snapshot the former solid tile. No scene loader, editor UI or
+unbounded terrain generation is implied by this slice.
+
 ---
 
 ### 13.11 v0.1.9 — 2026-07-29 (Phase 3F sprite culling helper — in-AY2D)

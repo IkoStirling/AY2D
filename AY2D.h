@@ -48,3 +48,4 @@
 #include "AY2D/SimTileState.h"
 #include "AY2D/TileLockstepSession.h"
 #include "AY2D/DeterministicGrid2D.h"
+#include "AY2D/RoomAssembly2D.h"

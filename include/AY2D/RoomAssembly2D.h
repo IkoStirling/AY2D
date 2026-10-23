@@ -1,0 +1,98 @@
+#pragma once
+
+#include <AY2D/TileCoord.h>
+#include <AY2D/Tilemap.h>
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ayt::ay2d {
+
+/// Row-major authored room: 0=floor, 1=wall. All boundary cells are walls;
+/// connector offsets name potential openings on the four sides. The assembler
+/// cuts only graph-selected openings and verifies interior connectivity.
+struct RoomTemplate2D {
+    std::string id;
+    std::uint32_t width = 0, height = 0;
+    std::vector<std::uint8_t> cells;
+    std::uint32_t northCol = 0, eastRow = 0, southCol = 0, westRow = 0;
+};
+
+struct RoomAssemblyConfig2D {
+    std::string worldId;
+    std::uint32_t version = 1;
+    std::uint64_t seed = 0;
+    std::uint32_t roomColumns = 2, roomRows = 2;
+    std::uint32_t floorTileId = 0, wallTileId = 1, gateTileId = 2;
+    std::vector<RoomTemplate2D> templates;
+};
+
+/// Capture a room template from an authored Tilemap. Supply id and connector
+/// offsets in inOut; this fills dimensions and floor/wall cells. Only the two
+/// named tile IDs are accepted. Failure leaves inOut unchanged.
+[[nodiscard]] bool captureRoomTemplateFromTilemap2D(const Tilemap& source,
+                                                    std::uint32_t floorTileId,
+                                                    std::uint32_t wallTileId,
+                                                    RoomTemplate2D& inOut,
+                                                    std::string* error = nullptr);
+
+struct RoomInstance2D {
+    std::string templateId;
+    std::string persistentId;
+    TileCoord grid{};
+    TileCoord origin{};
+};
+
+struct RoomConnection2D {
+    std::uint32_t first = 0, second = 0;
+    TileCoord doorway{};
+};
+
+/// Rebuild recipe identity is world/version/seed/content fingerprint.
+/// Generated marker IDs can be registered with the game-owned save ledger.
+/// Cells are 0=floor, 1=wall, 2=locked gate; gate is Solid until gameplay
+/// changes its Tilemap cell to floor after collecting the reward.
+struct RoomLevel2D {
+    std::uint32_t width = 0, height = 0;
+    std::uint32_t floorTileId = 0, wallTileId = 1, gateTileId = 2;
+    std::uint32_t version = 1;
+    std::uint64_t seed = 0;
+    std::string generationId;
+    std::vector<std::uint8_t> cells;
+    std::vector<RoomInstance2D> rooms;
+    std::vector<RoomConnection2D> connections;
+    TileCoord start{}, reward{}, gate{}, exit{};
+    std::string startId, rewardId, gateId, exitId;
+    bool usedFallback = false;
+    std::string diagnostic;
+};
+
+/// Build a bounded room graph and tile grid. Invalid authored content yields
+/// a built-in three-room fallback with a diagnostic, never a partial layout.
+/// This ordinary Tilemap path does not alter deterministic Level2D formats.
+[[nodiscard]] RoomLevel2D assembleRoomLevel2D(const RoomAssemblyConfig2D& config);
+
+/// Rebuild against saved generation identity before applying game-owned
+/// records. A changed seed, version or template set rejects without changing
+/// out; the caller can then run a deliberate content migration.
+[[nodiscard]] bool restoreRoomLevel2D(const RoomAssemblyConfig2D& config,
+                                      std::string_view savedGenerationId,
+                                      RoomLevel2D& out,
+                                      std::string* error = nullptr);
+
+/// Checks topology and the actual cell path with reward acquired before the
+/// gate. It also rejects a reachable exit while the gate remains locked.
+[[nodiscard]] bool validateRoomLevel2D(const RoomLevel2D& level,
+                                       std::string* error = nullptr);
+
+/// Replace a quiescent Tilemap's dense grid and collision flags atomically
+/// with respect to allocation failure. Existing queries/bodies must be
+/// rebuilt after replacement. Gate and wall are Solid; floor is Empty.
+[[nodiscard]] bool applyRoomLevelToTilemap2D(const RoomLevel2D& level,
+                                             Tilemap& map,
+                                             std::uint32_t tileWidth,
+                                             std::uint32_t tileHeight);
+
+} // namespace ayt::ay2d

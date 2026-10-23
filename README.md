@@ -273,3 +273,13 @@ sim.submit(std::move(input));
 独立 Tilemap 编辑器与主 AYEditor 的 Tilemap 画布共用
 `AY2DEditor/TilemapPreviewClock.h`。它累计 UI 帧的不足 1 毫秒余量，暂停时不推进，
 避免 60 Hz 预览每帧截断导致的动画变慢；不修改地图保存格式或 Scene 动画时间。
+
+## 有界房间装配
+
+`AY2D/RoomAssembly2D.h` 将作者制作的房间模板、四边连接口和固定种子装配为最多 4×4 个房间的有限 Tilemap 网格。模板内部必须能从中心走到四个连接口；装配产生一棵连接所有房间的树，在起点到出口的路径上放置奖励与上锁门槛，并用实际网格搜索验证：奖励可达、未开门无法到出口、领取后能够到达出口。无效模板或版本进入内建三房间回退，结果带诊断。
+
+现有 Tilemap 编辑器制作的单个房间可通过 `captureRoomTemplateFromTilemap2D` 转为模板：先设置模板 ID 与四边连接口偏移，再指定地面、墙的 Tile ID。第三种 Tile ID、封闭的连接口或不连通的内部均会被拒绝，原模板保持不变。
+
+`generationId` 包含 World ID、格式版本、种子及作者内容指纹；各房间、起点、奖励、门槛和出口得到稳定 ID，可由游戏登记到 `WorldStateLedger`。模板或格式变化会改变身份，旧存档需要游戏侧迁移。`applyRoomLevelToTilemap2D` 将墙和门槛写为 Solid，地面写为 Empty；领到奖励后，游戏侧可把门槛格写回地面。Tilemap 碰撞查询会立即读取新标志；已生成的 Box2D 静态体须由游戏侧重建。`AY2D_RoomWalk` 提供 WASD 操作的多房间命令行关卡。
+
+读档时将保存的 `generationId` 交给 `restoreRoomLevel2D`，先核对当前种子、版本和模板内容，再把 T01 游戏状态记录应用到生成实体；身份不符时返回错误并保留旧输出，迁移由游戏侧显式处理。

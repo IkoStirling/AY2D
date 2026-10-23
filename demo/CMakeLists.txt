@@ -16,6 +16,9 @@
 # Missing any shaderc hint means runtime shader-compile failure that is
 # much harder to diagnose than a build error — do not diverge.
 
+add_executable(AY2D_RoomWalk AY2DRoomWalk.cpp)
+target_link_libraries(AY2D_RoomWalk PRIVATE AY2D)
+
 set(AY_SHADER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYShader")
 set(AY_RESOURCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYResource")
 include("${AY_SHADER_ROOT}/cmake/AYBgfx.cmake")
