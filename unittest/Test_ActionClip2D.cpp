@@ -100,6 +100,71 @@ TEST_CASE(DodgeInvulnerabilityWindowAndCancelableRecovery) {
     CHECK(!step.invulnerable);
 }
 
+TEST_CASE(GroupUsesSameTickDodgeAndPublishesAllActorsTogether) {
+    ActionFrame2D strike;
+    strike.durationTicks = 1;
+    strike.hitBoxes = {{0.2f, -0.2f, 1.0f, 0.2f}};
+    strike.hurtBoxes = {{-0.2f, -0.5f, 0.2f, 0.5f}};
+    ActionFrame2D evade = strike;
+    evade.hitBoxes.clear();
+    evade.invulnerable = true;
+    ActionFrame2D recover = evade;
+    recover.invulnerable = false;
+    ActionLibrary2D clips{{{"strike", {strike}, true},
+                           {"dodge", {evade, recover}, false}}};
+    ActionRuntime2D left(clips), right(clips);
+    std::vector<ActionStep2D> result;
+    std::vector<ActionActor2D> actors{
+        {1, &left, {"strike", true}, 0.0f, 0.0f},
+        {2, &right, {"dodge", false}, 0.6f, 0.0f}};
+    CHECK(stepActionGroup2D(0, actors, result));
+    CHECK_INT_EQ(2u, result.size());
+    CHECK(result[1].invulnerable);
+    CHECK(result[0].hits.empty());
+    CHECK_INT_EQ(1u, left.state().nextTick);
+    CHECK_INT_EQ(1u, right.state().nextTick);
+
+    actors[0].input = {};
+    actors[1].input = {"missing", false};
+    CHECK(!stepActionGroup2D(1, actors, result));
+    CHECK_INT_EQ(1u, left.state().nextTick);
+    CHECK_INT_EQ(1u, right.state().nextTick);
+    CHECK(result[1].invulnerable);
+
+    actors[1].input = {};
+    CHECK(stepActionGroup2D(1, actors, result));
+    CHECK(!result[1].invulnerable);
+    CHECK_INT_EQ(1u, result[0].hits.size());
+    CHECK_INT_EQ(2u, result[0].hits.front().target);
+}
+
+TEST_CASE(GroupKeepsSimultaneousTradesAndGamePermission) {
+    ActionFrame2D strike;
+    strike.durationTicks = 1;
+    strike.hitBoxes = {{0.2f, -0.2f, 1.0f, 0.2f}};
+    strike.hurtBoxes = {{-0.2f, -0.5f, 0.2f, 0.5f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true}}};
+    ActionRuntime2D left(clips), right(clips);
+    std::vector<ActionStep2D> result;
+    std::vector<ActionActor2D> actors{
+        {1, &left, {"strike", true}, 0.0f, 0.0f},
+        {2, &right, {"strike", false}, 0.6f, 0.0f}};
+    CHECK(stepActionGroup2D(0, actors, result));
+    CHECK_INT_EQ(1u, result[0].hits.size());
+    CHECK_INT_EQ(1u, result[1].hits.size());
+    actors[0].input = {};
+    actors[1].input = {};
+    CHECK(stepActionGroup2D(1, actors, result,
+        [](std::uint64_t source, std::uint64_t) { return source != 1; }));
+    CHECK(result[0].hits.empty());
+    CHECK_INT_EQ(1u, result[1].hits.size());
+    const auto before = result.size();
+    actors[1].runtime = &left;
+    CHECK(!stepActionGroup2D(2, actors, result));
+    CHECK_INT_EQ(before, result.size());
+    CHECK_INT_EQ(2u, left.state().nextTick);
+}
+
 TEST_CASE(BufferedRequestExpiresAndSameTickCancelStartsFreshCycle) {
     auto clips = library();
     clips.clips[0].frames[0].durationTicks = 3;

@@ -278,4 +278,48 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
     return true;
 }
 
+bool stepActionGroup2D(std::uint64_t tick,
+    const std::vector<ActionActor2D>& actors,
+    std::vector<ActionStep2D>& out,
+    const std::function<bool(std::uint64_t, std::uint64_t)>& canHit)
+{
+    if (actors.empty() || actors.size() > 64) return false;
+    std::uint64_t previous = 0;
+    for (std::size_t i = 0; i < actors.size(); ++i) {
+        const auto& actor = actors[i];
+        if (!actor.id || actor.id <= previous || !actor.runtime) return false;
+        for (std::size_t j = 0; j < i; ++j)
+            if (actors[j].runtime == actor.runtime) return false;
+        previous = actor.id;
+    }
+
+    std::vector<ActionStep2D> preview(actors.size());
+    for (std::size_t i = 0; i < actors.size(); ++i) {
+        auto candidate = *actors[i].runtime;
+        if (!candidate.step(tick, actors[i].input, actors[i].x, actors[i].y,
+                            {}, preview[i])) return false;
+    }
+
+    std::vector<ActionRuntime2D> proposed;
+    std::vector<ActionStep2D> results(actors.size());
+    proposed.reserve(actors.size());
+    for (const auto& actor : actors) proposed.push_back(*actor.runtime);
+    for (std::size_t i = 0; i < actors.size(); ++i) {
+        std::vector<ActionTarget2D> targets;
+        targets.reserve(actors.size() - 1);
+        for (std::size_t j = 0; j < actors.size(); ++j) {
+            if (i == j) continue;
+            const bool eligible = preview[j].active && !preview[j].invulnerable
+                && (!canHit || canHit(actors[i].id, actors[j].id));
+            targets.push_back({actors[j].id, preview[j].worldHurtBoxes, eligible});
+        }
+        if (!proposed[i].step(tick, actors[i].input, actors[i].x, actors[i].y,
+                              targets, results[i])) return false;
+    }
+    for (std::size_t i = 0; i < actors.size(); ++i)
+        *actors[i].runtime = std::move(proposed[i]);
+    out = std::move(results);
+    return true;
+}
+
 } // namespace ayt::ay2d

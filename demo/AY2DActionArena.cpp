@@ -9,25 +9,39 @@ int main() {
     ActionFrame2D attackStart;
     attackStart.durationTicks = 2;
     attackStart.enterEvents = {1};
+    attackStart.hurtBoxes = {{-0.2f, -0.4f, 0.2f, 0.4f}};
     ActionFrame2D attackActive;
     attackActive.durationTicks = 1;
     attackActive.hitBoxes = {{0.4f, -0.3f, 1.6f, 0.3f}};
     attackActive.enterEvents = {2};
+    attackActive.hurtBoxes = attackStart.hurtBoxes;
     ActionFrame2D attackEnd;
     attackEnd.durationTicks = 1;
     attackEnd.cancelable = true;
+    attackEnd.hurtBoxes = attackStart.hurtBoxes;
 
     ActionFrame2D dodgeActive;
     dodgeActive.durationTicks = 2;
     dodgeActive.invulnerable = true;
     dodgeActive.enterEvents = {3};
+    dodgeActive.hurtBoxes = attackStart.hurtBoxes;
     ActionFrame2D dodgeEnd;
     dodgeEnd.durationTicks = 1;
     dodgeEnd.cancelable = true;
+    dodgeEnd.hurtBoxes = attackStart.hurtBoxes;
+
+    ActionFrame2D idle;
+    idle.cancelable = true;
+    idle.hurtBoxes = attackStart.hurtBoxes;
+    ActionFrame2D enemyJab = idle;
+    enemyJab.hitBoxes = {{0.4f, -0.3f, 1.2f, 0.3f}};
 
     ActionLibrary2D clips{{{"attack", {attackStart, attackActive, attackEnd}, false},
-                           {"dodge", {dodgeActive, dodgeEnd}, false}}};
+                           {"dodge", {dodgeActive, dodgeEnd}, false},
+                           {"idle", {idle}, true},
+                           {"jab", {enemyJab}, false}}};
     ActionRuntime2D player(clips, 3);
+    ActionRuntime2D enemy(clips, 3);
     int playerHp = 3;
     int enemyHp = 2;
     std::cout << "One-room 2D action arena. a=attack, d=dodge, .=wait, q=quit.\n";
@@ -39,18 +53,23 @@ int main() {
         ActionInput2D input;
         if (command == "a") input.requestedClip = "attack";
         if (command == "d") input.requestedClip = "dodge";
-        const std::vector<ActionTarget2D> target{{1, {{0.8f, -0.4f, 1.2f, 0.4f}}, true}};
-        ActionStep2D result;
-        if (!player.step(tick, input, 0.0f, 0.0f, target, result)) return 2;
-        for (const auto& hit : result.hits) {
-            if (hit.target == 1) { --enemyHp; std::cout << "hit target\n"; }
-        }
-        if (enemyHp > 0 && tick % 5 == 4) {
-            if (result.invulnerable) std::cout << "dodged incoming strike\n";
-            else { --playerHp; std::cout << "enemy strike landed\n"; }
-        }
-        std::cout << "action " << (result.active ? result.clip : "none")
-                  << " frame " << result.frame << '\n';
+        if (command == ".") input.requestedClip = "idle";
+        ActionInput2D enemyInput;
+        if (tick % 5 == 4) enemyInput = {"jab", false, true};
+        else if (tick % 5 == 0) enemyInput = {"idle", false};
+        const std::vector<ActionActor2D> actors{
+            {1, &player, input, 0.0f, 0.0f},
+            {2, &enemy, enemyInput, 1.0f, 0.0f}};
+        std::vector<ActionStep2D> results;
+        if (!stepActionGroup2D(tick, actors, results)) return 2;
+        for (const auto& hit : results[0].hits)
+            if (hit.target == 2) { --enemyHp; std::cout << "hit target\n"; }
+        for (const auto& hit : results[1].hits)
+            if (hit.target == 1) { --playerHp; std::cout << "enemy strike landed\n"; }
+        if (tick % 5 == 4 && results[0].invulnerable)
+            std::cout << "dodged incoming strike\n";
+        std::cout << "action " << (results[0].active ? results[0].clip : "none")
+                  << " frame " << results[0].frame << '\n';
     }
     if (enemyHp <= 0) std::cout << "arena clear\n";
     else if (playerHp <= 0) std::cout << "defeated\n";

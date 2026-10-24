@@ -2415,6 +2415,15 @@ adapter; runtime input and hit results do not mutate those systems. The step
 also exposes transformed hit/hurt boxes for diagnostics and consumers; each
 active hit box is transformed once per tick before target overlap checks.
 
+`stepActionGroup2D` copies each of at most 64 distinct runtimes, advances a
+preview without targets, then advances staged copies against every other
+actor's same-tick hurt boxes. A preview's invulnerability makes that actor
+ineligible; an optional pure callback supplies additional game permission.
+Only after all staged steps succeed does the group publish every runtime and
+output. This makes same-tick trades and dodges independent of actor iteration
+order, and invalid input leaves the whole group unchanged. The group does not
+atomically commit downstream HP, Box2D movement or external effects.
+
 The Sprite adapter copies only UV and horizontal facing from a completed
 step. It must not race SpriteAnimationSystem as another UV writer. Floating
 point boxes and the simple state copy are ordinary fixed-step behavior;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -121,5 +122,26 @@ private:
     std::uint32_t bufferTicks_ = 0;
     ActionState2D state_;
 };
+
+/// One participant in a same-tick ordinary 2D action exchange. IDs must be
+/// nonzero and strictly ascending; each runtime can appear only once.
+struct ActionActor2D {
+    std::uint64_t id = 0;
+    ActionRuntime2D* runtime = nullptr;
+    ActionInput2D input;
+    float x = 0.0f, y = 0.0f;
+};
+
+/// Advance 1..64 actors against the hurt boxes and invulnerability windows
+/// they actually enter on this tick. All actions are staged first, so mutual
+/// hits and a same-tick dodge do not depend on actor iteration order. The
+/// optional pure predicate supplies game-specific team/permission filtering.
+/// A false return leaves every runtime and out unchanged. The predicate must
+/// not mutate these runtimes; thrown exceptions propagate before publication.
+[[nodiscard]] bool stepActionGroup2D(std::uint64_t tick,
+    const std::vector<ActionActor2D>& actors,
+    std::vector<ActionStep2D>& out,
+    const std::function<bool(std::uint64_t source,
+                             std::uint64_t target)>& canHit = {});
 
 } // namespace ayt::ay2d
