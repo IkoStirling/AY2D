@@ -541,4 +541,23 @@ bool applyRoomLevelToTilemap2D(const RoomLevel2D& level, Tilemap& map,
     }
 }
 
+bool editRoomTile2D(const RoomLevel2D& level, Tilemap& map,
+                    TileCoord cell, std::uint32_t tileId, TileRect& dirty)
+{
+    if (level.generationId.empty() || map.cols != level.width
+        || map.rows != level.height || map.mode != TileIdPackMode::Narrow16
+        || map.tileIds16.size() != level.cells.size()
+        || !map.isInRange(cell)
+        || (tileId != level.floorTileId && tileId != level.wallTileId
+            && tileId != level.gateTileId)) return false;
+    if (map.getTile(cell) == tileId) {
+        dirty = {};
+        return true;
+    }
+    map.setTile(cell, tileId);
+    if (map.getTile(cell) != tileId) return false;
+    dirty = {cell.x, cell.y, cell.x + 1, cell.y + 1};
+    return true;
+}
+
 } // namespace ayt::ay2d

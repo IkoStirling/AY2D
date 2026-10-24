@@ -2424,6 +2424,15 @@ a separately versioned policy/wire integration and replay tests.
 
 ### 13.X Future versions (template)
 
+### 13.97 Mutable room cells and dirty regions (2026-10-24)
+
+`editRoomTile2D` accepts only the level's floor, wall or gate tile identity
+on a matching, already-applied narrow Tilemap. It reports the changed cell as
+a half-open `TileRect`; an idempotent write returns an empty rect. The editor or
+game can send this region to a chunked collision consumer after the current
+physics step. The helper does not mutate `RoomLevel2D` or its generation ID:
+runtime edits belong to game state and require their own save records.
+
 ### 13.98 Seeded bounded room assembly (2026-10-24)
 
 `RoomAssembly2D` is an ordinary Tilemap content path. It intentionally does

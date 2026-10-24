@@ -65,8 +65,18 @@ TEST_CASE(TilemapCollisionHandoffAndGateUnlock) {
     CHECK(query.flagsAt(level.gate) == CollisionFlags::Solid);
     CHECK(query.flagsAt(level.start) == CollisionFlags::Empty);
     CHECK(query.flagsAt({0, 0}) == CollisionFlags::Solid);
-    map.setTile(level.gate, level.floorTileId);
+    TileRect dirty{-5, -5, -4, -4};
+    CHECK(editRoomTile2D(level, map, level.gate, level.floorTileId, dirty));
+    CHECK(dirty.x0 == level.gate.x && dirty.y0 == level.gate.y
+          && dirty.x1 == level.gate.x + 1 && dirty.y1 == level.gate.y + 1);
     CHECK(query.flagsAt(level.gate) == CollisionFlags::Empty);
+    CHECK(editRoomTile2D(level, map, level.gate, level.floorTileId, dirty));
+    CHECK(isEmpty(dirty));
+    dirty = {-5, -5, -4, -4};
+    CHECK(!editRoomTile2D(level, map, {-1, 0}, level.wallTileId, dirty));
+    CHECK(dirty.x0 == -5);
+    CHECK(!editRoomTile2D(level, map, level.gate, 999, dirty));
+    CHECK(dirty.x0 == -5);
 }
 
 TEST_CASE(InvalidAuthoringGetsDeterministicFallback) {

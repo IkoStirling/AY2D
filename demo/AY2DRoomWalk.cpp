@@ -73,7 +73,11 @@ int main(int argc, char** argv) {
         else continue;
         if (!map.isInRange(next)) continue;
         if (next.x == level.gate.x && next.y == level.gate.y && rewardTaken) {
-            map.setTile(level.gate, level.floorTileId);
+            TileRect changed;
+            if (!editRoomTile2D(level, map, level.gate, level.floorTileId, changed))
+                return 2;
+            // A Physics2DBridge consumer passes changed to
+            // ChunkedTileCollisionBody2D::rebuildRegion at this boundary.
         }
         if (collision.flagsAt(next) == CollisionFlags::Solid) continue;
         player = next;

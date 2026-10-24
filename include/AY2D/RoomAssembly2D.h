@@ -1,6 +1,7 @@
 #pragma once
 
 #include <AY2D/TileCoord.h>
+#include <AY2D/TileRect.h>
 #include <AY2D/Tilemap.h>
 
 #include <cstdint>
@@ -95,5 +96,14 @@ struct RoomLevel2D {
                                              Tilemap& map,
                                              std::uint32_t tileWidth,
                                              std::uint32_t tileHeight);
+
+/// Edit one already-applied room cell and report its half-open dirty TileRect
+/// for a chunked collision/nav consumer. An unchanged cell reports an empty
+/// rect. Only this level's floor/wall/gate tile IDs are accepted. Failure
+/// leaves both map and dirty output unchanged; callers retain generationId
+/// separately and verify it before applying saved game edits.
+[[nodiscard]] bool editRoomTile2D(const RoomLevel2D& level, Tilemap& map,
+                                  TileCoord cell, std::uint32_t tileId,
+                                  TileRect& dirty);
 
 } // namespace ayt::ay2d
