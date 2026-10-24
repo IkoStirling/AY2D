@@ -26,6 +26,23 @@ bool overlaps(const ActionBox2D& a, const ActionBox2D& b) noexcept {
         && a.minY < b.maxY && b.minY < a.maxY;
 }
 
+bool sweptOverlaps(const ActionBox2D& start, double dx, double dy,
+                   const ActionBox2D& target) noexcept {
+    double enter = 0.0, leave = 1.0;
+    const auto axis = [&](double min, double max, double targetMin,
+                          double targetMax, double delta) {
+        if (delta == 0.0) return min < targetMax && targetMin < max;
+        const double first = (targetMin - max) / delta;
+        const double last = (targetMax - min) / delta;
+        enter = std::max(enter, std::min(first, last));
+        leave = std::min(leave, std::max(first, last));
+        return enter < leave;
+    };
+    return axis(start.minX, start.maxX, target.minX, target.maxX, dx)
+        && axis(start.minY, start.maxY, target.minY, target.maxY, dy)
+        && enter < leave;
+}
+
 ActionBox2D worldBox(const ActionBox2D& box, float x, float y, bool right) noexcept {
     const float minX = right ? box.minX : -box.maxX;
     const float maxX = right ? box.maxX : -box.minX;
@@ -34,6 +51,17 @@ ActionBox2D worldBox(const ActionBox2D& box, float x, float y, bool right) noexc
 
 bool sortedUnique(const std::vector<std::uint64_t>& ids) noexcept {
     return std::adjacent_find(ids.begin(), ids.end(), std::greater_equal<std::uint64_t>()) == ids.end();
+}
+
+bool validTargets(const std::vector<ActionTarget2D>& targets) noexcept {
+    if (targets.size() > 4096) return false;
+    std::uint64_t previousId = 0;
+    for (const auto& target : targets) {
+        if (target.id <= previousId || target.worldHurtBoxes.size() > 32) return false;
+        previousId = target.id;
+        for (const auto& box : target.worldHurtBoxes) if (!finiteBox(box)) return false;
+    }
+    return true;
 }
 
 std::uint64_t fingerprint(const ActionLibrary2D& library) noexcept {
@@ -146,18 +174,11 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
                            const std::vector<ActionTarget2D>& targets,
                            ActionStep2D& out) {
     if (!libraryValid_ || tick != state_.nextTick
-        || tick == UINT64_MAX || targets.size() > 4096
+        || tick == UINT64_MAX || !validTargets(targets)
         || !std::isfinite(ownerX) || !std::isfinite(ownerY)) return false;
     const auto requested = input.requestedClip.empty()
         ? kInvalidActionClip2D : library_->find(input.requestedClip);
     if (!input.requestedClip.empty() && requested == kInvalidActionClip2D) return false;
-    std::uint64_t previousId = 0;
-    for (const auto& target : targets) {
-        if (target.id <= previousId || target.worldHurtBoxes.size() > 32) return false;
-        previousId = target.id;
-        for (const auto& box : target.worldHurtBoxes) if (!finiteBox(box)) return false;
-    }
-
     ActionState2D next = state_;
     ActionStep2D result;
     bool entered = false;
@@ -278,6 +299,56 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
     return true;
 }
 
+bool ActionRuntime2D::stepSwept(std::uint64_t tick, const ActionInput2D& input,
+                                float previousOwnerX, float previousOwnerY,
+                                float ownerX, float ownerY,
+                                const std::vector<ActionTarget2D>& targets,
+                                ActionStep2D& out) {
+    if (!std::isfinite(previousOwnerX) || !std::isfinite(previousOwnerY)
+        || !validTargets(targets)) return false;
+    auto candidate = *this;
+    ActionStep2D result;
+    if (!candidate.step(tick, input, ownerX, ownerY, {}, result)) return false;
+    if (result.active) {
+        const double dx = static_cast<double>(ownerX) - previousOwnerX;
+        const double dy = static_cast<double>(ownerY) - previousOwnerY;
+        const auto& frame = library_->clips[candidate.state_.activeClip]
+            .frames[candidate.state_.frame];
+        std::vector<ActionBox2D> previousBoxes;
+        previousBoxes.reserve(frame.hitBoxes.size());
+        for (const auto& box : frame.hitBoxes) {
+            const auto transformed = worldBox(box, previousOwnerX, previousOwnerY,
+                                              result.facingRight);
+            if (!finiteBox(transformed)) return false;
+            previousBoxes.push_back(transformed);
+        }
+        for (const auto& target : targets) {
+            if (!target.eligible || std::binary_search(candidate.state_.hitTargets.begin(),
+                                                       candidate.state_.hitTargets.end(), target.id)) continue;
+            for (std::uint32_t hi = 0; hi < previousBoxes.size(); ++hi) {
+                bool hit = false;
+                for (const auto& hurt : target.worldHurtBoxes) {
+                    if (sweptOverlaps(previousBoxes[hi], dx, dy, hurt)) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) {
+                    if (candidate.state_.hitTargets.size() >= 4096) return false;
+                    result.hits.push_back({target.id, hi});
+                    candidate.state_.hitTargets.insert(
+                        std::lower_bound(candidate.state_.hitTargets.begin(),
+                                         candidate.state_.hitTargets.end(), target.id), target.id);
+                    break;
+                }
+            }
+        }
+    }
+    state_ = std::move(candidate.state_);
+    out = std::move(result);
+    return true;
+}
+
 bool stepActionGroup2D(std::uint64_t tick,
     const std::vector<ActionActor2D>& actors,
     std::vector<ActionStep2D>& out,
@@ -313,8 +384,14 @@ bool stepActionGroup2D(std::uint64_t tick,
                 && (!canHit || canHit(actors[i].id, actors[j].id));
             targets.push_back({actors[j].id, preview[j].worldHurtBoxes, eligible});
         }
-        if (!proposed[i].step(tick, actors[i].input, actors[i].x, actors[i].y,
-                              targets, results[i])) return false;
+        const auto& actor = actors[i];
+        const bool ok = actor.previousPosition
+            ? proposed[i].stepSwept(tick, actor.input,
+                                    actor.previousPosition->x, actor.previousPosition->y,
+                                    actor.x, actor.y, targets, results[i])
+            : proposed[i].step(tick, actor.input, actor.x, actor.y,
+                               targets, results[i]);
+        if (!ok) return false;
     }
     for (std::size_t i = 0; i < actors.size(); ++i)
         *actors[i].runtime = std::move(proposed[i]);

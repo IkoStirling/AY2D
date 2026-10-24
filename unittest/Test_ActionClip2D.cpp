@@ -1,6 +1,7 @@
 #include <AY2D/ActionClip2D.h>
 #include <AY2DEditor/ActionClipDocument2D.h>
 #include <AYTest.h>
+#include <limits>
 
 using namespace ayt::ay2d;
 
@@ -247,6 +248,75 @@ TEST_CASE(AuthoritativeInterruptOverridesCancelWindowAndClearsBuffer) {
     CHECK(step.active);
     CHECK(step.clip == "slash");
     CHECK(!step.facingRight);
+}
+
+TEST_CASE(SweptHitCatchesLungeWithoutFalseDiagonalHitOrDoubleHit) {
+    ActionFrame2D strike;
+    strike.durationTicks = 3;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"lunge", {strike}, false}}};
+    ActionRuntime2D runtime(clips);
+    ActionStep2D result;
+    const std::vector<ActionTarget2D> targets{
+        {2, {{4.0f, 4.0f, 5.0f, 5.0f}}, true},
+        {3, {{4.0f, 0.0f, 5.0f, 1.0f}}, true}};
+    CHECK(runtime.stepSwept(0, {"lunge", true}, 0.0f, 0.0f,
+                            10.0f, 0.0f, targets, result));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(3u, result.hits.front().target);
+    CHECK_INT_EQ(1u, result.worldHitBoxes.size());
+    CHECK(result.worldHitBoxes.front().minX == 10.0f);
+    CHECK(runtime.stepSwept(1, {}, 0.0f, 0.0f,
+                            10.0f, 10.0f, targets, result));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(2u, result.hits.front().target);
+    CHECK(runtime.stepSwept(2, {}, 0.0f, 0.0f,
+                            10.0f, 10.0f, targets, result));
+    CHECK(result.hits.empty());
+    ActionRuntime2D diagonal(clips);
+    CHECK(diagonal.stepSwept(0, {"lunge", true}, 0.0f, 0.0f,
+                             10.0f, 10.0f,
+                             {{4, {{4.0f, 0.0f, 5.0f, 1.0f}}, true}}, result));
+    CHECK(result.hits.empty());
+}
+
+TEST_CASE(SweptHitRejectsInvalidPathWithoutPublishing) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"lunge", {strike}, true}}};
+    ActionRuntime2D runtime(clips);
+    ActionStep2D result;
+    result.clip = "unchanged";
+    CHECK(!runtime.stepSwept(0, {"lunge", true},
+                             std::numeric_limits<float>::infinity(), 0.0f,
+                             1.0f, 0.0f, {}, result));
+    CHECK_INT_EQ(0u, runtime.state().nextTick);
+    CHECK(result.clip == "unchanged");
+    CHECK(!runtime.stepSwept(0, {"lunge", true}, 0.0f, 0.0f,
+                             1.0f, 0.0f, {{3, {}}, {2, {}}}, result));
+    CHECK_INT_EQ(0u, runtime.state().nextTick);
+    CHECK(result.clip == "unchanged");
+}
+
+TEST_CASE(GroupSweepsOnlyActorsWithPreviousPosition) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionFrame2D idle;
+    idle.hurtBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"lunge", {strike}, true}, {"idle", {idle}, true}}};
+    ActionRuntime2D attacker(clips), target(clips);
+    std::vector<ActionActor2D> actors{
+        {1, &attacker, {"lunge", true}, 10.0f, 0.0f, ActionPosition2D{0.0f, 0.0f}},
+        {2, &target, {"idle", true}, 4.0f, 0.0f}};
+    std::vector<ActionStep2D> result;
+    CHECK(stepActionGroup2D(0, actors, result));
+    CHECK_INT_EQ(1u, result[0].hits.size());
+    CHECK_INT_EQ(2u, result[0].hits.front().target);
+    actors[0].previousPosition = {std::numeric_limits<float>::infinity(), 0.0f};
+    CHECK(!stepActionGroup2D(1, actors, result));
+    CHECK_INT_EQ(1u, attacker.state().nextTick);
+    CHECK_INT_EQ(1u, target.state().nextTick);
+    CHECK_INT_EQ(1u, result[0].hits.size());
 }
 
 TEST_CASE(DocumentRoundTripAndInvalidInputAreTransactional) {

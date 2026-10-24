@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -110,6 +111,15 @@ public:
                             float ownerX, float ownerY,
                             const std::vector<ActionTarget2D>& targets,
                             ActionStep2D& out);
+    /// Advance one tick and test the active hit boxes along the owner's
+    /// straight path from the previous to current origin. Targets are sampled
+    /// at their supplied current hurt boxes; facing is the current tick's
+    /// facing throughout the sweep. Invalid input leaves state/out unchanged.
+    [[nodiscard]] bool stepSwept(std::uint64_t tick, const ActionInput2D& input,
+                                 float previousOwnerX, float previousOwnerY,
+                                 float ownerX, float ownerY,
+                                 const std::vector<ActionTarget2D>& targets,
+                                 ActionStep2D& out);
     [[nodiscard]] const ActionState2D& state() const noexcept { return state_; }
     /// Rejects state from another clip library without changing this runtime.
     [[nodiscard]] bool restore(const ActionState2D& state);
@@ -125,11 +135,16 @@ private:
 
 /// One participant in a same-tick ordinary 2D action exchange. IDs must be
 /// nonzero and strictly ascending; each runtime can appear only once.
+struct ActionPosition2D { float x = 0.0f, y = 0.0f; };
+
 struct ActionActor2D {
     std::uint64_t id = 0;
     ActionRuntime2D* runtime = nullptr;
     ActionInput2D input;
     float x = 0.0f, y = 0.0f;
+    /// Optional previous origin for swept hit detection. Hurt boxes remain
+    /// sampled at this actor's current origin.
+    std::optional<ActionPosition2D> previousPosition;
 };
 
 /// Advance 1..64 actors against the hurt boxes and invulnerability windows
