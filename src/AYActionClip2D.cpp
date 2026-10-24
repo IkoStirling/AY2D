@@ -1,6 +1,7 @@
 #include "AY2D/ActionClip2D.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -33,6 +34,43 @@ ActionBox2D worldBox(const ActionBox2D& box, float x, float y, bool right) noexc
 
 bool sortedUnique(const std::vector<std::uint64_t>& ids) noexcept {
     return std::adjacent_find(ids.begin(), ids.end(), std::greater_equal<std::uint64_t>()) == ids.end();
+}
+
+std::uint64_t fingerprint(const ActionLibrary2D& library) noexcept {
+    std::uint64_t hash = 14695981039346656037ull;
+    const auto byte = [&](std::uint8_t value) {
+        hash = (hash ^ value) * 1099511628211ull;
+    };
+    const auto word = [&](std::uint64_t value) {
+        for (unsigned i = 0; i < 8; ++i)
+            byte(static_cast<std::uint8_t>(value >> (i * 8)));
+    };
+    const auto box = [&](const ActionBox2D& value) {
+        word(std::bit_cast<std::uint32_t>(value.minX));
+        word(std::bit_cast<std::uint32_t>(value.minY));
+        word(std::bit_cast<std::uint32_t>(value.maxX));
+        word(std::bit_cast<std::uint32_t>(value.maxY));
+    };
+    word(library.clips.size());
+    for (const auto& clip : library.clips) {
+        word(clip.name.size());
+        for (const auto c : clip.name) byte(static_cast<std::uint8_t>(c));
+        byte(clip.loop);
+        word(clip.frames.size());
+        for (const auto& frame : clip.frames) {
+            box(frame.uv);
+            word(frame.durationTicks);
+            byte(frame.invulnerable);
+            byte(frame.cancelable);
+            word(frame.enterEvents.size());
+            for (const auto event : frame.enterEvents) word(event);
+            word(frame.hitBoxes.size());
+            for (const auto& hit : frame.hitBoxes) box(hit);
+            word(frame.hurtBoxes.size());
+            for (const auto& hurt : frame.hurtBoxes) box(hurt);
+        }
+    }
+    return hash;
 }
 
 } // namespace
@@ -69,10 +107,20 @@ std::uint32_t ActionLibrary2D::find(const std::string& name) const noexcept {
 
 ActionRuntime2D::ActionRuntime2D(const ActionLibrary2D& library,
                                  std::uint32_t inputBufferTicks)
-    : library_(&library), libraryValid_(library.valid()), bufferTicks_(inputBufferTicks) {}
+    : library_(&library), libraryValid_(library.valid()),
+      libraryFingerprint_(libraryValid_ ? fingerprint(library) : 0),
+      bufferTicks_(inputBufferTicks) {
+    reset();
+}
+
+void ActionRuntime2D::reset() noexcept {
+    state_ = {};
+    state_.contentFingerprint = libraryFingerprint_;
+}
 
 bool ActionRuntime2D::restore(const ActionState2D& restored) {
     if (!libraryValid_ || restored.nextTick == UINT64_MAX
+        || restored.contentFingerprint != libraryFingerprint_
         || restored.cycle == UINT64_MAX || restored.hitTargets.size() > 4096
         || !sortedUnique(restored.hitTargets)
         || (!restored.hitTargets.empty() && restored.hitTargets.front() == 0)) return false;

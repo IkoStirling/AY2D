@@ -136,6 +136,30 @@ TEST_CASE(LoopStartsNewHitCycleAndRestoreRejectsMalformedState) {
     CHECK_INT_EQ(1u, runtime.state().nextTick);
 }
 
+TEST_CASE(RestoreRejectsChangedAuthoredClipsAndResetRetainsIdentity) {
+    auto original = library();
+    ActionRuntime2D first(original);
+    ActionStep2D step;
+    CHECK(first.step(0, {"slash", true}, 0.0f, 0.0f, {}, step));
+    const auto saved = first.state();
+    CHECK(saved.contentFingerprint != 0);
+
+    auto changed = library();
+    changed.clips[0].frames[1].hitBoxes[0].maxX += 0.25f;
+    ActionRuntime2D second(changed);
+    const auto before = second.state();
+    CHECK(!second.restore(saved));
+    CHECK(second.state().nextTick == before.nextTick);
+    CHECK(second.state().contentFingerprint == before.contentFingerprint);
+
+    ActionRuntime2D same(original);
+    CHECK(same.restore(saved));
+    same.reset();
+    CHECK(same.state().nextTick == 0);
+    CHECK(same.state().contentFingerprint == saved.contentFingerprint);
+    CHECK(same.restore(saved));
+}
+
 TEST_CASE(DocumentRoundTripAndInvalidInputAreTransactional) {
     auto clips = library();
     std::string json, error;

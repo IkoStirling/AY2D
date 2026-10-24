@@ -2392,6 +2392,11 @@ Runtime construction caches this validation so stepping does not rescan every
 authored frame on every tick.
 The library is immutable for the lifetime of an `ActionRuntime2D`; its clip
 indices are part of the restorable state.
+The runtime fingerprints clip order, names, frame timing, UV, events, boxes,
+invulnerability and cancel flags once at construction. Saved state carries
+this fingerprint; restore rejects changed content without mutating runtime
+state. Reset retains the fingerprint. This is a content compatibility guard,
+not a serialized deterministic Session checksum.
 
 `ActionRuntime2D` takes one consecutive tick at a time. It advances frame
 boundaries before accepting that tick's input edge, so a newly cancelable

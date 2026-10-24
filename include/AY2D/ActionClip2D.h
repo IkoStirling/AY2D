@@ -73,9 +73,10 @@ struct ActionStep2D {
     std::vector<ActionHit2D> hits;
 };
 
-/// Copyable authority state for explicit save/replay integration. The caller
-/// owns the action library and must restore against the same authored content.
+/// Copyable authority state for explicit save/replay integration. Its content
+/// fingerprint prevents restoring a frame/cycle against changed authored clips.
 struct ActionState2D {
+    std::uint64_t contentFingerprint = 0;
     std::uint64_t nextTick = 0;
     std::uint64_t cycle = 0;
     std::uint32_t activeClip = kInvalidActionClip2D;
@@ -105,12 +106,14 @@ public:
                             const std::vector<ActionTarget2D>& targets,
                             ActionStep2D& out);
     [[nodiscard]] const ActionState2D& state() const noexcept { return state_; }
+    /// Rejects state from another clip library without changing this runtime.
     [[nodiscard]] bool restore(const ActionState2D& state);
-    void reset() noexcept { state_ = {}; }
+    void reset() noexcept;
 
 private:
     const ActionLibrary2D* library_ = nullptr;
     bool libraryValid_ = false;
+    std::uint64_t libraryFingerprint_ = 0;
     std::uint32_t bufferTicks_ = 0;
     ActionState2D state_;
 };
