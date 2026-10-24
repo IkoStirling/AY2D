@@ -82,8 +82,9 @@ struct RoomLevel2D {
                                       RoomLevel2D& out,
                                       std::string* error = nullptr);
 
-/// Checks topology and the actual cell path with reward acquired before the
-/// gate. It also rejects a reachable exit while the gate remains locked.
+/// Checks unique room identity/placement, adjacent acyclic connected topology
+/// and the actual cell path with reward acquired before the gate. It also
+/// rejects a reachable exit while the gate remains locked.
 [[nodiscard]] bool validateRoomLevel2D(const RoomLevel2D& level,
                                        std::string* error = nullptr);
 

@@ -2432,7 +2432,9 @@ make the compact example a genuine gated route.
 The value result contains a row-major floor/wall/gate grid, graph connections,
 room placements, content fingerprint and stable IDs. A two-state grid search
 validates reward reachability, gate necessity and exit reachability after
-collecting the reward. Invalid authoring or a failed semantic check rebuilds
+collecting the reward. Validation also checks unique room placements and identities,
+adjacent seam doorways and an acyclic connected room graph before grid search.
+Invalid authoring or a failed semantic check rebuilds
 the same bounded three-room safe layout and reports the original failure.
 Seed and version alone are insufficient if templates change: the generation
 identity includes a deterministic fingerprint over template order, IDs,

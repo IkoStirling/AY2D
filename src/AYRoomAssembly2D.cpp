@@ -347,14 +347,70 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         if (c == 2) ++gateCount;
     }
     if (gateCount != 1) return fail("level needs exactly one gate");
+    std::int32_t maxGridX = -1, maxGridY = -1;
+    for (std::size_t i = 0; i < level.rooms.size(); ++i) {
+        const auto& room = level.rooms[i];
+        if (room.templateId.empty() || room.persistentId.empty()
+            || !in(room.origin) || room.grid.x < 0 || room.grid.y < 0)
+            return fail("invalid room identity or origin");
+        maxGridX = std::max(maxGridX, room.grid.x);
+        maxGridY = std::max(maxGridY, room.grid.y);
+        for (std::size_t j = 0; j < i; ++j) {
+            const auto& prior = level.rooms[j];
+            if (room.persistentId == prior.persistentId
+                || (room.grid.x == prior.grid.x && room.grid.y == prior.grid.y)
+                || (room.origin.x == prior.origin.x && room.origin.y == prior.origin.y))
+                return fail("duplicate room identity or placement");
+        }
+    }
+    const auto columns = static_cast<std::uint32_t>(maxGridX + 1);
+    const auto rows = static_cast<std::uint32_t>(maxGridY + 1);
+    if (columns == 0 || columns > 4 || rows == 0 || rows > 4
+        || columns * rows != level.rooms.size()
+        || (level.width - 1) % columns != 0
+        || (level.height - 1) % rows != 0)
+        return fail("room grid does not cover the level");
+    const auto strideX = (level.width - 1) / columns;
+    const auto strideY = (level.height - 1) / rows;
+    if (strideX < 4 || strideX > 14 || strideY < 4 || strideY > 14)
+        return fail("invalid room span");
+    for (const auto& room : level.rooms)
+        if (room.origin.x != room.grid.x * static_cast<std::int32_t>(strideX)
+            || room.origin.y != room.grid.y * static_cast<std::int32_t>(strideY))
+            return fail("room origin does not match its grid slot");
+    std::vector<std::uint32_t> parent(level.rooms.size());
+    for (std::uint32_t i = 0; i < parent.size(); ++i) parent[i] = i;
+    const auto root = [&](std::uint32_t node) {
+        while (parent[node] != node) node = parent[node];
+        return node;
+    };
     bool gateIsConnection = false;
     for (const auto& edge : level.connections) {
         if (edge.first >= level.rooms.size() || edge.second >= level.rooms.size()
             || edge.first == edge.second || !in(edge.doorway)
             || cell(edge.doorway) == 1) return fail("invalid room connection");
+        const auto& first = level.rooms[edge.first];
+        const auto& second = level.rooms[edge.second];
+        const auto dx = first.grid.x - second.grid.x;
+        const auto dy = first.grid.y - second.grid.y;
+        if ((dx != 0 && dy != 0) || (dx == 0 && dy == 0)
+            || (dx < -1 || dx > 1 || dy < -1 || dy > 1))
+            return fail("connection joins nonadjacent rooms");
+        if ((dx != 0 && (edge.doorway.x != std::max(first.origin.x, second.origin.x)
+                || edge.doorway.y <= first.origin.y
+                || edge.doorway.y >= first.origin.y + static_cast<std::int32_t>(strideY)))
+            || (dy != 0 && (edge.doorway.y != std::max(first.origin.y, second.origin.y)
+                || edge.doorway.x <= first.origin.x
+                || edge.doorway.x >= first.origin.x + static_cast<std::int32_t>(strideX))))
+            return fail("connection doorway is outside shared boundary");
+        const auto a = root(edge.first), b = root(edge.second);
+        if (a == b) return fail("room graph contains a cycle or duplicate connection");
+        parent[a] = b;
         if (edge.doorway.x == level.gate.x && edge.doorway.y == level.gate.y)
             gateIsConnection = true;
     }
+    for (std::uint32_t i = 1; i < parent.size(); ++i)
+        if (root(i) != root(0)) return fail("room graph is disconnected");
     if (!gateIsConnection) return fail("gate must occupy a room connection");
     const auto slots = level.cells.size();
     std::vector<std::uint8_t> seen(slots * 2, 0);

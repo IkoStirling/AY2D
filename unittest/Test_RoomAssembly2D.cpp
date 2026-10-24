@@ -123,6 +123,23 @@ TEST_CASE(ValidationRejectsBypassAndFailedTilemapImportDoesNotMutate) {
     CHECK_INT_EQ(priorGate, map.getTile(level.gate));
 }
 
+TEST_CASE(ValidationRejectsDisconnectedOrForgedRoomGraph) {
+    const auto level = assembleRoomLevel2D(config());
+    CHECK(validateRoomLevel2D(level));
+    auto duplicateEdge = level;
+    duplicateEdge.connections.back() = duplicateEdge.connections.front();
+    CHECK(!validateRoomLevel2D(duplicateEdge));
+    auto duplicateRoom = level;
+    duplicateRoom.rooms.back().persistentId = duplicateRoom.rooms.front().persistentId;
+    CHECK(!validateRoomLevel2D(duplicateRoom));
+    auto shiftedRoom = level;
+    shiftedRoom.rooms.back().origin.x += 1;
+    CHECK(!validateRoomLevel2D(shiftedRoom));
+    auto remoteDoor = level;
+    remoteDoor.connections.front().doorway = remoteDoor.start;
+    CHECK(!validateRoomLevel2D(remoteDoor));
+}
+
 TEST_CASE(CapturesExistingAuthoredTilemapTransactionally) {
     const auto authored = plainRoom("authored");
     Tilemap source;
