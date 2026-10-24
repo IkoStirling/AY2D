@@ -275,6 +275,14 @@ sim.submit(std::move(input));
 `AY2DEditor/ActionClipDocument2D.h` 提供版本 1 JSON 往返和内容校验，供工具界面编辑及保存。`AYEntity/ActionSpritePresenter2D.h` 只将运行结果的 UV/朝向显示到 Sprite；同一 Sprite 不应再由独立的 `SpriteAnimationSystem` 写入。此路线使用浮点几何，不接入现有确定性 Session 的 wire、profile、checkpoint 或 rollback。
 受击硬直或剧情打断可在 `ActionInput2D::interrupt` 提交：带名称会无视取消窗口启动指定片段，空名称会停止当前动作；两者都清空缓冲且保持连续 tick。
 
+若游戏需要注册式确定性近战权威，可选用 `AY2D/DeterministicActionClipBridge2D.h` 的
+`compileDetAttackOwner2D`，在 Session 封存前把一个非循环片段转换为
+`DetAttackOwner2D`，再按 AYEntity 的既有安装顺序装入 Attack/Vitality。
+该转换只接受连续的单一固定攻击盒；帧 UV 可变化，但事件、受击盒、无敌、取消窗口和
+输入缓冲均不进入此策略，出现这些字段时直接拒绝。目标权限与伤害由调用方显式提供，
+不能让普通 `ActionRuntime2D` 同时结算同一招式。这个可选目标
+`AY2DDeterministicActionBridge` 不改变 AY2D 核心依赖。
+
 文档根节点为 `{"version":1,"clips":[...]}`。每个片段含 `name`、`loop`、`frames`；逐帧 `uv` 和攻受击盒均为 `[minX,minY,maxX,maxY]`，其余字段是 `ticks`、`events`、`hitBoxes`、`hurtBoxes`、`invulnerable`、`cancelable`。盒坐标相对角色原点；左朝向以原点镜像 X。`events` 仅是入帧 ID，不自动产生伤害。
 
 `AY2D_ActionArena` 是可交互的单房间命令行示例（`a` 近战、`d` 闪避、`.` 等待），展示片段输入缓冲、判定命中以及由示例规则消费无敌意图。它不包含美术或渲染关卡。

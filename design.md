@@ -2422,6 +2422,18 @@ existing `DeterministicAttack2D` wire/profile, checkpoint and rollback are
 unchanged. Joining this action track to that deterministic authority requires
 a separately versioned policy/wire integration and replay tests.
 
+### 13.97 Finite deterministic attack clip conversion (2026-10-24)
+
+The optional `AY2DDeterministicActionBridge` target depends on AYEntity's
+DeterminismKernel while the main AY2D target does not. It compiles a validated
+single contiguous, constant local attack box into the existing registered
+`DetAttackOwner2D` policy, using software binary32 for half extent and offset.
+Warmup, active and recovery durations are summed from authored frame ticks.
+Compilation rejects unsupported gameplay semantics and leaves its output
+unchanged on failure. The immutable policy is installed before Session seal;
+it is not a live clip interpreter and does not add input buffering, cancel
+windows, events, hurt tracks or rollback presentation to DetAttack2D.
+
 ### 13.X Future versions (template)
 
 ### 13.97 Mutable room cells and dirty regions (2026-10-24)

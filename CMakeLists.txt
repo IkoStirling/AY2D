@@ -80,6 +80,20 @@ target_compile_definitions(${MODULE_NAME} PUBLIC AY2D_TILEMAP_LAYOUT_VERSION=3)
 # header truncated" warnings; mirrors the engine-wide pattern).
 target_link_libraries(${MODULE_NAME} PUBLIC AYMath AYLog)
 
+# Optional authoring-time bridge. The CPU renderer and ordinary action runtime
+# remain independent of the deterministic Session kernel.
+if(TARGET AYEntityDeterminismKernel)
+    add_library(AY2DDeterministicActionBridge STATIC src/AYDeterministicActionClipBridge2D.cpp)
+    target_include_directories(AY2DDeterministicActionBridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(AY2DDeterministicActionBridge PUBLIC AY2D AYEntityDeterminismKernel)
+    target_compile_features(AY2DDeterministicActionBridge PUBLIC cxx_std_23)
+    if(BUILD_TESTING)
+        add_executable(AY2D_DeterministicActionBridgeTest unittest/Test_DeterministicActionBridge2D.cpp)
+        target_link_libraries(AY2D_DeterministicActionBridgeTest PRIVATE AY2DDeterministicActionBridge)
+        add_test(NAME AY2D_DeterministicActionBridgeTest COMMAND AY2D_DeterministicActionBridgeTest)
+    endif()
+endif()
+
 # Every build of AY2D runs the public-header dependency guard.
 add_dependencies(${MODULE_NAME} ay2d_check_no_bgfx_in_public_headers)
 
