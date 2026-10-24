@@ -35,6 +35,11 @@ struct RoomTemplate2D {
     /// template can only appear through fixedTemplates. Default preserves the
     /// original uniform selection and generation identity.
     std::uint32_t selectionWeight = 1;
+    /// Optional authored occurrence bounds across the whole generated level.
+    /// A zero maximum is unlimited; zero minimum keeps legacy selection.
+    /// Fixed placements count toward both bounds. Zero-weight templates may
+    /// satisfy a minimum only through fixed placements.
+    std::uint32_t minInstances = 0, maxInstances = 0;
 };
 
 struct RoomAssemblyConfig2D {

@@ -2500,6 +2500,14 @@ is still consumed for every slot, including pinned slots. The default weight
 of one for all templates preserves the previous uniform selection and content
 fingerprint; nondefault weights enter the fingerprint. At least one template
 must have a positive weight so unpinned slots are always selectable.
+Optional `minInstances` and `maxInstances` constrain occurrences across the
+whole level, including pinned slots; zero maximum means unlimited. Authoring
+preflight rejects conflicting pins, minima that cannot fit, and insufficient
+positive-weight capacity. Under constraints, each unpinned slot draws only
+from templates with remaining capacity, and the final required slots are
+reserved for unmet minima. The same seed produces the same assignment.
+Default zero bounds preserve the old random sequence and fingerprint; any
+nonzero bound enters the fingerprint and requires explicit save migration.
 `restoreRoomLevel2D` rebuilds to a temporary value and checks the saved
 generation identity before replacing the caller's output, preventing silent
 application of old object records to a different authored layout.

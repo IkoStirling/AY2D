@@ -61,6 +61,11 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
         error = "room selection weight exceeds 1000";
         return false;
     }
+    if (room.minInstances > 64 || room.maxInstances > 64
+        || (room.maxInstances && room.minInstances > room.maxInstances)) {
+        error = "invalid room occurrence bounds";
+        return false;
+    }
     if (!validWorldId(room.id) || room.id.size() > 64
         || room.width < 5 || room.width > 15
         || room.height < 5 || room.height > 15
@@ -192,6 +197,33 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
             return false;
         }
     }
+    const auto roomCount = config.roomColumns * config.roomRows;
+    std::vector<std::uint32_t> fixedCounts(config.templates.size(), 0);
+    for (const auto& [slot, templateId] : config.fixedTemplates) {
+        (void)slot;
+        const auto found = std::find_if(config.templates.begin(), config.templates.end(),
+            [&](const RoomTemplate2D& room) { return room.id == templateId; });
+        ++fixedCounts[static_cast<std::size_t>(found - config.templates.begin())];
+    }
+    std::uint32_t needed = 0, available = 0;
+    for (std::size_t i = 0; i < config.templates.size(); ++i) {
+        const auto& room = config.templates[i];
+        if (room.minInstances > roomCount
+            || (room.maxInstances && fixedCounts[i] > room.maxInstances)
+            || (room.selectionWeight == 0 && fixedCounts[i] < room.minInstances)) {
+            error = "room occurrence bounds conflict with fixed placements";
+            return false;
+        }
+        needed += room.minInstances > fixedCounts[i]
+            ? room.minInstances - fixedCounts[i] : 0;
+        if (room.selectionWeight > 0)
+            available += (room.maxInstances ? room.maxInstances : roomCount) - fixedCounts[i];
+    }
+    const auto freeSlots = roomCount - static_cast<std::uint32_t>(config.fixedTemplates.size());
+    if (needed > freeSlots || available < freeSlots) {
+        error = "room occurrence bounds cannot fill the level";
+        return false;
+    }
     return true;
 }
 
@@ -225,6 +257,11 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
         if (room.selectionWeight != 1) {
             hashByte(hash, 0xfe);
             hashWord(hash, room.selectionWeight);
+        }
+        if (room.minInstances || room.maxInstances) {
+            hashByte(hash, 0xfd);
+            hashWord(hash, room.minInstances);
+            hashWord(hash, room.maxInstances);
         }
     }
     if (!config.fixedTemplates.empty()) {
@@ -269,20 +306,64 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     std::uint32_t totalWeight = 0;
     for (const auto& room : config.templates)
         totalWeight += room.selectionWeight;
+    const bool boundedSelection = std::any_of(config.templates.begin(), config.templates.end(),
+        [](const RoomTemplate2D& room) {
+            return room.minInstances != 0 || room.maxInstances != 0;
+        });
+    std::vector<std::uint32_t> counts(config.templates.size(), 0);
+    for (const auto& [slot, templateId] : config.fixedTemplates) {
+        (void)slot;
+        const auto found = std::find_if(config.templates.begin(), config.templates.end(),
+            [&](const RoomTemplate2D& room) { return room.id == templateId; });
+        ++counts[static_cast<std::size_t>(found - config.templates.begin())];
+    }
+    std::uint32_t freeRemaining = roomCount
+        - static_cast<std::uint32_t>(config.fixedTemplates.size());
     for (std::uint32_t i = 0; i < roomCount; ++i) {
-        auto selection = nextRandom(random) % totalWeight;
+        const auto roll = nextRandom(random);
+        auto selection = roll % totalWeight;
         std::size_t randomTemplateIndex = 0;
-        for (; randomTemplateIndex < config.templates.size(); ++randomTemplateIndex) {
-            if (selection < config.templates[randomTemplateIndex].selectionWeight) break;
-            selection -= config.templates[randomTemplateIndex].selectionWeight;
-        }
         const auto fixed = config.fixedTemplates.find(i);
+        if (fixed == config.fixedTemplates.end() && boundedSelection) {
+            std::uint32_t needed = 0, eligibleWeight = 0;
+            for (std::size_t j = 0; j < config.templates.size(); ++j)
+                if (config.templates[j].minInstances > counts[j])
+                    needed += config.templates[j].minInstances - counts[j];
+            for (std::size_t j = 0; j < config.templates.size(); ++j) {
+                const auto& room = config.templates[j];
+                if (room.selectionWeight == 0
+                    || (room.maxInstances && counts[j] >= room.maxInstances)
+                    || (needed == freeRemaining && counts[j] >= room.minInstances))
+                    continue;
+                eligibleWeight += room.selectionWeight;
+            }
+            if (!eligibleWeight) return {};
+            selection = roll % eligibleWeight;
+            for (; randomTemplateIndex < config.templates.size(); ++randomTemplateIndex) {
+                const auto& room = config.templates[randomTemplateIndex];
+                if (room.selectionWeight == 0
+                    || (room.maxInstances && counts[randomTemplateIndex] >= room.maxInstances)
+                    || (needed == freeRemaining
+                        && counts[randomTemplateIndex] >= room.minInstances))
+                    continue;
+                if (selection < room.selectionWeight) break;
+                selection -= room.selectionWeight;
+            }
+            --freeRemaining;
+        } else {
+            for (; randomTemplateIndex < config.templates.size(); ++randomTemplateIndex) {
+                if (selection < config.templates[randomTemplateIndex].selectionWeight) break;
+                selection -= config.templates[randomTemplateIndex].selectionWeight;
+            }
+        }
         const auto templateIndex = fixed == config.fixedTemplates.end()
             ? randomTemplateIndex
             : static_cast<std::size_t>(std::find_if(config.templates.begin(),
                 config.templates.end(), [&](const RoomTemplate2D& room) {
                     return room.id == fixed->second;
                 }) - config.templates.begin());
+        if (templateIndex >= config.templates.size()) return {};
+        if (fixed == config.fixedTemplates.end()) ++counts[templateIndex];
         const auto& authored = config.templates[templateIndex];
         const std::uint32_t rx = i % config.roomColumns, ry = i / config.roomColumns;
         const std::uint32_t ox = rx * (roomWidth - 1), oy = ry * (roomHeight - 1);

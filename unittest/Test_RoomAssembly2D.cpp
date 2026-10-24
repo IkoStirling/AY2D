@@ -2,6 +2,8 @@
 #include <AY2D/TilemapCollisionAdapter.h>
 #include <AYTest.h>
 
+#include <algorithm>
+
 using namespace ayt::ay2d;
 
 namespace {
@@ -110,6 +112,73 @@ TEST_CASE(WeightedTemplatesKeepAuthoredSpecialRoomsPinned) {
     CHECK(assembleRoomLevel2D(invalid).usedFallback);
     invalid = input;
     invalid.templates[0].selectionWeight = 1001;
+    CHECK(assembleRoomLevel2D(invalid).usedFallback);
+}
+
+TEST_CASE(AuthoredOccurrenceBoundsKeepRareRoomsWithinQuota) {
+    auto input = config();
+    const auto legacy = assembleRoomLevel2D(input);
+    input.templates[1].minInstances = 1;
+    input.templates[1].maxInstances = 1;
+    for (std::uint64_t seed = 0; seed < 64; ++seed) {
+        input.seed = seed;
+        const auto level = assembleRoomLevel2D(input);
+        CHECK(!level.usedFallback);
+        CHECK(validateRoomLevel2D(level));
+        CHECK_INT_EQ(1u, static_cast<std::uint32_t>(std::count_if(
+            level.rooms.begin(), level.rooms.end(), [](const RoomInstance2D& room) {
+                return room.templateId == "cover";
+            })));
+        CHECK(level.generationId == assembleRoomLevel2D(input).generationId);
+    }
+    input.seed = legacy.seed;
+    CHECK(assembleRoomLevel2D(input).generationId != legacy.generationId);
+    RoomLevel2D restored;
+    CHECK(!restoreRoomLevel2D(input, legacy.generationId, restored));
+    input.templates[1].minInstances = input.templates[1].maxInstances = 0;
+    CHECK(assembleRoomLevel2D(input).generationId == legacy.generationId);
+    input.templates[1].maxInstances = 1;
+    for (std::uint64_t seed = 0; seed < 32; ++seed) {
+        input.seed = seed;
+        const auto capped = assembleRoomLevel2D(input);
+        CHECK(!capped.usedFallback);
+        CHECK(std::count_if(capped.rooms.begin(), capped.rooms.end(),
+            [](const RoomInstance2D& room) { return room.templateId == "cover"; }) <= 1);
+    }
+    input.templates[1].maxInstances = 0;
+    input.templates[1].minInstances = 2;
+    for (std::uint64_t seed = 0; seed < 32; ++seed) {
+        input.seed = seed;
+        const auto required = assembleRoomLevel2D(input);
+        CHECK(!required.usedFallback);
+        CHECK(std::count_if(required.rooms.begin(), required.rooms.end(),
+            [](const RoomInstance2D& room) { return room.templateId == "cover"; }) >= 2);
+    }
+}
+
+TEST_CASE(OccurrenceBoundsIncludePinnedAndRejectImpossibleAuthoring) {
+    auto input = config();
+    input.templates[1].selectionWeight = 0;
+    input.templates[1].minInstances = 1;
+    input.templates[1].maxInstances = 1;
+    input.fixedTemplates[2] = "cover";
+    const auto level = assembleRoomLevel2D(input);
+    CHECK(!level.usedFallback);
+    CHECK(level.rooms[2].templateId == "cover");
+    for (std::size_t i = 0; i < level.rooms.size(); ++i)
+        if (i != 2) CHECK(level.rooms[i].templateId == "plain");
+
+    auto invalid = input;
+    invalid.fixedTemplates[0] = "cover";
+    CHECK(assembleRoomLevel2D(invalid).usedFallback);
+    invalid = input;
+    invalid.fixedTemplates.clear();
+    CHECK(assembleRoomLevel2D(invalid).usedFallback);
+    invalid = input;
+    invalid.templates[1].minInstances = 2;
+    CHECK(assembleRoomLevel2D(invalid).usedFallback);
+    invalid = input;
+    invalid.templates[0].maxInstances = 1;
     CHECK(assembleRoomLevel2D(invalid).usedFallback);
 }
 
