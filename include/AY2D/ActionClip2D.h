@@ -52,6 +52,10 @@ struct ActionTarget2D {
 struct ActionInput2D {
     std::string requestedClip;
     bool facingRight = true;
+    /// Authoritative hit-stun/script interruption. A named clip starts even
+    /// outside cancel windows; an empty name stops the action. Both discard
+    /// the buffered request without rewinding the fixed-tick clock.
+    bool interrupt = false;
 };
 
 struct ActionHit2D {
@@ -99,8 +103,8 @@ public:
     explicit ActionRuntime2D(const ActionLibrary2D& library,
                              std::uint32_t inputBufferTicks = 3);
 
-    /// Advance one consecutive tick. Invalid clips, duplicate target IDs and
-    /// nonconsecutive ticks are rejected without changing the current state.
+    /// Advance one consecutive tick. Invalid clips, target IDs not in strictly
+    /// ascending order and nonconsecutive ticks are rejected without mutation.
     [[nodiscard]] bool step(std::uint64_t tick, const ActionInput2D& input,
                             float ownerX, float ownerY,
                             const std::vector<ActionTarget2D>& targets,

@@ -166,7 +166,7 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
         next.pendingFacingRight = true;
         next.pendingExpiresBefore = 0;
     }
-    if (next.activeClip != kInvalidActionClip2D) {
+    if (!input.interrupt && next.activeClip != kInvalidActionClip2D) {
         const auto& clip = library_->clips[next.activeClip];
         if (next.elapsedInFrame >= clip.frames[next.frame].durationTicks) {
             next.elapsedInFrame = 0;
@@ -201,7 +201,20 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
         entered = true;
         return true;
     };
-    if (requested != kInvalidActionClip2D) {
+    if (input.interrupt) {
+        if (requested != kInvalidActionClip2D) {
+            if (!start(requested, input.facingRight)) return false;
+        } else {
+            next.activeClip = kInvalidActionClip2D;
+            next.frame = 0;
+            next.elapsedInFrame = 0;
+            next.hitTargets.clear();
+            next.pendingClip = kInvalidActionClip2D;
+            next.pendingFacingRight = true;
+            next.pendingExpiresBefore = 0;
+            entered = false;
+        }
+    } else if (requested != kInvalidActionClip2D) {
         if (next.activeClip == kInvalidActionClip2D
             || library_->clips[next.activeClip].frames[next.frame].cancelable) {
             if (!start(requested, input.facingRight)) return false;

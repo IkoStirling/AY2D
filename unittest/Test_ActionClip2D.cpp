@@ -69,6 +69,7 @@ TEST_CASE(LeftFacingMirrorsAndRejectsInvalidTargetWithoutMutation) {
     const std::vector<ActionTarget2D> targets{{9, {{-0.8f, -0.1f, -0.3f, 0.1f}}, true}};
     CHECK(runtime.step(0, {"slash", false}, 0.0f, 0.0f, targets, step));
     CHECK(!runtime.step(1, {}, 0.0f, 0.0f, {{9, {}}, {9, {}}}, step));
+    CHECK(!runtime.step(1, {}, 0.0f, 0.0f, {{10, {}}, {9, {}}}, step));
     CHECK_INT_EQ(1u, runtime.state().nextTick);
     CHECK(runtime.step(1, {}, 0.0f, 0.0f, targets, step));
     CHECK(runtime.step(2, {}, 0.0f, 0.0f, targets, step));
@@ -158,6 +159,29 @@ TEST_CASE(RestoreRejectsChangedAuthoredClipsAndResetRetainsIdentity) {
     CHECK(same.state().nextTick == 0);
     CHECK(same.state().contentFingerprint == saved.contentFingerprint);
     CHECK(same.restore(saved));
+}
+
+TEST_CASE(AuthoritativeInterruptOverridesCancelWindowAndClearsBuffer) {
+    auto clips = library();
+    ActionRuntime2D runtime(clips, 3);
+    ActionStep2D step;
+    CHECK(runtime.step(0, {"slash", true}, 0.0f, 0.0f, {}, step));
+    CHECK(runtime.step(1, {"idle", false}, 0.0f, 0.0f, {}, step));
+    CHECK(step.clip == "slash");
+    CHECK(runtime.state().pendingClip == clips.find("idle"));
+    CHECK(runtime.step(2, {"idle", true, true}, 0.0f, 0.0f, {}, step));
+    CHECK(step.clip == "idle");
+    CHECK(runtime.state().pendingClip == kInvalidActionClip2D);
+    CHECK(runtime.state().nextTick == 3);
+    CHECK(!runtime.step(3, {"missing", true, true}, 0.0f, 0.0f, {}, step));
+    CHECK(runtime.state().nextTick == 3);
+    CHECK(runtime.step(3, {"", false, true}, 0.0f, 0.0f, {}, step));
+    CHECK(!step.active);
+    CHECK(runtime.state().nextTick == 4);
+    CHECK(runtime.step(4, {"slash", false}, 0.0f, 0.0f, {}, step));
+    CHECK(step.active);
+    CHECK(step.clip == "slash");
+    CHECK(!step.facingRight);
 }
 
 TEST_CASE(DocumentRoundTripAndInvalidInputAreTransactional) {

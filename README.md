@@ -273,6 +273,7 @@ sim.submit(std::move(input));
 `AY2D/ActionClip2D.h` 提供普通固定步动作运行时。每个具名片段可以给每帧配置独立 tick 时长、UV、入帧事件、攻击盒、受击盒、无敌意图和可取消窗口。`ActionRuntime2D::step` 在连续 tick 上推进，接受已解析的目标世界坐标受击盒，输出每轮动作每目标至多一次的命中结果；游戏侧负责伤害、队伍筛选及物理位姿。输入缓冲和取消使用同一 tick 时钟。调用方可保存/恢复 `ActionState2D`；状态带作者内容指纹，片段内容改变会拒绝恢复，需由游戏迁移。
 
 `AY2DEditor/ActionClipDocument2D.h` 提供版本 1 JSON 往返和内容校验，供工具界面编辑及保存。`AYEntity/ActionSpritePresenter2D.h` 只将运行结果的 UV/朝向显示到 Sprite；同一 Sprite 不应再由独立的 `SpriteAnimationSystem` 写入。此路线使用浮点几何，不接入现有确定性 Session 的 wire、profile、checkpoint 或 rollback。
+受击硬直或剧情打断可在 `ActionInput2D::interrupt` 提交：带名称会无视取消窗口启动指定片段，空名称会停止当前动作；两者都清空缓冲且保持连续 tick。
 
 文档根节点为 `{"version":1,"clips":[...]}`。每个片段含 `name`、`loop`、`frames`；逐帧 `uv` 和攻受击盒均为 `[minX,minY,maxX,maxY]`，其余字段是 `ticks`、`events`、`hitBoxes`、`hurtBoxes`、`invulnerable`、`cancelable`。盒坐标相对角色原点；左朝向以原点镜像 X。`events` 仅是入帧 ID，不自动产生伤害。
 

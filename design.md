@@ -2404,7 +2404,11 @@ frame can accept a buffered request immediately. A request on a busy frame
 replaces the single pending slot and expires after the configured buffer
 window. Entry events fire once on entry, including a loop wrap. A loop wrap
 or accepted new action begins a new hit cycle. Already-hit target IDs stay
-sorted and prevent repeated hits until that boundary. Target IDs and world
+sorted and prevent repeated hits until that boundary. An authoritative
+interrupt bypasses cancel windows before advancing the old frame; a named
+request starts a fresh cycle, while an empty request stops the action. Both
+discard the pending input and preserve the tick clock.
+Target IDs and world
 hurt boxes are supplied by the caller in ascending ID order. Box ownership,
 team filtering, damage and physical motion belong to the gameplay/physics
 adapter; runtime input and hit results do not mutate those systems. The step
