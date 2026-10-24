@@ -5,6 +5,7 @@
 #include <AY2D/Tilemap.h>
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,9 +26,13 @@ struct RoomAssemblyConfig2D {
     std::string worldId;
     std::uint32_t version = 1;
     std::uint64_t seed = 0;
+    /// 1..8 on each axis, with 3..64 total rooms.
     std::uint32_t roomColumns = 2, roomRows = 2;
     std::uint32_t floorTileId = 0, wallTileId = 1, gateTileId = 2;
     std::vector<RoomTemplate2D> templates;
+    /// Optional row-major room index -> authored template ID. Unlisted rooms
+    /// remain seeded selections. The placements enter generation identity.
+    std::map<std::uint32_t, std::string> fixedTemplates;
 };
 
 /// Capture a room template from an authored Tilemap. Supply id and connector

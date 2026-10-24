@@ -57,6 +57,35 @@ TEST_CASE(BoundedRoomShapesKeepRewardGateReachable) {
     }
 }
 
+TEST_CASE(LargerLayoutsCanPinAuthoredRoomsWithoutChangingSeededIdentity) {
+    auto input = config();
+    input.roomColumns = input.roomRows = 8;
+    input.fixedTemplates = {{0, "cover"}, {63, "plain"}};
+    const auto first = assembleRoomLevel2D(input);
+    CHECK(!first.usedFallback);
+    CHECK(validateRoomLevel2D(first));
+    CHECK_INT_EQ(64u, first.rooms.size());
+    CHECK_INT_EQ(63u, first.connections.size());
+    CHECK(first.rooms.front().templateId == "cover");
+    CHECK(first.rooms.back().templateId == "plain");
+    Tilemap map;
+    CHECK(applyRoomLevelToTilemap2D(first, map, 16, 16));
+    CHECK_INT_EQ(first.width, map.cols);
+    auto changed = input;
+    changed.fixedTemplates[63] = "cover";
+    const auto second = assembleRoomLevel2D(changed);
+    CHECK(!second.usedFallback);
+    CHECK(first.generationId != second.generationId);
+    RoomLevel2D restored = first;
+    CHECK(!restoreRoomLevel2D(changed, first.generationId, restored));
+    CHECK(restored.generationId == first.generationId);
+    changed.fixedTemplates[63] = "missing";
+    CHECK(assembleRoomLevel2D(changed).usedFallback);
+    changed = input;
+    changed.fixedTemplates[64] = "plain";
+    CHECK(assembleRoomLevel2D(changed).usedFallback);
+}
+
 TEST_CASE(TilemapCollisionHandoffAndGateUnlock) {
     const auto level = assembleRoomLevel2D(config());
     Tilemap map;

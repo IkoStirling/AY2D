@@ -114,8 +114,8 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
 
 bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
     if (!validWorldId(config.worldId) || config.version != 1
-        || config.roomColumns == 0 || config.roomColumns > 4
-        || config.roomRows == 0 || config.roomRows > 4
+        || config.roomColumns == 0 || config.roomColumns > 8
+        || config.roomRows == 0 || config.roomRows > 8
         || config.roomColumns * config.roomRows < 3
         || config.templates.empty() || config.templates.size() > 16
         || config.floorTileId > 65535 || config.wallTileId > 65535
@@ -142,6 +142,14 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
             }
         }
     }
+    for (const auto& [index, templateId] : config.fixedTemplates) {
+        if (index >= config.roomColumns * config.roomRows
+            || std::none_of(config.templates.begin(), config.templates.end(),
+                [&](const RoomTemplate2D& room) { return room.id == templateId; })) {
+            error = "fixed room refers to an unknown slot or template";
+            return false;
+        }
+    }
     return true;
 }
 
@@ -159,6 +167,14 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
         hashWord(hash, room.width); hashWord(hash, room.height);
         hashWord(hash, room.northCol); hashWord(hash, room.eastRow);
         for (const auto cell : room.cells) hashByte(hash, cell);
+    }
+    if (!config.fixedTemplates.empty()) {
+        hashWord(hash, config.fixedTemplates.size());
+        for (const auto& [index, templateId] : config.fixedTemplates) {
+            hashWord(hash, index);
+            for (const auto c : templateId) hashByte(hash, static_cast<std::uint8_t>(c));
+            hashByte(hash, 0);
+        }
     }
     return hash;
 }
@@ -192,7 +208,14 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     std::uint64_t random = config.seed ^ 0x9e3779b97f4a7c15ull;
     if (random == 0) random = 0x6a09e667f3bcc909ull;
     for (std::uint32_t i = 0; i < roomCount; ++i) {
-        const auto templateIndex = nextRandom(random) % config.templates.size();
+        const auto randomTemplateIndex = nextRandom(random) % config.templates.size();
+        const auto fixed = config.fixedTemplates.find(i);
+        const auto templateIndex = fixed == config.fixedTemplates.end()
+            ? randomTemplateIndex
+            : static_cast<std::size_t>(std::find_if(config.templates.begin(),
+                config.templates.end(), [&](const RoomTemplate2D& room) {
+                    return room.id == fixed->second;
+                }) - config.templates.begin());
         const auto& authored = config.templates[templateIndex];
         const std::uint32_t rx = i % config.roomColumns, ry = i / config.roomColumns;
         const std::uint32_t ox = rx * (roomWidth - 1), oy = ry * (roomHeight - 1);
@@ -311,10 +334,10 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         if (error) *error = reason;
         return false;
     };
-    if (level.version != 1 || level.width < 5 || level.width > 64
-        || level.height < 5 || level.height > 64
+    if (level.version != 1 || level.width < 5 || level.width > 113
+        || level.height < 5 || level.height > 113
         || level.cells.size() != static_cast<std::size_t>(level.width) * level.height
-        || level.rooms.size() < 3 || level.rooms.size() > 16
+        || level.rooms.size() < 3 || level.rooms.size() > 64
         || level.connections.size() + 1 != level.rooms.size()
         || level.generationId.empty() || level.startId.empty()
         || level.rewardId.empty() || level.gateId.empty() || level.exitId.empty()
@@ -365,7 +388,7 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
     }
     const auto columns = static_cast<std::uint32_t>(maxGridX + 1);
     const auto rows = static_cast<std::uint32_t>(maxGridY + 1);
-    if (columns == 0 || columns > 4 || rows == 0 || rows > 4
+    if (columns == 0 || columns > 8 || rows == 0 || rows > 8
         || columns * rows != level.rooms.size()
         || (level.width - 1) % columns != 0
         || (level.height - 1) % rows != 0)

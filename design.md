@@ -2459,7 +2459,7 @@ runtime edits belong to game state and require their own save records.
 `RoomAssembly2D` is an ordinary Tilemap content path. It intentionally does
 not reuse the fixed-point deterministic Level2D authoring format or alter its
 checkpoint/wire profile. The caller supplies version 1, a stable World ID,
-seed, 3–16 grid slots and 1–16 compatible room templates. Template boundaries
+seed, 3–64 grid slots (up to 8 by 8) and 1–16 compatible room templates. Template boundaries
 remain walls; their four connector approaches must be reachable from center.
 An existing authored Tilemap can be captured into this binary template when
 its floor/wall IDs and connector offsets are explicit; capture is transactional.
@@ -2467,6 +2467,12 @@ All templates share dimensions and connector offsets. A seeded xorshift64*
 walk builds a spanning tree; only selected seam cells are opened. A gate on
 the edge entering the exit room and a reward on the start-to-exit room path
 make the compact example a genuine gated route.
+`fixedTemplates` maps row-major room slots to known template IDs before graph
+construction. The generator still advances its random stream once per slot,
+so unpinned template choices and topology keep a stable sequence. Nonempty
+fixed assignments enter the generation fingerprint; an empty map retains
+the prior version-1 identity for the same seed and templates. Invalid slots
+or unknown IDs fail authoring validation and take the safe fallback.
 
 The value result contains a row-major floor/wall/gate grid, graph connections,
 room placements, content fingerprint and stable IDs. A two-state grid search
