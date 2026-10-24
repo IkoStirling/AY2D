@@ -4,6 +4,7 @@
 #include <array>
 #include <iomanip>
 #include <queue>
+#include <set>
 #include <sstream>
 #include <utility>
 
@@ -41,6 +42,14 @@ bool validWorldId(const std::string& id) noexcept {
             || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '/')) return false;
     }
     return id.find("//") == std::string::npos;
+}
+
+bool validMarkerId(const std::string& id) noexcept {
+    if (id.empty() || id.size() > 64) return false;
+    return std::all_of(id.begin(), id.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            || (c >= '0' && c <= '9') || c == '_' || c == '-';
+    });
 }
 
 std::size_t index(std::uint32_t width, std::uint32_t x, std::uint32_t y) noexcept {
@@ -109,6 +118,30 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
             return false;
         }
     }
+    if (room.markers.size() > 32) {
+        error = "room marker budget exceeded";
+        return false;
+    }
+    std::set<std::string> markerIds;
+    std::set<std::pair<std::int32_t, std::int32_t>> markerCells;
+    for (const auto& marker : room.markers) {
+        if (!validMarkerId(marker.id) || !validWorldId(marker.kind)
+            || !markerIds.insert(marker.id).second
+            || !markerCells.emplace(marker.cell.x, marker.cell.y).second
+            || marker.cell.x <= 0 || marker.cell.y <= 0
+            || marker.cell.x >= static_cast<std::int32_t>(room.width - 1)
+            || marker.cell.y >= static_cast<std::int32_t>(room.height - 1)) {
+            error = "invalid room marker identity or position";
+            return false;
+        }
+        const auto at = index(room.width,
+            static_cast<std::uint32_t>(marker.cell.x),
+            static_cast<std::uint32_t>(marker.cell.y));
+        if (room.cells[at] != 0 || !seen[at]) {
+            error = "room marker must be on reachable interior floor";
+            return false;
+        }
+    }
     return true;
 }
 
@@ -167,6 +200,19 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
         hashWord(hash, room.width); hashWord(hash, room.height);
         hashWord(hash, room.northCol); hashWord(hash, room.eastRow);
         for (const auto cell : room.cells) hashByte(hash, cell);
+        if (!room.markers.empty()) {
+            hashWord(hash, room.markers.size());
+            for (const auto& marker : room.markers) {
+                for (const auto c : marker.id)
+                    hashByte(hash, static_cast<std::uint8_t>(c));
+                hashByte(hash, 0);
+                for (const auto c : marker.kind)
+                    hashByte(hash, static_cast<std::uint8_t>(c));
+                hashByte(hash, 0);
+                hashWord(hash, static_cast<std::uint32_t>(marker.cell.x));
+                hashWord(hash, static_cast<std::uint32_t>(marker.cell.y));
+            }
+        }
     }
     if (!config.fixedTemplates.empty()) {
         hashWord(hash, config.fixedTemplates.size());
@@ -223,6 +269,12 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
             result.generationId + "/room/" + std::to_string(i),
             {static_cast<std::int32_t>(rx), static_cast<std::int32_t>(ry)},
             {static_cast<std::int32_t>(ox), static_cast<std::int32_t>(oy)}});
+        for (const auto& marker : authored.markers)
+            result.markers.push_back({
+                result.rooms.back().persistentId + "/marker/" + marker.id,
+                marker.kind,
+                {static_cast<std::int32_t>(ox) + marker.cell.x,
+                 static_cast<std::int32_t>(oy) + marker.cell.y}, i});
         for (std::uint32_t y = 0; y < roomHeight; ++y)
             for (std::uint32_t x = 0; x < roomWidth; ++x)
                 result.cells[index(result.width, ox + x, oy + y)] =
@@ -401,6 +453,29 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         if (room.origin.x != room.grid.x * static_cast<std::int32_t>(strideX)
             || room.origin.y != room.grid.y * static_cast<std::int32_t>(strideY))
             return fail("room origin does not match its grid slot");
+    if (level.markers.size() > level.rooms.size() * 32)
+        return fail("generated room marker budget exceeded");
+    std::set<std::string> markerIds;
+    std::set<std::pair<std::int32_t, std::int32_t>> markerCells;
+    for (const auto& marker : level.markers) {
+        if (marker.room >= level.rooms.size() || !validWorldId(marker.kind)
+            || !markerIds.insert(marker.persistentId).second
+            || !markerCells.emplace(marker.cell.x, marker.cell.y).second
+            || !in(marker.cell) || cell(marker.cell) != 0)
+            return fail("invalid generated room marker");
+        const auto& room = level.rooms[marker.room];
+        const auto prefix = room.persistentId + "/marker/";
+        if (!marker.persistentId.starts_with(prefix)
+            || !validMarkerId(marker.persistentId.substr(prefix.size()))
+            || marker.cell.x <= room.origin.x
+            || marker.cell.y <= room.origin.y
+            || marker.cell.x >= room.origin.x + static_cast<std::int32_t>(strideX)
+            || marker.cell.y >= room.origin.y + static_cast<std::int32_t>(strideY)
+            || (marker.cell.x == level.start.x && marker.cell.y == level.start.y)
+            || (marker.cell.x == level.reward.x && marker.cell.y == level.reward.y)
+            || (marker.cell.x == level.exit.x && marker.cell.y == level.exit.y))
+            return fail("room marker overlaps boundary or reserved content");
+    }
     std::vector<std::uint32_t> parent(level.rooms.size());
     for (std::uint32_t i = 0; i < parent.size(); ++i) parent[i] = i;
     const auto root = [&](std::uint32_t node) {

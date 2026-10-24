@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <set>
 #include <string>
 
 using namespace ayt::ay2d;
@@ -17,16 +18,20 @@ RoomTemplate2D room(const char* id, bool cover) {
     for (std::uint32_t y = 1; y < 6; ++y)
         for (std::uint32_t x = 1; x < 6; ++x) result.cells[y * 7 + x] = 0;
     if (cover) result.cells[1 * 7 + 1] = 1;
+    if (cover) result.markers.push_back({"stash", "object/cache", {2, 2}});
     return result;
 }
 
 void draw(const Tilemap& map, const RoomLevel2D& level, TileCoord player,
-          bool rewardTaken) {
+          bool rewardTaken, const std::set<std::string>& discovered) {
     for (std::uint32_t y = 0; y < map.rows; ++y) {
         for (std::uint32_t x = 0; x < map.cols; ++x) {
             const TileCoord cell{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)};
             char display = map.getTile(cell) == level.wallTileId ? '#'
                 : map.getTile(cell) == level.gateTileId ? 'G' : '.';
+            for (const auto& marker : level.markers)
+                if (marker.cell.x == cell.x && marker.cell.y == cell.y
+                    && !discovered.contains(marker.persistentId)) display = 'M';
             if (cell.x == level.reward.x && cell.y == level.reward.y && !rewardTaken) display = 'R';
             if (cell.x == level.exit.x && cell.y == level.exit.y) display = 'E';
             if (cell.x == player.x && cell.y == player.y) display = '@';
@@ -55,10 +60,11 @@ int main(int argc, char** argv) {
     TilemapCollisionQueryAdapter collision(map);
     TileCoord player = level.start;
     bool rewardTaken = false;
+    std::set<std::string> discovered;
     std::cout << "seed " << config.seed << "  identity " << level.generationId
               << "\nMove with WASD, q to quit. Collect R, open G, reach E.\n";
     for (;;) {
-        draw(map, level, player, rewardTaken);
+        draw(map, level, player, rewardTaken, discovered);
         if (player.x == level.exit.x && player.y == level.exit.y && rewardTaken) {
             std::cout << "exit reached\n";
             return 0;
@@ -82,6 +88,11 @@ int main(int argc, char** argv) {
         }
         if (collision.flagsAt(next) == CollisionFlags::Solid) continue;
         player = next;
+        for (const auto& marker : level.markers)
+            if (marker.cell.x == player.x && marker.cell.y == player.y
+                && discovered.insert(marker.persistentId).second)
+                std::cout << "found " << marker.kind << ' '
+                          << marker.persistentId << '\n';
         if (player.x == level.reward.x && player.y == level.reward.y && !rewardTaken) {
             rewardTaken = true;
             std::cout << "collected " << level.rewardId << '\n';

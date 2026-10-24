@@ -42,6 +42,52 @@ TEST_CASE(SeededLayoutRebuildsStableRoomsAndRewardGatePath) {
     CHECK(first.startId != first.exitId);
 }
 
+TEST_CASE(AuthoredContentMarkersHaveStableReachableRoomIdentities) {
+    auto input = config();
+    input.templates[0].markers = {{"patrol-a", "actor/patrol", {2, 2}}};
+    input.templates[1].markers = {{"chest-a", "object/container", {2, 2}}};
+    const auto first = assembleRoomLevel2D(input);
+    const auto second = assembleRoomLevel2D(input);
+    CHECK(!first.usedFallback);
+    CHECK(validateRoomLevel2D(first));
+    CHECK_INT_EQ(first.rooms.size(), first.markers.size());
+    CHECK_INT_EQ(first.markers.size(), second.markers.size());
+    for (std::size_t i = 0; i < first.markers.size(); ++i) {
+        const auto& marker = first.markers[i];
+        CHECK(marker.room == i);
+        CHECK(marker.persistentId == second.markers[i].persistentId);
+        CHECK(marker.persistentId.starts_with(first.rooms[i].persistentId + "/marker/"));
+        CHECK(first.cells[static_cast<std::size_t>(marker.cell.y) * first.width
+            + static_cast<std::size_t>(marker.cell.x)] == 0);
+    }
+    RoomLevel2D restored;
+    CHECK(restoreRoomLevel2D(input, first.generationId, restored));
+    CHECK(restored.markers[0].persistentId == first.markers[0].persistentId);
+    auto changed = input;
+    changed.templates[0].markers[0].kind = "actor/guard";
+    CHECK(assembleRoomLevel2D(changed).generationId != first.generationId);
+    CHECK(!restoreRoomLevel2D(changed, first.generationId, restored));
+    auto forged = first;
+    forged.markers[0].cell = first.gate;
+    CHECK(!validateRoomLevel2D(forged));
+    forged = first;
+    forged.markers[0].persistentId = first.markers[1].persistentId;
+    CHECK(!validateRoomLevel2D(forged));
+}
+
+TEST_CASE(InvalidAuthoredMarkerFallsBackWithoutPublishingPartialContent) {
+    auto input = config();
+    input.templates[0].markers = {{"same", "actor/patrol", {2, 2}},
+                                  {"same", "actor/patrol", {4, 4}}};
+    const auto invalid = assembleRoomLevel2D(input);
+    CHECK(invalid.usedFallback);
+    CHECK(invalid.markers.empty());
+    CHECK(validateRoomLevel2D(invalid));
+    input.templates[0].markers[1].id = "other";
+    input.templates[0].markers[1].cell = {0, 0};
+    CHECK(assembleRoomLevel2D(input).usedFallback);
+}
+
 TEST_CASE(BoundedRoomShapesKeepRewardGateReachable) {
     for (const auto shape : {1u, 2u, 3u, 4u}) {
         auto input = config();

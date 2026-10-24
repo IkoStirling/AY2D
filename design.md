@@ -2485,6 +2485,14 @@ Seed and version alone are insufficient if templates change: the generation
 identity includes a deterministic fingerprint over template order, IDs,
 geometry, connectors and output tile IDs. Games may use these IDs as save
 ledger keys, and must explicitly migrate records when authored content changes.
+
+Each template may also author up to 32 typed markers on unique reachable
+interior floor cells. Assembly emits one stable ID per selected room marker,
+derived from the room ID and local marker ID. The marker is a content anchor,
+not an Entity factory: a game creates and persists its own objects. Marker
+content enters the fingerprint only when markers exist, preserving the identity
+of older marker-free templates. Level validation rejects forged IDs, duplicate
+placements, non-floor cells and collisions with start/reward/exit anchors.
 `restoreRoomLevel2D` rebuilds to a temporary value and checks the saved
 generation identity before replacing the caller's output, preventing silent
 application of old object records to a different authored layout.

@@ -12,6 +12,15 @@
 
 namespace ayt::ay2d {
 
+/// Generic authored content anchor inside one room. The game interprets kind
+/// and creates its own object; the assembler only validates a reachable floor
+/// cell and gives every generated instance a stable identity.
+struct RoomMarkerTemplate2D {
+    std::string id;
+    std::string kind;
+    TileCoord cell{};
+};
+
 /// Row-major authored room: 0=floor, 1=wall. All boundary cells are walls;
 /// connector offsets name potential openings on the four sides. The assembler
 /// cuts only graph-selected openings and verifies interior connectivity.
@@ -20,6 +29,8 @@ struct RoomTemplate2D {
     std::uint32_t width = 0, height = 0;
     std::vector<std::uint8_t> cells;
     std::uint32_t northCol = 0, eastRow = 0, southCol = 0, westRow = 0;
+    /// Up to 32 uniquely named, reachable interior floor anchors.
+    std::vector<RoomMarkerTemplate2D> markers;
 };
 
 struct RoomAssemblyConfig2D {
@@ -56,6 +67,13 @@ struct RoomConnection2D {
     TileCoord doorway{};
 };
 
+struct RoomMarker2D {
+    std::string persistentId;
+    std::string kind;
+    TileCoord cell{};
+    std::uint32_t room = 0;
+};
+
 /// Rebuild recipe identity is world/version/seed/content fingerprint.
 /// Generated marker IDs can be registered with the game-owned save ledger.
 /// Cells are 0=floor, 1=wall, 2=locked gate; gate is Solid until gameplay
@@ -69,6 +87,8 @@ struct RoomLevel2D {
     std::vector<std::uint8_t> cells;
     std::vector<RoomInstance2D> rooms;
     std::vector<RoomConnection2D> connections;
+    /// Stable generated content anchors; no Entity or gameplay objects are made.
+    std::vector<RoomMarker2D> markers;
     TileCoord start{}, reward{}, gate{}, exit{};
     std::string startId, rewardId, gateId, exitId;
     bool usedFallback = false;
