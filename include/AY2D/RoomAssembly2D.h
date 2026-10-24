@@ -31,6 +31,10 @@ struct RoomTemplate2D {
     std::uint32_t northCol = 0, eastRow = 0, southCol = 0, westRow = 0;
     /// Up to 32 uniquely named, reachable interior floor anchors.
     std::vector<RoomMarkerTemplate2D> markers;
+    /// Integer weight for unpinned seeded selection, 0..1000. Zero means the
+    /// template can only appear through fixedTemplates. Default preserves the
+    /// original uniform selection and generation identity.
+    std::uint32_t selectionWeight = 1;
 };
 
 struct RoomAssemblyConfig2D {

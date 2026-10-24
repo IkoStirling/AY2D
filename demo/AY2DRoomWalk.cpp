@@ -48,6 +48,7 @@ int main(int argc, char** argv) {
     config.roomColumns = 3;
     config.roomRows = 1;
     config.templates = {room("plain", false), room("cover", true)};
+    config.templates[1].selectionWeight = 0; // authored terminal room only
     config.fixedTemplates = {{0, "plain"}, {2, "cover"}};
     if (argc > 1) {
         try { config.seed = std::stoull(argv[1]); }

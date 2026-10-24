@@ -307,6 +307,8 @@ sim.submit(std::move(input));
 
 模板可附加最多 32 个具名 `markers`，以类型和房间内可达地面格描述通用内容落点。生成结果为每个落点给出世界格坐标、房间索引及稳定 `persistentId`；游戏用它创建敌人、拾取物或交互对象，并自行决定规则和存档状态。模板标记必须有不同的 ID 与格子，且生成格不可占用起点、奖励或出口。修改标记会改变关卡内容身份。`AY2D_RoomWalk` 将未发现的标记显示为 M。
 
+`selectionWeight` 为 0..1000 的整数。默认 1 保留旧的等概率种子结果；0 排除随机抽取，但仍可通过 `fixedTemplates` 指定特殊房间。权重变化进入内容身份；至少一个模板须有正权重。
+
 `generationId` 包含 World ID、格式版本、种子及作者内容指纹；各房间、起点、奖励、门槛和出口得到稳定 ID，可由游戏登记到 `WorldStateLedger`。模板或格式变化会改变身份，旧存档需要游戏侧迁移。`applyRoomLevelToTilemap2D` 将墙和门槛写为 Solid，地面写为 Empty；`editRoomTile2D` 可修改已应用关卡的单格，并返回半开 dirty `TileRect`。地图碰撞查询立即读取新标志；若使用 `AYPhysics2DBridge/ChunkedTileCollisionBody2D.h`，应在物理静止边界把 dirty 区域传给 `rebuildRegion`，只更新相交分块。`AY2D_RoomWalk` 提供 WASD 操作的多房间命令行关卡。
 
 读档时将保存的 `generationId` 交给 `restoreRoomLevel2D`，先核对当前种子、版本和模板内容，再把 T01 游戏状态记录应用到生成实体；身份不符时返回错误并保留旧输出，迁移由游戏侧显式处理。

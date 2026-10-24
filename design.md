@@ -2493,6 +2493,13 @@ not an Entity factory: a game creates and persists its own objects. Marker
 content enters the fingerprint only when markers exist, preserving the identity
 of older marker-free templates. Level validation rejects forged IDs, duplicate
 placements, non-floor cells and collisions with start/reward/exit anchors.
+Templates also carry integer `selectionWeight` in 0..1000. A zero-weight
+template is usable only through `fixedTemplates`, enabling authored rare or
+terminal rooms without accidentally drawing them elsewhere. One random word
+is still consumed for every slot, including pinned slots. The default weight
+of one for all templates preserves the previous uniform selection and content
+fingerprint; nondefault weights enter the fingerprint. At least one template
+must have a positive weight so unpinned slots are always selectable.
 `restoreRoomLevel2D` rebuilds to a temporary value and checks the saved
 generation identity before replacing the caller's output, preventing silent
 application of old object records to a different authored layout.

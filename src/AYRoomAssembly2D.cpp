@@ -57,6 +57,10 @@ std::size_t index(std::uint32_t width, std::uint32_t x, std::uint32_t y) noexcep
 }
 
 bool validTemplate(const RoomTemplate2D& room, std::string& error) {
+    if (room.selectionWeight > 1000) {
+        error = "room selection weight exceeds 1000";
+        return false;
+    }
     if (!validWorldId(room.id) || room.id.size() > 64
         || room.width < 5 || room.width > 15
         || room.height < 5 || room.height > 15
@@ -175,6 +179,11 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
             }
         }
     }
+    if (std::none_of(config.templates.begin(), config.templates.end(),
+        [](const RoomTemplate2D& room) { return room.selectionWeight > 0; })) {
+        error = "at least one room template needs positive selection weight";
+        return false;
+    }
     for (const auto& [index, templateId] : config.fixedTemplates) {
         if (index >= config.roomColumns * config.roomRows
             || std::none_of(config.templates.begin(), config.templates.end(),
@@ -212,6 +221,10 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
                 hashWord(hash, static_cast<std::uint32_t>(marker.cell.x));
                 hashWord(hash, static_cast<std::uint32_t>(marker.cell.y));
             }
+        }
+        if (room.selectionWeight != 1) {
+            hashByte(hash, 0xfe);
+            hashWord(hash, room.selectionWeight);
         }
     }
     if (!config.fixedTemplates.empty()) {
@@ -253,8 +266,16 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     result.cells.assign(static_cast<std::size_t>(result.width) * result.height, 1);
     std::uint64_t random = config.seed ^ 0x9e3779b97f4a7c15ull;
     if (random == 0) random = 0x6a09e667f3bcc909ull;
+    std::uint32_t totalWeight = 0;
+    for (const auto& room : config.templates)
+        totalWeight += room.selectionWeight;
     for (std::uint32_t i = 0; i < roomCount; ++i) {
-        const auto randomTemplateIndex = nextRandom(random) % config.templates.size();
+        auto selection = nextRandom(random) % totalWeight;
+        std::size_t randomTemplateIndex = 0;
+        for (; randomTemplateIndex < config.templates.size(); ++randomTemplateIndex) {
+            if (selection < config.templates[randomTemplateIndex].selectionWeight) break;
+            selection -= config.templates[randomTemplateIndex].selectionWeight;
+        }
         const auto fixed = config.fixedTemplates.find(i);
         const auto templateIndex = fixed == config.fixedTemplates.end()
             ? randomTemplateIndex

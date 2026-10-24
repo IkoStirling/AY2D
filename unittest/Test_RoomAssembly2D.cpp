@@ -88,6 +88,31 @@ TEST_CASE(InvalidAuthoredMarkerFallsBackWithoutPublishingPartialContent) {
     CHECK(assembleRoomLevel2D(input).usedFallback);
 }
 
+TEST_CASE(WeightedTemplatesKeepAuthoredSpecialRoomsPinned) {
+    auto input = config();
+    const auto uniform = assembleRoomLevel2D(input);
+    input.templates[1].selectionWeight = 0;
+    input.fixedTemplates[2] = "cover";
+    const auto weighted = assembleRoomLevel2D(input);
+    const auto again = assembleRoomLevel2D(input);
+    CHECK(!weighted.usedFallback);
+    CHECK(validateRoomLevel2D(weighted));
+    CHECK(weighted.generationId != uniform.generationId);
+    CHECK(weighted.generationId == again.generationId);
+    CHECK_INT_EQ(4u, weighted.rooms.size());
+    for (std::size_t i = 0; i < weighted.rooms.size(); ++i)
+        CHECK(weighted.rooms[i].templateId == (i == 2 ? "cover" : "plain"));
+    auto changedWeight = input;
+    changedWeight.templates[1].selectionWeight = 3;
+    CHECK(assembleRoomLevel2D(changedWeight).generationId != weighted.generationId);
+    auto invalid = input;
+    invalid.templates[0].selectionWeight = 0;
+    CHECK(assembleRoomLevel2D(invalid).usedFallback);
+    invalid = input;
+    invalid.templates[0].selectionWeight = 1001;
+    CHECK(assembleRoomLevel2D(invalid).usedFallback);
+}
+
 TEST_CASE(BoundedRoomShapesKeepRewardGateReachable) {
     for (const auto shape : {1u, 2u, 3u, 4u}) {
         auto input = config();
