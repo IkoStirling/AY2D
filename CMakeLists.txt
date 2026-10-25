@@ -23,6 +23,7 @@ set(SRC_FILES
     src/AYTileMatterTransaction2D.cpp  # atomic terrain and matter publication
     src/AYMatterGrid2D.cpp             # conservative finite matter field
     src/AYFacilityNetwork2D.cpp        # bounded facility resource bus
+    src/AYFacilityTransport2D.cpp      # directed capacity-limited network flow
     src/AYTilemap.cpp                    # loadChunkFromSource + chunk-width-mismatch guard
     src/AYInMemoryTilemapChunkSource.cpp # LRU cache + put/get/cancel/evict
     src/AYWorld2D.cpp                    # addTilemap / removeTilemap / swapTilemap + resourceEpoch

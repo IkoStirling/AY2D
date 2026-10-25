@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace ayt::ay2d {
@@ -63,6 +64,14 @@ struct FacilityStep2D {
     std::vector<FacilityNodeFlow2D> nodes; // Ascending node ID.
 };
 
+/// A directed per-tick route between two adjacent nodes with reciprocal
+/// physical ports and the same resource. Supplying only one direction models
+/// a valve; capacity is shared by all deliveries through this directed edge.
+struct FacilityTransportEdge2D {
+    std::uint64_t fromId = 0, toId = 0;
+    std::uint32_t capacity = 0;
+};
+
 /// Bounded single-owner 2D facility bus. Edits invalidate topology; the next
 /// step rebuilds components from reciprocal ports, then settles each bus in
 /// priority order. A successful step conserves storedBefore + generated =
@@ -80,6 +89,15 @@ public:
     [[nodiscard]] FacilityError2D erase(std::uint64_t id) noexcept;
     [[nodiscard]] const FacilityNode2D* node(std::uint64_t id) const noexcept;
     [[nodiscard]] FacilityStep2D step(std::uint64_t nextTick) noexcept;
+    /// Settle explicitly supplied directed, capacity-limited routes. Demands
+    /// are served by priority, then storage by node ID. Each pull uses a
+    /// shortest available route with stable ID ties; it is a bounded greedy
+    /// allocation, not a pressure or globally optimal max-flow solver.
+    /// Invalid edges or route budget exhaustion leave nodes/tick unchanged.
+    /// Supplied edges are caller-owned and do not advance topologyRevision or
+    /// appear in snapshot(); persist/rebuild them with game facility content.
+    [[nodiscard]] FacilityStep2D stepTransport(std::uint64_t nextTick,
+        std::span<const FacilityTransportEdge2D> edges) noexcept;
     [[nodiscard]] FacilitySnapshot2D snapshot() const;
     /// Validate every node before replacing any live state.
     [[nodiscard]] FacilityError2D restore(const FacilitySnapshot2D& state) noexcept;

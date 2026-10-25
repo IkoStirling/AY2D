@@ -1,6 +1,8 @@
 #include "AY2D/FacilityNetwork2D.h"
 #include "AYTest.h"
 
+#include <array>
+
 using namespace ayt::ay2d;
 
 namespace {
@@ -140,6 +142,76 @@ TEST_SUITE(FacilityNetwork2DSuite)
         CHECK(replay.checksum() == network.checksum());
         CHECK(network.upsert(endpoint(10, 1, E)) == FacilityError2D::Invalid);
         CHECK(network.erase(0) == FacilityError2D::NotFound);
+    }
+
+    TEST_CASE(DirectedTransportRespectsBottlenecksAndPriority) {
+        FacilityNetwork2D network;
+        CHECK(network.initialize(4, 1) == FacilityError2D::None);
+        auto source = endpoint(1, 0, E);
+        source.production = 100;
+        auto junction = endpoint(2, 1, W | E);
+        auto high = endpoint(3, 2, W | E);
+        high.demand = 50; high.priority = 10;
+        auto low = endpoint(4, 3, W);
+        low.demand = 50;
+        CHECK(network.upsert(source) == FacilityError2D::None);
+        CHECK(network.upsert(junction) == FacilityError2D::None);
+        CHECK(network.upsert(high) == FacilityError2D::None);
+        CHECK(network.upsert(low) == FacilityError2D::None);
+        const std::array<FacilityTransportEdge2D, 3> edges{{
+            {1, 2, 60}, {2, 3, 60}, {3, 4, 60}
+        }};
+        const auto first = network.stepTransport(1, edges);
+        CHECK(first.error == FacilityError2D::None);
+        CHECK_INT_EQ(1u, first.networkCount);
+        CHECK_INT_EQ(50u, first.nodes[2].delivered);
+        CHECK_INT_EQ(10u, first.nodes[3].delivered);
+        CHECK_INT_EQ(40u, first.nodes[3].unmet);
+        CHECK_INT_EQ(40u, first.spilled);
+        CHECK(first.storedBefore + first.generated == first.delivered
+            + first.storedAfter + first.spilled);
+
+        // A one-way valve with only the reverse path blocks the source.
+        const std::array<FacilityTransportEdge2D, 1> reverse{{{2, 1, 100}}};
+        const auto second = network.stepTransport(2, reverse);
+        CHECK(second.error == FacilityError2D::None);
+        CHECK_INT_EQ(0u, second.delivered);
+        CHECK_INT_EQ(100u, second.spilled);
+    }
+
+    TEST_CASE(TransportInputOrderAndInvalidEdges) {
+        FacilityNetwork2D a, b;
+        CHECK(a.initialize(3, 1) == FacilityError2D::None);
+        CHECK(b.initialize(3, 1) == FacilityError2D::None);
+        auto source = endpoint(1, 0, E);
+        source.production = 40;
+        source.storageCapacity = 20;
+        auto middle = endpoint(2, 1, W | E);
+        auto sink = endpoint(3, 2, W);
+        sink.demand = 30;
+        for (auto* network : {&a, &b}) {
+            CHECK(network->upsert(source) == FacilityError2D::None);
+            CHECK(network->upsert(middle) == FacilityError2D::None);
+            CHECK(network->upsert(sink) == FacilityError2D::None);
+        }
+        const auto before = a.checksum();
+        const std::array<FacilityTransportEdge2D, 1> invalid{{{1, 3, 40}}};
+        CHECK(a.stepTransport(1, invalid).error == FacilityError2D::Invalid);
+        CHECK(a.checksum() == before && a.tick() == 0);
+        const std::array<FacilityTransportEdge2D, 2> forward{{
+            {1, 2, 40}, {2, 3, 40}
+        }};
+        const std::array<FacilityTransportEdge2D, 2> shuffled{{
+            {2, 3, 40}, {1, 2, 40}
+        }};
+        const auto left = a.stepTransport(1, forward);
+        const auto right = b.stepTransport(1, shuffled);
+        CHECK(left.error == FacilityError2D::None);
+        CHECK(right.error == FacilityError2D::None);
+        CHECK_INT_EQ(30u, left.delivered);
+        CHECK_INT_EQ(10u, left.storedAfter);
+        CHECK(a.checksum() == b.checksum());
+        CHECK(a.stepTransport(1, forward).error == FacilityError2D::InvalidTick);
     }
 
 TEST_SUITE_END
