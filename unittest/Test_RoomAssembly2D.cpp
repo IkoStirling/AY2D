@@ -398,6 +398,50 @@ TEST_CASE(TilemapCollisionHandoffAndGateUnlock) {
     CHECK(dirty.x0 == -5);
 }
 
+TEST_CASE(RoomGateEditPublishesJournalRevisionForAllConsumers) {
+    const auto level = assembleRoomLevel2D(config());
+    Tilemap map;
+    CHECK(applyRoomLevelToTilemap2D(level, map, 16, 16));
+    TilemapCollisionQueryAdapter query(map);
+    TileEditJournal2D journal(map);
+    const auto before = journal.token();
+    TileRect dirty{-5, -5, -4, -4};
+    CHECK(editRoomTileWithJournal2D(level, journal, before, level.gate,
+        level.gateTileId, level.floorTileId, dirty) == TileEditStatus2D::Ok);
+    CHECK(query.flagsAt(level.gate) == CollisionFlags::Empty);
+    CHECK(dirty.x0 == level.gate.x && dirty.y0 == level.gate.y
+          && dirty.x1 == level.gate.x + 1 && dirty.y1 == level.gate.y + 1);
+    CHECK(journal.token().revision == before.revision + 1);
+    const auto render = journal.changesSince(before);
+    const auto collision = journal.changesSince(before);
+    CHECK(render.status == TileEditStatus2D::Ok);
+    CHECK_INT_EQ(1u, render.chunks.size());
+    CHECK_INT_EQ(render.chunks.size(), collision.chunks.size());
+    CHECK(render.chunks[0].x == collision.chunks[0].x
+          && render.chunks[0].y == collision.chunks[0].y);
+    CHECK(render.chunks[0].x == level.gate.x / 32
+          && render.chunks[0].y == level.gate.y / 32);
+
+    dirty = {-5, -5, -4, -4};
+    CHECK(editRoomTileWithJournal2D(level, journal, before, level.gate,
+        level.floorTileId, level.gateTileId, dirty)
+        == TileEditStatus2D::Conflict);
+    CHECK(dirty.x0 == -5 && query.flagsAt(level.gate) == CollisionFlags::Empty);
+    CHECK(editRoomTileWithJournal2D(level, journal, journal.token(), level.gate,
+        level.gateTileId, level.wallTileId, dirty)
+        == TileEditStatus2D::Conflict);
+    CHECK(dirty.x0 == -5);
+    const auto current = journal.token();
+    CHECK(editRoomTileWithJournal2D(level, journal, current, level.gate,
+        level.floorTileId, level.floorTileId, dirty)
+        == TileEditStatus2D::Ok);
+    CHECK(isEmpty(dirty) && journal.token() == current);
+    dirty = {-5, -5, -4, -4};
+    CHECK(editRoomTileWithJournal2D(level, journal, current, level.gate,
+        level.floorTileId, 999, dirty) == TileEditStatus2D::Invalid);
+    CHECK(dirty.x0 == -5);
+}
+
 TEST_CASE(InvalidAuthoringGetsDeterministicFallback) {
     auto input = config();
     input.templates[0].cells[3 * 7 + 3] = 1;

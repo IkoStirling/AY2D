@@ -2,6 +2,7 @@
 
 #include <AY2D/TileCoord.h>
 #include <AY2D/TileRect.h>
+#include <AY2D/TileEditJournal2D.h>
 #include <AY2D/Tilemap.h>
 
 #include <cstdint>
@@ -208,5 +209,15 @@ struct RoomAssemblyAudit2D {
 [[nodiscard]] bool editRoomTile2D(const RoomLevel2D& level, Tilemap& map,
                                   TileCoord cell, std::uint32_t tileId,
                                   TileRect& dirty);
+
+/// Edit an applied room through the exclusive TileEditJournal2D writer.
+/// The caller supplies the expected current tile ID and journal token;
+/// stale edits are rejected without changing dirty. On success, consumers
+/// use changesSince(token) at their own safe boundaries. The legacy direct
+/// editRoomTile2D path must not be used while a journal owns the Tilemap.
+[[nodiscard]] TileEditStatus2D editRoomTileWithJournal2D(
+    const RoomLevel2D& level, TileEditJournal2D& journal,
+    TileEditToken2D token, TileCoord cell, std::uint32_t expectedTileId,
+    std::uint32_t replacementTileId, TileRect& dirty);
 
 } // namespace ayt::ay2d

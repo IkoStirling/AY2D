@@ -966,4 +966,26 @@ bool editRoomTile2D(const RoomLevel2D& level, Tilemap& map,
     return true;
 }
 
+TileEditStatus2D editRoomTileWithJournal2D(
+    const RoomLevel2D& level, TileEditJournal2D& journal,
+    TileEditToken2D token, TileCoord cell, std::uint32_t expectedTileId,
+    std::uint32_t replacementTileId, TileRect& dirty) {
+    const auto accepted = [&](std::uint32_t id) {
+        return id == level.floorTileId || id == level.wallTileId
+            || id == level.gateTileId;
+    };
+    if (level.generationId.empty() || journal.cols() != level.width
+        || journal.rows() != level.height || cell.x < 0 || cell.y < 0
+        || cell.x >= static_cast<std::int32_t>(level.width)
+        || cell.y >= static_cast<std::int32_t>(level.height)
+        || !accepted(expectedTileId) || !accepted(replacementTileId))
+        return TileEditStatus2D::Invalid;
+    const auto status = journal.apply(token,
+        {{{cell.x, cell.y}, expectedTileId, replacementTileId}});
+    if (status != TileEditStatus2D::Ok) return status;
+    dirty = expectedTileId == replacementTileId
+        ? TileRect{} : TileRect{cell.x, cell.y, cell.x + 1, cell.y + 1};
+    return TileEditStatus2D::Ok;
+}
+
 } // namespace ayt::ay2d

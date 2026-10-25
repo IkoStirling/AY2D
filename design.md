@@ -2657,6 +2657,12 @@ publishes the desired set only after its object changes succeed. Removed
 anchors stay suppressed across unload/reload; object-specific data remains in
 the game's World state ledger. The level's fallback diagnostic is not a valid
 marker-state source.
+Room cell changes have two explicit paths. `editRoomTile2D` directly changes a
+quiescent Tilemap and returns one dirty rect. If a `TileEditJournal2D` owns the
+Tilemap, `editRoomTileWithJournal2D` checks the room ID set and dimensions,
+then delegates the expected-old-ID/token operation to the journal. Consumers
+read its shared revision and dirty chunks independently. Direct edits while a
+journal is attached would violate its exclusive-writer contract.
 Templates also carry integer `selectionWeight` in 0..1000. A zero-weight
 template is usable only through `fixedTemplates`, enabling authored rare or
 terminal rooms without accidentally drawing them elsewhere. One random word
