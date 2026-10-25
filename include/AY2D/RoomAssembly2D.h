@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -103,6 +104,34 @@ struct RoomLevel2D {
     bool usedFallback = false;
     std::string diagnostic;
 };
+
+/// One explicit seed's generated content inspection. Template counts follow
+/// the order of RoomAssemblyConfig2D::templates.
+struct RoomAssemblySeedAudit2D {
+    std::uint64_t seed = 0;
+    std::string generationId;
+    std::vector<std::uint32_t> templateCounts;
+    bool valid = false;
+    std::string diagnostic;
+};
+
+struct RoomAssemblyAudit2D {
+    bool valid = false;
+    std::string diagnostic;
+    std::vector<RoomAssemblySeedAudit2D> seeds;
+};
+
+/// Validate authored templates, fixed placements and occurrence bounds before
+/// assembly. Failure reports the first structural issue without using fallback.
+[[nodiscard]] bool validateRoomAssemblyConfig2D(
+    const RoomAssemblyConfig2D& config, std::string* error = nullptr);
+
+/// Offline preflight for 1..256 distinct, caller-selected seeds. Every seed
+/// uses the ordinary assembly path, then checks fallback and level validity.
+/// The report records generated identity and per-template counts. This is a
+/// bounded content sample, not a proof for every possible seed.
+[[nodiscard]] RoomAssemblyAudit2D auditRoomAssemblySeeds2D(
+    const RoomAssemblyConfig2D& config, std::span<const std::uint64_t> seeds);
 
 /// Build a bounded room graph and tile grid. Invalid authored content yields
 /// a built-in three-room fallback with a diagnostic, never a partial layout.

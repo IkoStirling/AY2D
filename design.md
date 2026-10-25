@@ -2470,6 +2470,11 @@ seed, 3–64 grid slots (up to 8 by 8) and 1–16 compatible room templates. Tem
 remain walls; their four connector approaches must be reachable from center.
 An existing authored Tilemap can be captured into this binary template when
 its floor/wall IDs and connector offsets are explicit; capture is transactional.
+The offline authoring preflight exposes the same structural validator used by
+assembly, without constructing fallback content. A bounded explicit seed audit
+reuses the production generator and level validator; its output retains seed
+order, generated identity, per-template counts and failure diagnostics. It is
+a sample of the requested seeds rather than a proof over the full seed space.
 All templates share dimensions and connector offsets. A seeded xorshift64*
 walk builds a spanning tree; only selected seam cells are opened. A gate on
 the edge entering the exit room and a reward on the start-to-exit room path

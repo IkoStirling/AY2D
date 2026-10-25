@@ -691,6 +691,64 @@ RoomLevel2D assembleRoomLevel2D(const RoomAssemblyConfig2D& config) {
     return result;
 }
 
+bool validateRoomAssemblyConfig2D(const RoomAssemblyConfig2D& config,
+                                  std::string* error) {
+    std::string diagnostic;
+    const bool valid = validConfig(config, diagnostic);
+    if (error) *error = std::move(diagnostic);
+    return valid;
+}
+
+RoomAssemblyAudit2D auditRoomAssemblySeeds2D(
+    const RoomAssemblyConfig2D& config, std::span<const std::uint64_t> seeds) {
+    RoomAssemblyAudit2D audit;
+    if (!validConfig(config, audit.diagnostic)) return audit;
+    if (seeds.empty() || seeds.size() > 256) {
+        audit.diagnostic = "seed audit requires 1..256 explicit seeds";
+        return audit;
+    }
+    std::set<std::uint64_t> uniqueSeeds(seeds.begin(), seeds.end());
+    if (uniqueSeeds.size() != seeds.size()) {
+        audit.diagnostic = "seed audit contains duplicate seeds";
+        return audit;
+    }
+    audit.valid = true;
+    audit.seeds.reserve(seeds.size());
+    for (const auto seed : seeds) {
+        auto input = config;
+        input.seed = seed;
+        const auto level = assembleRoomLevel2D(input);
+        RoomAssemblySeedAudit2D sample;
+        sample.seed = seed;
+        sample.generationId = level.generationId;
+        sample.templateCounts.assign(config.templates.size(), 0);
+        sample.valid = !level.usedFallback;
+        sample.diagnostic = level.diagnostic;
+        if (sample.valid) sample.valid = validateRoomLevel2D(level, &sample.diagnostic);
+        if (sample.valid) {
+            for (const auto& room : level.rooms) {
+                const auto found = std::find_if(config.templates.begin(), config.templates.end(),
+                    [&](const RoomTemplate2D& candidate) {
+                        return candidate.id == room.templateId;
+                    });
+                if (found == config.templates.end()) {
+                    sample.valid = false;
+                    sample.diagnostic = "generated room refers to an unknown template";
+                    break;
+                }
+                ++sample.templateCounts[static_cast<std::size_t>(found - config.templates.begin())];
+            }
+        }
+        if (!sample.valid) {
+            audit.valid = false;
+            if (audit.diagnostic.empty())
+                audit.diagnostic = "one or more authored seeds failed preflight";
+        }
+        audit.seeds.push_back(std::move(sample));
+    }
+    return audit;
+}
+
 bool restoreRoomLevel2D(const RoomAssemblyConfig2D& config,
                         std::string_view savedGenerationId,
                         RoomLevel2D& out, std::string* error) {

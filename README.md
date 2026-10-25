@@ -313,6 +313,11 @@ sim.submit(std::move(input));
 表示无限制，固定房间计入次数。零权重模板的最小次数只能由固定房间满足。
 配置无法填满关卡时会进入带诊断的安全回退。未设置次数约束时保留旧种子结果与身份；
 设置或更改约束会改变 `generationId`，旧存档需要显式迁移。
+正式内容发布前可先调用 `validateRoomAssemblyConfig2D`，直接获得模板、连接口、
+固定位置和次数约束的错误，不会生成回退关卡；再对作者选定的 1～256 个不同种子
+调用 `auditRoomAssemblySeeds2D`。报告逐种子记录生成身份、每种模板次数、回退或
+通关验证结果。审计不修改原配置，也不保证未检查种子的结果；发布流程应把
+`valid=false` 视为失败，而不是发布内建回退内容。
 
 `generationId` 包含 World ID、格式版本、种子及作者内容指纹；各房间、起点、奖励、门槛和出口得到稳定 ID，可由游戏登记到 `WorldStateLedger`。模板或格式变化会改变身份，旧存档需要游戏侧迁移。`applyRoomLevelToTilemap2D` 将墙和门槛写为 Solid，地面写为 Empty；`editRoomTile2D` 可修改已应用关卡的单格，并返回半开 dirty `TileRect`。地图碰撞查询立即读取新标志；若使用 `AYPhysics2DBridge/ChunkedTileCollisionBody2D.h`，应在物理静止边界把 dirty 区域传给 `rebuildRegion`，只更新相交分块。`AY2D_RoomWalk` 提供 WASD 操作的多房间命令行关卡。
 

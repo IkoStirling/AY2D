@@ -3,6 +3,7 @@
 #include <AYTest.h>
 
 #include <algorithm>
+#include <array>
 
 using namespace ayt::ay2d;
 
@@ -30,6 +31,45 @@ RoomAssemblyConfig2D config() {
 }
 
 TEST_SUITE(RoomAssembly2DTests)
+TEST_CASE(AuthoredSeedPreflightRejectsInvalidContentAndReportsGeneratedIdentities) {
+    const auto input = config();
+    std::string error = "stale";
+    CHECK(validateRoomAssemblyConfig2D(input, &error));
+    CHECK(error.empty());
+    const std::array<std::uint64_t, 3> seeds{3, 9, 15};
+    const auto audit = auditRoomAssemblySeeds2D(input, seeds);
+    CHECK(audit.valid);
+    CHECK(audit.diagnostic.empty());
+    CHECK_INT_EQ(seeds.size(), audit.seeds.size());
+    for (std::size_t i = 0; i < seeds.size(); ++i) {
+        auto withSeed = input;
+        withSeed.seed = seeds[i];
+        const auto level = assembleRoomLevel2D(withSeed);
+        CHECK(audit.seeds[i].valid);
+        CHECK(audit.seeds[i].seed == seeds[i]);
+        CHECK(audit.seeds[i].generationId == level.generationId);
+        CHECK(audit.seeds[i].diagnostic.empty());
+        CHECK_INT_EQ(input.templates.size(), audit.seeds[i].templateCounts.size());
+        CHECK_INT_EQ(level.rooms.size(), audit.seeds[i].templateCounts[0]
+            + audit.seeds[i].templateCounts[1]);
+    }
+    CHECK(input.seed == 12345u);
+
+    auto invalid = input;
+    invalid.fixedTemplates[4] = "plain";
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid, &error));
+    CHECK(!error.empty());
+    const auto rejected = auditRoomAssemblySeeds2D(invalid, seeds);
+    CHECK_FALSE(rejected.valid);
+    CHECK(rejected.seeds.empty());
+    CHECK(!rejected.diagnostic.empty());
+    const std::array<std::uint64_t, 2> repeated{3, 3};
+    CHECK_FALSE(auditRoomAssemblySeeds2D(input, repeated).valid);
+    CHECK_FALSE(auditRoomAssemblySeeds2D(input, {}).valid);
+    std::array<std::uint64_t, 257> excessive{};
+    CHECK_FALSE(auditRoomAssemblySeeds2D(input, excessive).valid);
+}
+
 TEST_CASE(SeededLayoutRebuildsStableRoomsAndRewardGatePath) {
     const auto input = config();
     const auto first = assembleRoomLevel2D(input);
