@@ -26,6 +26,7 @@ add_executable(${TEST_TARGET}
     main.cpp
     Test_RoomAssembly2D.cpp
     Test_TileEditJournal2D.cpp
+    Test_TileMatterTransaction2D.cpp
     Test_MatterGrid2D.cpp
     Test_FacilityNetwork2D.cpp
     Test_ActionClip2D.cpp

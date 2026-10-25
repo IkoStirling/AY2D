@@ -52,6 +52,8 @@ public:
     TileEditJournal2D(const TileEditJournal2D&) = delete;
     TileEditJournal2D& operator=(const TileEditJournal2D&) = delete;
     [[nodiscard]] TileEditToken2D token() const noexcept { return {_generation, _revision}; }
+    [[nodiscard]] std::uint32_t cols() const noexcept { return _cols; }
+    [[nodiscard]] std::uint32_t rows() const noexcept { return _rows; }
     /// Atomic on validation/allocation failure. Empty or unchanged edits are
     /// successful no-ops. Duplicate cells and stale expected IDs are rejected.
     [[nodiscard]] TileEditStatus2D apply(TileEditToken2D expected,

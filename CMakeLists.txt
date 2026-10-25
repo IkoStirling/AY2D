@@ -20,6 +20,7 @@ set(SRC_FILES
     src/AYRoomAssembly2D.cpp           # bounded seeded room graph and tilemap handoff
     src/AYActionClip2D.cpp             # fixed-step authored 2D action clips
     src/AYTileEditJournal2D.cpp        # bounded revisioned tile edits
+    src/AYTileMatterTransaction2D.cpp  # atomic terrain and matter publication
     src/AYMatterGrid2D.cpp             # conservative finite matter field
     src/AYFacilityNetwork2D.cpp        # bounded facility resource bus
     src/AYTilemap.cpp                    # loadChunkFromSource + chunk-width-mismatch guard

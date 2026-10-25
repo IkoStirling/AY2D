@@ -196,6 +196,14 @@ MatterError2D MatterGrid2D::restore(const MatterSnapshot2D& state) noexcept {
     }
 }
 
+void MatterGrid2D::swapState(MatterGrid2D& other) noexcept {
+    using std::swap;
+    swap(_cols, other._cols);
+    swap(_rows, other._rows);
+    swap(_tick, other._tick);
+    _cells.swap(other._cells);
+}
+
 std::uint64_t MatterGrid2D::checksum() const noexcept {
     std::uint64_t hash = 14695981039346656037ull;
     const auto appendByte = [&](std::uint8_t value) {

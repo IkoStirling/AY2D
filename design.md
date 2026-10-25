@@ -1,5 +1,9 @@
 # AY2D — Design
 
+## 有限地形／物质联合发布（2026-10-25）
+
+`TileMatterTransaction2D` 借用同尺寸的 `TileEditJournal2D` 和 `MatterGrid2D`，由单一模拟所有者在静止边界调用。物质候选网格先完整校验，随后日志发布带旧值校验的瓦片批次；只有瓦片成功，才无分配交换物质候选。失败不修改任一状态。此能力提供一致的 CPU 提交点和两个脏区块来源，但不代替游戏的质量排移规则，也不驱动碰撞、导航或 GPU 消费者。当前全网格候选复制限制了高频细粒度操作；应聚合地形编辑。
+
 > **Status**: v0.3.0 Phase 7 AY2D package (§13.39). The ECS-owned Present path from v0.2.0 remains unchanged; AY2D now also provides an opt-in, fixed-point tile Sim world, frame-input lockstep barrier/checksum, and deterministic grid collision subset. Engine-wide DET-04 is now shipped in AYEntity; generic network/replay integration remains DET-05–06.
 > **Version**: v0.2.0 (2026-09-01).
 > **Authority**: This file is the source of truth for `AY2D` module architecture.  

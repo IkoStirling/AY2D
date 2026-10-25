@@ -62,6 +62,9 @@ public:
     /// Complete validation before replacement; failed restore leaves old
     /// state and tick unchanged.
     [[nodiscard]] MatterError2D restore(const MatterSnapshot2D& state) noexcept;
+    /// Publish a fully prepared candidate without allocation. Use only on the
+    /// same simulation owner after all related external preflight succeeds.
+    void swapState(MatterGrid2D& other) noexcept;
     [[nodiscard]] std::uint64_t checksum() const noexcept;
     [[nodiscard]] std::uint64_t tick() const noexcept { return _tick; }
     [[nodiscard]] std::uint32_t cols() const noexcept { return _cols; }
