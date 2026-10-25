@@ -1,4 +1,5 @@
 #include <AY2D/ActionClip2D.h>
+#include <AY2D/ActionTileBlockers2D.h>
 #include <AY2DEditor/ActionClipDocument2D.h>
 #include <AYTest.h>
 #include <limits>
@@ -405,6 +406,90 @@ TEST_CASE(GroupStaticBlockerKeepsStagedExchangeAtomic) {
     CHECK_INT_EQ(1u, attacker.state().nextTick);
     CHECK_INT_EQ(1u, target.state().nextTick);
     CHECK(result[0].hits.empty());
+}
+
+TEST_CASE(TileBlockerCollectionUsesCurrentFrameAndCollisionMask) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true}}};
+    ActionRuntime2D runtime(clips);
+    Tilemap map;
+    map.cols = 12;
+    map.rows = 2;
+    map.tileWidth = map.tileHeight = 1;
+    map.setTile(TileCoord{2, 0}, 8);
+    map.setTile(TileCoord{5, 0}, 7);
+    map.tileCollisionFlags[7] = CollisionFlags::Solid;
+    map.tileCollisionFlags[8] = CollisionFlags::Hazard;
+    TilemapCollisionQueryAdapter tiles(map);
+    const std::vector<ActionPathPoint2D> path{
+        {0.0f, {0.0f, 0.0f}}, {1.0f, {10.0f, 0.0f}}};
+    std::vector<ActionBox2D> blockers;
+    CHECK(collectActionTileBlockers2D(runtime, 0, {"strike", true},
+                                      path, tiles, blockers));
+    CHECK_INT_EQ(1u, blockers.size());
+    CHECK(blockers.front().minX == 5.0f);
+    CHECK_INT_EQ(0u, runtime.state().nextTick);
+    std::vector<ActionBox2D> hazards;
+    CHECK(collectActionTileBlockers2D(runtime, 0, {"strike", true},
+        path, tiles, hazards, CollisionFlags::Hazard));
+    CHECK_INT_EQ(1u, hazards.size());
+    CHECK(hazards.front().minX == 2.0f);
+    ActionStep2D result;
+    CHECK(runtime.stepPath(0, {"strike", true}, path,
+        {{2, {{3.0f, 0.0f, 4.0f, 1.0f}}, true},
+         {3, {{7.0f, 0.0f, 8.0f, 1.0f}}, true}},
+        result, blockers));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(2u, result.hits.front().target);
+
+    const auto saved = blockers;
+    CHECK(!collectActionTileBlockers2D(runtime, 1, {},
+        {{0.0f, {0.0f, 0.0f}}, {0.0f, {1.0f, 0.0f}}},
+        tiles, blockers));
+    CHECK_INT_EQ(saved.size(), blockers.size());
+    CHECK(blockers.front().minX == saved.front().minX);
+    ActionStep2D preview;
+    preview.clip = "untouched";
+    CHECK(!runtime.previewStep(3, {}, 0.0f, 0.0f, preview));
+    CHECK(preview.clip == "untouched");
+
+    Tilemap dense;
+    dense.cols = 260;
+    dense.rows = 1;
+    dense.tileWidth = dense.tileHeight = 1;
+    for (int x = 0; x < 260; ++x)
+        dense.setTile(TileCoord{x, 0}, 7);
+    dense.tileCollisionFlags[7] = CollisionFlags::Solid;
+    TilemapCollisionQueryAdapter denseTiles(dense);
+    ActionRuntime2D limited(clips);
+    CHECK(!collectActionTileBlockers2D(limited, 0, {"strike", true},
+        {{0.0f, {0.0f, 0.0f}}, {1.0f, {259.0f, 0.0f}}},
+        denseTiles, blockers));
+    CHECK_INT_EQ(saved.size(), blockers.size());
+    CHECK(blockers.front().minX == saved.front().minX);
+    CHECK_INT_EQ(0u, limited.state().nextTick);
+}
+
+TEST_CASE(TileBlockerCollectionFollowsCornerWithoutBoundingBoxFalseBudget) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true}}};
+    ActionRuntime2D runtime(clips);
+    Tilemap map;
+    map.cols = map.rows = 12;
+    map.tileWidth = map.tileHeight = 1;
+    map.tileCollisionFlags[7] = CollisionFlags::Solid;
+    map.setTile(TileCoord{0, 5}, 7);
+    map.setTile(TileCoord{5, 5}, 7);
+    TilemapCollisionQueryAdapter tiles(map);
+    std::vector<ActionBox2D> blockers;
+    CHECK(collectActionTileBlockers2D(runtime, 0, {"strike", true},
+        {{0.0f, {0.0f, 0.0f}}, {0.5f, {0.0f, 10.0f}},
+         {1.0f, {10.0f, 10.0f}}}, tiles, blockers));
+    CHECK_INT_EQ(1u, blockers.size());
+    CHECK(blockers.front().minX == 0.0f);
+    CHECK(blockers.front().minY == 5.0f);
 }
 
 TEST_CASE(PiecewisePathValidationPreservesActionAndGroupState) {

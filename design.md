@@ -2526,6 +2526,15 @@ stationary actors through `stepPath` when blockers are present. Geometry
 errors leave the staged group and public output unchanged. The caller owns
 Tilemap/physics extraction and gameplay penetration/material policy;
 dynamic blockers and within-tick shape/facing changes are outside this adapter.
+`previewStep` copies the action runtime to expose this tick's transformed
+hit boxes without advancing the live clock. The tile blocker adapter uses
+those boxes at the final origin, translates each to the start of every owner
+path segment, and sweeps it through the existing
+TilemapCollisionQueryAdapter. Matching cells are deduplicated and returned as
+full AABBs in row/column order, capped at 256; the action sweep performs
+the precise path/blocker contact test. Map edits between collection and
+commit are caller errors. Slopes and one-way platform geometry are not
+inferred from tile flags; the default mask is Solid only.
 Only after all staged steps succeed does the group publish every runtime and
 output. This makes same-tick trades and dodges independent of actor iteration
 order, and invalid input leaves the whole group unchanged. The group does not

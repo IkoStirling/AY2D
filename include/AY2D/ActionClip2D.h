@@ -157,6 +157,13 @@ public:
                                 const std::vector<ActionTarget2D>& targets,
                                 ActionStep2D& out,
                                 std::span<const ActionBox2D> blockers = {});
+    /// Preview the frame and transformed boxes selected by this tick/input,
+    /// without publishing action time or target hits. Call stepPath with the
+    /// same tick/input after gathering collision candidates; failed preview
+    /// leaves out unchanged. The preview is not a completed action result.
+    [[nodiscard]] bool previewStep(std::uint64_t tick, const ActionInput2D& input,
+                                   float ownerX, float ownerY,
+                                   ActionStep2D& out) const;
     /// Preview this tick's movement intent before physics without advancing
     /// action state. Call step/stepSwept with the same tick and input after
     /// resolving movement; failed preview leaves outputs unchanged.

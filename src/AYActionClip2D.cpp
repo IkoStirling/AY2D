@@ -374,12 +374,18 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
 
 bool ActionRuntime2D::previewMotion(std::uint64_t tick, const ActionInput2D& input,
                                     float& motionX, float& motionY) const {
-    auto preview = *this;
     ActionStep2D result;
-    if (!preview.step(tick, input, 0.0f, 0.0f, {}, result)) return false;
+    if (!previewStep(tick, input, 0.0f, 0.0f, result)) return false;
     motionX = result.motionX;
     motionY = result.motionY;
     return true;
+}
+
+bool ActionRuntime2D::previewStep(std::uint64_t tick, const ActionInput2D& input,
+                                  float ownerX, float ownerY,
+                                  ActionStep2D& out) const {
+    auto preview = *this;
+    return preview.step(tick, input, ownerX, ownerY, {}, out);
 }
 
 bool ActionRuntime2D::stepSwept(std::uint64_t tick, const ActionInput2D& input,
