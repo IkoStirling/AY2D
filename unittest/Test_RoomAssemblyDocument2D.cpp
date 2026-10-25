@@ -31,6 +31,8 @@ RoomAssemblyConfig2D recipe() {
     result.templates[0].selectionWeight = 3;
     result.templates[1].selectionWeight = 1;
     result.templates[1].markers = {{"supply", "object/cache", {2, 2}}};
+    result.templates[1].markers[0].properties = {
+        {"prefab", "chest/oak"}, {"lootTable", "forest"}};
     result.templates[0].startCell = TileCoord{2, 2};
     result.templates[0].rewardCell = TileCoord{4, 2};
     result.templates[0].exitCell = TileCoord{4, 4};
@@ -73,6 +75,8 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK(loaded.templates[1].cells == original.templates[1].cells);
     CHECK_INT_EQ(1u, loaded.templates[1].markers.size());
     CHECK(loaded.templates[1].markers[0].kind == "object/cache");
+    CHECK(loaded.templates[1].markers[0].properties
+        == original.templates[1].markers[0].properties);
     CHECK(loaded.templates[0].startCell.has_value());
     CHECK(loaded.templates[0].startCell->x == 2);
     CHECK(loaded.templates[0].rewardCell->x == 4);
@@ -88,6 +92,7 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK(!after.usedFallback);
     CHECK(before.generationId == after.generationId);
     CHECK(before.markers.size() == after.markers.size());
+    CHECK(before.markers[0].properties == after.markers[0].properties);
 }
 
 TEST_CASE(RoomRecipeJsonRejectsInvalidOrUnknownContentWithoutPublishing) {

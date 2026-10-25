@@ -340,6 +340,7 @@ TEST_CASE(OptionalRoomLoopsKeepTheExitGateMandatory) {
 TEST_CASE(AuthoredContentMarkersHaveStableReachableRoomIdentities) {
     auto input = config();
     input.templates[0].markers = {{"patrol-a", "actor/patrol", {2, 2}}};
+    input.templates[0].markers[0].properties = {{"prefab", "npc/patrol"}};
     input.templates[1].markers = {{"chest-a", "object/container", {2, 2}}};
     const auto first = assembleRoomLevel2D(input);
     const auto second = assembleRoomLevel2D(input);
@@ -358,10 +359,21 @@ TEST_CASE(AuthoredContentMarkersHaveStableReachableRoomIdentities) {
     RoomLevel2D restored;
     CHECK(restoreRoomLevel2D(input, first.generationId, restored));
     CHECK(restored.markers[0].persistentId == first.markers[0].persistentId);
+    CHECK(restored.markers[0].properties == first.markers[0].properties);
     auto changed = input;
     changed.templates[0].markers[0].kind = "actor/guard";
     CHECK(assembleRoomLevel2D(changed).generationId != first.generationId);
     CHECK(!restoreRoomLevel2D(changed, first.generationId, restored));
+    changed = input;
+    changed.templates[0].markers[0].properties["prefab"] = "npc/guard";
+    CHECK(assembleRoomLevel2D(changed).generationId != first.generationId);
+    CHECK(!restoreRoomLevel2D(changed, first.generationId, restored));
+    changed = input;
+    changed.templates[0].markers[0].properties["bad key"] = "x";
+    CHECK(!validateRoomAssemblyConfig2D(changed));
+    changed = input;
+    changed.templates[0].markers[0].properties["prefab"] = std::string(257, 'x');
+    CHECK(!validateRoomAssemblyConfig2D(changed));
     auto forged = first;
     forged.markers[0].cell = first.gate;
     CHECK(!validateRoomLevel2D(forged));

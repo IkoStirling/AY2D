@@ -23,6 +23,10 @@ struct RoomMarkerTemplate2D {
     std::string id;
     std::string kind;
     TileCoord cell{};
+    /// Optional game-interpreted authoring parameters, at most 16 entries.
+    /// Keys are marker-style IDs (1..64 bytes); values are printable strings
+    /// of at most 256 bytes. The assembler never interprets their meaning.
+    std::map<std::string, std::string> properties;
 };
 
 /// Row-major authored room: 0=floor, 1=wall. All boundary cells are walls;
@@ -106,6 +110,8 @@ struct RoomMarker2D {
     std::string kind;
     TileCoord cell{};
     std::uint32_t room = 0;
+    /// Copied from the authored marker for game-owned object creation.
+    std::map<std::string, std::string> properties;
 };
 
 /// Rebuild recipe identity is world/version/seed/content fingerprint.

@@ -52,6 +52,17 @@ bool validMarkerId(const std::string& id) noexcept {
     });
 }
 
+bool validMarkerProperties(const std::map<std::string, std::string>& properties) noexcept {
+    if (properties.size() > 16) return false;
+    for (const auto& [key, value] : properties) {
+        if (!validMarkerId(key) || value.size() > 256
+            || std::any_of(value.begin(), value.end(), [](unsigned char c) {
+                return c < 0x20 || c == 0x7f;
+            })) return false;
+    }
+    return true;
+}
+
 std::size_t index(std::uint32_t width, std::uint32_t x, std::uint32_t y) noexcept {
     return static_cast<std::size_t>(y) * width + x;
 }
@@ -155,6 +166,7 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
     std::set<std::pair<std::int32_t, std::int32_t>> markerCells;
     for (const auto& marker : room.markers) {
         if (!validMarkerId(marker.id) || !validWorldId(marker.kind)
+            || !validMarkerProperties(marker.properties)
             || !markerIds.insert(marker.id).second
             || !markerCells.emplace(marker.cell.x, marker.cell.y).second
             || marker.cell.x <= 0 || marker.cell.y <= 0
@@ -358,6 +370,18 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
                 hashByte(hash, 0);
                 hashWord(hash, static_cast<std::uint32_t>(marker.cell.x));
                 hashWord(hash, static_cast<std::uint32_t>(marker.cell.y));
+                if (!marker.properties.empty()) {
+                    hashByte(hash, 0xfb);
+                    hashWord(hash, marker.properties.size());
+                    for (const auto& [key, value] : marker.properties) {
+                        hashWord(hash, key.size());
+                        for (const auto c : key)
+                            hashByte(hash, static_cast<std::uint8_t>(c));
+                        hashWord(hash, value.size());
+                        for (const auto c : value)
+                            hashByte(hash, static_cast<std::uint8_t>(c));
+                    }
+                }
             }
         }
         const auto hashAnchor = [&](const std::optional<TileCoord>& anchor,
@@ -529,7 +553,8 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
                 result.rooms.back().persistentId + "/marker/" + marker.id,
                 marker.kind,
                 {static_cast<std::int32_t>(ox) + marker.cell.x,
-                 static_cast<std::int32_t>(oy) + marker.cell.y}, i});
+                 static_cast<std::int32_t>(oy) + marker.cell.y}, i,
+                marker.properties});
         for (std::uint32_t y = 0; y < roomHeight; ++y)
             for (std::uint32_t x = 0; x < roomWidth; ++x)
                 result.cells[index(result.width, ox + x, oy + y)] =
@@ -832,6 +857,7 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
     std::set<std::pair<std::int32_t, std::int32_t>> markerCells;
     for (const auto& marker : level.markers) {
         if (marker.room >= level.rooms.size() || !validWorldId(marker.kind)
+            || !validMarkerProperties(marker.properties)
             || !markerIds.insert(marker.persistentId).second
             || !markerCells.emplace(marker.cell.x, marker.cell.y).second
             || !in(marker.cell) || cell(marker.cell) != 0)

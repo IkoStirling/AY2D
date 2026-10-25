@@ -91,11 +91,15 @@ RoomTemplate2D parseTemplate(const Json& value) {
         if (!markers.is_array() || markers.size() > 32)
             throw std::runtime_error("invalid markers array");
         for (const auto& item : markers) {
-            knownKeys(item, {"id", "kind", "cell"});
-            room.markers.push_back({
+            knownKeys(item, {"id", "kind", "cell", "properties"});
+            RoomMarkerTemplate2D marker{
                 item.at("id").get<std::string>(),
                 item.at("kind").get<std::string>(),
-                cell(item.at("cell"))});
+                cell(item.at("cell"))};
+            if (item.contains("properties"))
+                marker.properties = item.at("properties")
+                    .get<std::map<std::string, std::string>>();
+            room.markers.push_back(std::move(marker));
         }
     }
     return room;
@@ -118,9 +122,11 @@ Json templateJson(const RoomTemplate2D& room) {
         result["rows"].push_back(std::move(row));
     }
     for (const auto& marker : room.markers) {
-        result["markers"].push_back({
+        Json markerJson = {
             {"id", marker.id}, {"kind", marker.kind},
-            {"cell", Json::array({marker.cell.x, marker.cell.y})}});
+            {"cell", Json::array({marker.cell.x, marker.cell.y})}};
+        if (!marker.properties.empty()) markerJson["properties"] = marker.properties;
+        result["markers"].push_back(std::move(markerJson));
     }
     if (room.startCell)
         result["startCell"] = Json::array({room.startCell->x, room.startCell->y});

@@ -2745,6 +2745,11 @@ not an Entity factory: a game creates and persists its own objects. Marker
 content enters the fingerprint only when markers exist, preserving the identity
 of older marker-free templates. Level validation rejects forged IDs, duplicate
 placements, non-floor cells and collisions with start/reward/exit anchors.
+An optional ordered map of at most 16 printable string properties accompanies
+each marker through JSON, cooked envelopes, generated levels and activation
+plans. These parameters are opaque to the assembler. Only nonempty maps enter
+the fingerprint, so existing marker recipes retain their generation identity;
+changed parameters require migration of saved object records.
 `RoomMarkerState2D` is a generation-bound, sorted tombstone set. It rejects
 unknown or duplicate IDs on restore. `planRoomMarkerActivation2D` takes sorted
 active room indices and the game-confirmed published marker IDs, then computes

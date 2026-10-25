@@ -366,7 +366,8 @@ sim.submit(std::move(input));
              "#.....#", "#.....#", "#######"],
     "northCol": 3, "eastRow": 3, "southCol": 3, "westRow": 3,
     "selectionWeight": 1, "minInstances": 0, "maxInstances": 0,
-    "markers": [{"id": "cache", "kind": "object/cache", "cell": [2, 2]}]
+    "markers": [{"id": "cache", "kind": "object/cache", "cell": [2, 2],
+                 "properties": {"prefab": "chest/oak"}}]
   }]
 }
 ```
@@ -388,6 +389,7 @@ sim.submit(std::move(input));
 此工具尚未接入通用项目构建与 CookShip 的自动资产发现。
 
 模板可附加最多 32 个具名 `markers`，以类型和房间内可达地面格描述通用内容落点。生成结果为每个落点给出世界格坐标、房间索引及稳定 `persistentId`；游戏用它创建敌人、拾取物或交互对象，并自行决定规则和存档状态。模板标记必须有不同的 ID 与格子，且生成格不可占用起点、奖励或出口。修改标记会改变关卡内容身份。`AY2D_RoomWalk` 将未发现的标记显示为 M。
+每个标记可带最多 16 个通用字符串 `properties`，键沿用标记 ID 格式且最长 64 字节，值为最长 256 字节的可打印字符串。JSON 与 `.rmb` 完整往返，并随生成标记进入活动房间创建计划。引擎不解释键值；游戏可用它选择预制体、内容表或自有对象参数。非空属性改变生成身份，旧无属性配方保留原身份。
 `RoomMarkerState2D` 记录已消耗标记的稳定 ID；读档先校验其生成身份和 ID。`planRoomMarkerActivation2D` 对当前活动房间与已发布对象求出按 ID 排序的创建、撤销和期望集合。游戏成功完成对象变更后才替换已发布集合；对象自身的状态仍交给世界状态账本。`removeRoomMarker2D` 令已领取物品或已清除对象在房间重新激活时不再出现。
 
 `selectionWeight` 为 0..1000 的整数。默认 1 保留旧的等概率种子结果；0 排除随机抽取，但仍可通过 `fixedTemplates` 指定特殊房间。权重变化进入内容身份；至少一个模板须有正权重。

@@ -21,6 +21,8 @@ RoomAssemblyConfig2D recipe() {
     room.startCell = TileCoord{2, 2};
     room.rewardCell = TileCoord{4, 2};
     room.exitCell = TileCoord{4, 4};
+    room.markers = {{"supply", "object/cache", {2, 3},
+        {{"prefab", "chest/oak"}}}};
     RoomAssemblyConfig2D config;
     config.worldId = "cook-test";
     config.seed = 987654321;
@@ -55,6 +57,8 @@ TEST_CASE(CookedRecipeRoundTripsAndRejectsDamagedEnvelope) {
     CHECK(loaded.templates[0].startCell->x == 2);
     CHECK(loaded.templates[0].rewardCell->x == 4);
     CHECK(loaded.templates[0].exitCell->y == 4);
+    CHECK(loaded.templates[0].markers[0].properties
+        == config.templates[0].markers[0].properties);
     CHECK(assembleRoomLevel2D(loaded).generationId
         == assembleRoomLevel2D(config).generationId);
 
