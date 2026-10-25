@@ -2644,7 +2644,7 @@ authoring document. Template geometry is row strings of '#' wall and '.'
 floor, so dimensions derive from visible content rather than duplicated
 numeric fields. Seed is a decimal string to preserve all uint64 values.
 Connector offsets, typed markers, fixed slots, weights and occurrence bounds
-round-trip. Parsing rejects unknown keys and caps the UTF-8 document at 4 MiB,
+plus authored closed seams round-trip. Parsing rejects unknown keys and caps the UTF-8 document at 4 MiB,
 templates at 16 and fixed placements at 256 before invoking the ordinary
 config validator. Load and save stage a candidate and leave the caller's
 value or output bytes unchanged on failure. This document has no game-state
@@ -2660,6 +2660,12 @@ of the tree after removing the gate edge. It samples adjacent unused seams
 only within one component, so optional cycles never bridge the locked cut.
 Up to 32 requested links are added when available. The option enters the
 content fingerprint; zero retains the legacy random sequence and identity.
+`blockedConnections` is a sorted unique list of canonical adjacent room
+slot pairs. Validation rejects nonadjacent, reversed or duplicate pairs and
+checks that the remaining rectangular adjacency graph is connected before
+generation. The spanning-tree DFS and optional same-side loop candidate
+selection both skip these seams. An empty list preserves the legacy random
+stream and identity; a nonempty list is included in the content fingerprint.
 `fixedTemplates` maps row-major room slots to known template IDs before graph
 construction. The generator still advances its random stream once per slot,
 so unpinned template choices and topology keep a stable sequence. Nonempty

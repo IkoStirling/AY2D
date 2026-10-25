@@ -56,6 +56,13 @@ std::size_t index(std::uint32_t width, std::uint32_t x, std::uint32_t y) noexcep
     return static_cast<std::size_t>(y) * width + x;
 }
 
+bool blockedEdge(const RoomAssemblyConfig2D& config, std::uint32_t a,
+                 std::uint32_t b) noexcept {
+    const auto edge = std::pair{std::min(a, b), std::max(a, b)};
+    return std::binary_search(config.blockedConnections.begin(),
+                              config.blockedConnections.end(), edge);
+}
+
 bool validTemplate(const RoomTemplate2D& room, std::string& error) {
     if (room.selectionWeight > 1000) {
         error = "room selection weight exceeds 1000";
@@ -169,6 +176,45 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
         error = "invalid room assembly config";
         return false;
     }
+    if (config.blockedConnections.size() > 480) {
+        error = "too many blocked room connections";
+        return false;
+    }
+    const auto slots = config.roomColumns * config.roomRows;
+    for (std::size_t i = 0; i < config.blockedConnections.size(); ++i) {
+        const auto [a, b] = config.blockedConnections[i];
+        if (a >= b || b >= slots
+            || !((b == a + 1 && a / config.roomColumns == b / config.roomColumns)
+                 || b == a + config.roomColumns)
+            || (i && !(config.blockedConnections[i - 1]
+                        < config.blockedConnections[i]))) {
+            error = "blocked room connections must be sorted unique adjacent pairs";
+            return false;
+        }
+    }
+    if (!config.blockedConnections.empty()) {
+        std::vector<std::uint8_t> reached(slots, 0);
+        std::vector<std::uint32_t> frontier{0};
+        reached[0] = 1;
+        for (std::size_t head = 0; head < frontier.size(); ++head) {
+            const auto at = frontier[head];
+            const auto x = at % config.roomColumns, y = at / config.roomColumns;
+            const auto visit = [&](std::uint32_t next) {
+                if (!reached[next] && !blockedEdge(config, at, next)) {
+                    reached[next] = 1;
+                    frontier.push_back(next);
+                }
+            };
+            if (x > 0) visit(at - 1);
+            if (x + 1 < config.roomColumns) visit(at + 1);
+            if (y > 0) visit(at - config.roomColumns);
+            if (y + 1 < config.roomRows) visit(at + config.roomColumns);
+        }
+        if (frontier.size() != slots) {
+            error = "blocked room connections disconnect the level";
+            return false;
+        }
+    }
     const auto& first = config.templates.front();
     for (std::size_t i = 0; i < config.templates.size(); ++i) {
         const auto& room = config.templates[i];
@@ -276,6 +322,14 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
     if (config.extraConnections) {
         hashByte(hash, 0xfc);
         hashWord(hash, config.extraConnections);
+    }
+    if (!config.blockedConnections.empty()) {
+        hashByte(hash, 0xfb);
+        hashWord(hash, config.blockedConnections.size());
+        for (const auto& [a, b] : config.blockedConnections) {
+            hashWord(hash, a);
+            hashWord(hash, b);
+        }
     }
     return hash;
 }
@@ -412,10 +466,16 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
         const auto rx = from % config.roomColumns, ry = from / config.roomColumns;
         std::array<std::uint32_t, 4> choices{};
         std::uint32_t count = 0;
-        if (rx > 0 && !visited[from - 1]) choices[count++] = from - 1;
-        if (rx + 1 < config.roomColumns && !visited[from + 1]) choices[count++] = from + 1;
-        if (ry > 0 && !visited[from - config.roomColumns]) choices[count++] = from - config.roomColumns;
-        if (ry + 1 < config.roomRows && !visited[from + config.roomColumns]) choices[count++] = from + config.roomColumns;
+        if (rx > 0 && !visited[from - 1]
+            && !blockedEdge(config, from, from - 1)) choices[count++] = from - 1;
+        if (rx + 1 < config.roomColumns && !visited[from + 1]
+            && !blockedEdge(config, from, from + 1)) choices[count++] = from + 1;
+        if (ry > 0 && !visited[from - config.roomColumns]
+            && !blockedEdge(config, from, from - config.roomColumns))
+            choices[count++] = from - config.roomColumns;
+        if (ry + 1 < config.roomRows && !visited[from + config.roomColumns]
+            && !blockedEdge(config, from, from + config.roomColumns))
+            choices[count++] = from + config.roomColumns;
         if (count == 0) { stack.pop_back(); continue; }
         const auto to = choices[nextRandom(random) % count];
         parent[to] = static_cast<std::int32_t>(from);
@@ -480,10 +540,12 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
             const auto x = room % config.roomColumns;
             if (x + 1 < config.roomColumns
                 && exitSide[room] == exitSide[room + 1]
+                && !blockedEdge(config, room, room + 1)
                 && !isConnected(room, room + 1))
                 candidates.emplace_back(room, room + 1);
             if (room + config.roomColumns < roomCount
                 && exitSide[room] == exitSide[room + config.roomColumns]
+                && !blockedEdge(config, room, room + config.roomColumns)
                 && !isConnected(room, room + config.roomColumns))
                 candidates.emplace_back(room, room + config.roomColumns);
         }

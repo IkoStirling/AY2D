@@ -84,6 +84,35 @@ TEST_CASE(SeededLayoutRebuildsStableRoomsAndRewardGatePath) {
     CHECK(first.startId != first.exitId);
 }
 
+TEST_CASE(AuthorBlockedSeamsConstrainTreeAndLoopsWithoutBreakingGate) {
+    const auto baseline = config();
+    auto masked = baseline;
+    masked.blockedConnections = {{0, 1}};
+    masked.extraConnections = 32;
+    CHECK(validateRoomAssemblyConfig2D(masked));
+    const auto original = assembleRoomLevel2D(baseline);
+    const auto level = assembleRoomLevel2D(masked);
+    CHECK(!level.usedFallback);
+    CHECK(validateRoomLevel2D(level));
+    CHECK(level.generationId != original.generationId);
+    for (const auto& edge : level.connections)
+        CHECK(!((edge.first == 0 && edge.second == 1)
+            || (edge.first == 1 && edge.second == 0)));
+    CHECK_INT_EQ(3u, level.connections.size());
+    CHECK(assembleRoomLevel2D(masked).generationId == level.generationId);
+
+    auto invalid = masked;
+    invalid.blockedConnections = {{0, 1}, {0, 2}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    CHECK(assembleRoomLevel2D(invalid).usedFallback);
+    invalid.blockedConnections = {{0, 2}, {0, 1}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid.blockedConnections = {{0, 3}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid.blockedConnections = {{1, 0}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+}
+
 TEST_CASE(MaximumRoomGridKeepsTopologyIdentityAndMarkerPlansValid) {
     auto input = config();
     input.roomColumns = input.roomRows = 16;

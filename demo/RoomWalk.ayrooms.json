@@ -9,6 +9,7 @@
   "wallTileId": 1,
   "gateTileId": 2,
   "extraConnections": 0,
+  "blockedConnections": [],
   "fixedTemplates": [
     {"room": 0, "templateId": "plain"},
     {"room": 2, "templateId": "cover"}

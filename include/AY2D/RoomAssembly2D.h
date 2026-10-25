@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ayt::ay2d {
@@ -55,6 +56,11 @@ struct RoomAssemblyConfig2D {
     /// Optional row-major room index -> authored template ID. Unlisted rooms
     /// remain seeded selections. The placements enter generation identity.
     std::map<std::uint32_t, std::string> fixedTemplates;
+    /// Optional closed seams between adjacent row-major room slots.
+    /// Each pair is (lower slot, higher slot); pairs are sorted and unique.
+    /// The remaining room adjacency graph must stay connected. An empty
+    /// mask preserves the previous seed sequence and generation identity.
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> blockedConnections;
     /// Add up to this many seeded alternate links without crossing the
     /// locked gate's cut, so the gate remains mandatory for reaching exit.
     /// Zero preserves the original tree layout and generation identity.
