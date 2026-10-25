@@ -22,6 +22,7 @@ set(SRC_FILES
     src/AYTileEditJournal2D.cpp        # bounded revisioned tile edits
     src/AYTileMatterTransaction2D.cpp  # atomic terrain and matter publication
     src/AYMatterGrid2D.cpp             # conservative finite matter field
+    src/AYMatterBoundaryTransfer2D.cpp # atomic directed cross-region transfer
     src/AYFacilityNetwork2D.cpp        # bounded facility resource bus
     src/AYFacilityTransport2D.cpp      # directed capacity-limited network flow
     src/AYFacilityLogic2D.cpp          # delayed cardinal automation signals

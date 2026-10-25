@@ -1,6 +1,8 @@
 #include "AY2D/MatterGrid2D.h"
+#include "AY2D/MatterBoundaryTransfer2D.h"
 #include "AYTest.h"
 
+#include <array>
 #include <cstdint>
 
 using namespace ayt::ay2d;
@@ -146,6 +148,61 @@ TEST_SUITE(MatterGrid2DSuite)
         MatterGrid2D restored;
         CHECK(restored.restore(grid.snapshot()) == MatterError2D::None);
         CHECK(restored.checksum() == grid.checksum());
+    }
+
+    TEST_CASE(BoundaryTransfersConserveTwoRegionsAndRollbackWholeBatch) {
+        MatterGrid2D first, second;
+        CHECK(first.initialize(2, 1) == MatterError2D::None);
+        CHECK(second.initialize(2, 1) == MatterError2D::None);
+        CHECK(first.setCell({0, 0}, {100, 50, 300, false})
+            == MatterError2D::None);
+        CHECK(second.setCell({0, 0}, {10, 5, -100, false})
+            == MatterError2D::None);
+        CHECK(second.setCell({1, 0}, {0, 0, 0, true})
+            == MatterError2D::None);
+        const auto beforeA = totals(first), beforeB = totals(second);
+        const std::array transfer{
+            MatterBoundaryTransfer2D{{0, 0}, {0, 0}, true, 30, 10, 40},
+            MatterBoundaryTransfer2D{{0, 0}, {0, 0}, false, 5, 0, 10}};
+        const auto report = transferMatterBoundary2D(first, second, transfer);
+        CHECK(report.error == MatterError2D::None);
+        CHECK(report.gasMoved == 35 && report.liquidMoved == 10
+            && report.heatMoved == 50);
+        CHECK(report.changedFirst == 1 && report.changedSecond == 1);
+        CHECK(report.dirtyFirst.size() == 1 && report.dirtySecond.size() == 1);
+        CHECK(first.cell({0, 0})->gas == 75);
+        CHECK(first.cell({0, 0})->liquid == 40);
+        CHECK(first.cell({0, 0})->heat == 270);
+        CHECK(second.cell({0, 0})->gas == 35);
+        CHECK(second.cell({0, 0})->liquid == 15);
+        CHECK(second.cell({0, 0})->heat == -70);
+        CHECK(totals(first).gas + totals(second).gas
+            == beforeA.gas + beforeB.gas);
+        CHECK(totals(first).liquid + totals(second).liquid
+            == beforeA.liquid + beforeB.liquid);
+        CHECK(totals(first).heat + totals(second).heat
+            == beforeA.heat + beforeB.heat);
+
+        const auto checksumA = first.checksum(), checksumB = second.checksum();
+        const std::array overdraw{
+            MatterBoundaryTransfer2D{{0, 0}, {0, 0}, true, 70, 0, 0},
+            MatterBoundaryTransfer2D{{0, 0}, {0, 0}, true, 10, 0, 0}};
+        const auto rejected = transferMatterBoundary2D(first, second, overdraw);
+        CHECK(rejected.error == MatterError2D::Capacity);
+        CHECK(rejected.gasMoved == 0 && rejected.changedFirst == 0);
+        CHECK(first.checksum() == checksumA && second.checksum() == checksumB);
+        const std::array blocked{
+            MatterBoundaryTransfer2D{{0, 0}, {1, 0}, true, 1, 0, 0}};
+        CHECK(transferMatterBoundary2D(first, second, blocked).error
+            == MatterError2D::Invalid);
+        const std::array conduction{
+            MatterBoundaryTransfer2D{{0, 0}, {1, 0}, true, 0, 0, 20}};
+        CHECK(transferMatterBoundary2D(first, second, conduction).error
+            == MatterError2D::None);
+        CHECK(second.cell({1, 0})->heat == 20);
+        CHECK(first.step(1).error == MatterError2D::None);
+        CHECK(transferMatterBoundary2D(first, second, conduction).error
+            == MatterError2D::InvalidTick);
     }
 
 TEST_SUITE_END
