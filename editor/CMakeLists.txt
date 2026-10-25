@@ -39,3 +39,17 @@ if(MSVC)
 else()
     target_compile_options(${AY2D_EDITOR_CORE} PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Explicit optional adapter: games may register authored room recipes with
+# ResourceManager without pulling AYResource into the CPU AY2D core.
+add_library(AY2DRoomResources STATIC src/RoomAssemblyResource2D.cpp)
+target_include_directories(AY2DRoomResources PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(AY2DRoomResources PUBLIC
+    AY2DEditorCore AYResource AYAssetFormat)
+if(MSVC)
+    target_compile_options(AY2DRoomResources PRIVATE /W4 /Zc:__cplusplus)
+    target_compile_definitions(AY2DRoomResources PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    target_compile_options(AY2DRoomResources PRIVATE -Wall -Wextra -Wpedantic)
+endif()

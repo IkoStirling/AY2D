@@ -2651,6 +2651,14 @@ value or output bytes unchanged on failure. This document has no game-state
 records and does not cook or load resources by itself. The RoomWalk example
 can explicitly read a local `.ayrooms.json` file, audit its selected seed,
 and then hand the validated recipe to the ordinary assembler.
+The optional AY2DRoomResources static target links the editor decoder to
+AYResource without making the CPU AY2D core depend on ResourceManager.
+The Host registers its loader on the owning thread before concurrent loads.
+The loader uses the AssetFormat compound suffix and the same bounded parser
+for loose files or binary bytes; successful resources own immutable config
+values. ResourceManager cache residency remains independent of scene
+publication. Source byte count is a lower-bound size proxy, not exact heap
+accounting. CookShip does not package this authoring format.
 All templates share dimensions and connector offsets. A seeded xorshift64*
 walk builds a spanning tree; only selected seam cells are opened. A gate on
 the edge entering the exit room and a reward on the start-to-exit room path

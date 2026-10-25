@@ -367,6 +367,11 @@ sim.submit(std::move(input));
 ```
 可用 `AY2D_RoomWalk --recipe AYRuntime/AY2D/demo/RoomWalk.ayrooms.json`
 在命令行演示中读入该类配方；入口先审计配方内的种子，再开始交互。
+游戏若使用通用资源管理器，可显式链接 `AY2DRoomResources`，并在启动加载线程前
+调用 `registerRoomAssemblyResource2D()`。随后
+`ResourceManager::load<RoomAssemblyResource2D>(path)` 可读取
+`.ayrooms.json`，返回只读配方值；二进制字节加载也使用相同校验。
+这是可选的 CPU 内容资源入口，不会自动生成关卡或打包 cook 输出。
 
 模板可附加最多 32 个具名 `markers`，以类型和房间内可达地面格描述通用内容落点。生成结果为每个落点给出世界格坐标、房间索引及稳定 `persistentId`；游戏用它创建敌人、拾取物或交互对象，并自行决定规则和存档状态。模板标记必须有不同的 ID 与格子，且生成格不可占用起点、奖励或出口。修改标记会改变关卡内容身份。`AY2D_RoomWalk` 将未发现的标记显示为 M。
 `RoomMarkerState2D` 记录已消耗标记的稳定 ID；读档先校验其生成身份和 ID。`planRoomMarkerActivation2D` 对当前活动房间与已发布对象求出按 ID 排序的创建、撤销和期望集合。游戏成功完成对象变更后才替换已发布集合；对象自身的状态仍交给世界状态账本。`removeRoomMarker2D` 令已领取物品或已清除对象在房间重新激活时不再出现。

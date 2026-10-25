@@ -26,6 +26,7 @@ add_executable(${TEST_TARGET}
     main.cpp
     Test_RoomAssembly2D.cpp
     Test_RoomAssemblyDocument2D.cpp
+    Test_RoomAssemblyResource2D.cpp
     Test_TileEditJournal2D.cpp
     Test_TileMatterTransaction2D.cpp
     Test_MatterGrid2D.cpp
@@ -191,6 +192,7 @@ add_executable(${TEST_TARGET}
 target_link_libraries(${TEST_TARGET} PRIVATE
     AY2D
     AY2DEditorCore
+    AY2DRoomResources
     AYTest
     # Phase 3 added AYMath: AYOrthographicCamera now carries
     # `ayt::math::Float4x4` view/projection matrices (design.md §3).
