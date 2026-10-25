@@ -42,6 +42,7 @@ bool loadActionClipDocument2D(const std::string& json, ActionLibrary2D& library,
                 frame.durationTicks = frameJson.at("ticks").get<std::uint32_t>();
                 frame.invulnerable = frameJson.value("invulnerable", false);
                 frame.cancelable = frameJson.value("cancelable", false);
+                frame.resetHitsOnEnter = frameJson.value("resetHitsOnEnter", false);
                 if (frameJson.contains("motion")) {
                     const auto& motion = frameJson.at("motion");
                     if (!motion.is_array() || motion.size() != 2)
@@ -88,6 +89,8 @@ bool saveActionClipDocument2D(const ActionLibrary2D& library, std::string& json,
             for (const auto& box : frame.hurtBoxes) frameJson["hurtBoxes"].push_back(boxJson(box));
             if (frame.motionX != 0.0f || frame.motionY != 0.0f)
                 frameJson["motion"] = Json::array({frame.motionX, frame.motionY});
+            if (frame.resetHitsOnEnter)
+                frameJson["resetHitsOnEnter"] = true;
             clipJson["frames"].push_back(std::move(frameJson));
         }
         root["clips"].push_back(std::move(clipJson));

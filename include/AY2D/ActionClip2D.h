@@ -25,6 +25,10 @@ struct ActionFrame2D {
     std::vector<ActionBox2D> hurtBoxes;
     bool invulnerable = false;
     bool cancelable = false;
+    /// When this frame is entered, begin a new hit window within the same
+    /// action cycle. Each target may be hit once again in this window;
+    /// repeated ticks of the frame still deduplicate that target.
+    bool resetHitsOnEnter = false;
     /// Desired local-space displacement per tick. The game submits it to its
     /// movement authority; collision may produce a different actual path.
     float motionX = 0.0f, motionY = 0.0f;
@@ -122,11 +126,12 @@ struct ActionState2D {
     std::uint32_t pendingClip = kInvalidActionClip2D;
     bool pendingFacingRight = true;
     std::uint64_t pendingExpiresBefore = 0;
+    /// Sorted targets hit since the last authored hit-window reset.
     std::vector<std::uint64_t> hitTargets;
 };
 
 /// Ordinary fixed-step action authority. It accepts already-resolved target
-/// hurt boxes, emits at-most-once hits per target per action cycle, and never
+/// hurt boxes, emits at-most-once hits per target per authored hit window, and never
 /// changes HP, Box2D bodies or SpriteComponent. Combat and physics adapters
 /// own those effects. This is not a deterministic Session/rollback adapter.
 /// The referenced library must outlive the runtime and remain immutable.

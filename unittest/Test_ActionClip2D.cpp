@@ -47,6 +47,47 @@ TEST_CASE(FrameEdgesHitsAndDedupe) {
     CHECK(!step.active);
 }
 
+TEST_CASE(AuthoredFrameCanStartAnotherHitWindowWithinOneAction) {
+    ActionFrame2D first;
+    first.durationTicks = 2;
+    first.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    auto second = first;
+    second.resetHitsOnEnter = true;
+    auto third = first;
+    ActionLibrary2D clips{{ActionClip2D{"chain", {first, second, third}, false}}};
+    CHECK(clips.valid());
+    const std::vector<ActionTarget2D> target{{7,
+        {{0.25f, 0.25f, 0.75f, 0.75f}}, true}};
+    ActionRuntime2D runtime(clips);
+    ActionStep2D step;
+    CHECK(runtime.step(0, {"chain", true}, 0.0f, 0.0f, target, step));
+    CHECK_INT_EQ(1u, step.hits.size());
+    CHECK(runtime.step(1, {}, 0.0f, 0.0f, target, step));
+    CHECK(step.hits.empty());
+    CHECK(runtime.step(2, {}, 0.0f, 0.0f, target, step));
+    CHECK_INT_EQ(1u, step.hits.size());
+    CHECK_INT_EQ(1u, step.frame);
+    const auto saved = runtime.state();
+    ActionRuntime2D resumed(clips);
+    CHECK(resumed.restore(saved));
+    CHECK(resumed.step(3, {}, 0.0f, 0.0f, target, step));
+    CHECK(step.hits.empty());
+    CHECK(resumed.step(4, {}, 0.0f, 0.0f, target, step));
+    CHECK(step.hits.empty());
+
+    std::string json, error;
+    CHECK(ayt::ay2d::editor::saveActionClipDocument2D(clips, json, error));
+    CHECK(json.find("resetHitsOnEnter") != std::string::npos);
+    ActionLibrary2D loaded;
+    CHECK(ayt::ay2d::editor::loadActionClipDocument2D(json, loaded, error));
+    CHECK(loaded.clips[0].frames[1].resetHitsOnEnter);
+    CHECK(!loaded.clips[0].frames[0].resetHitsOnEnter);
+    auto changed = clips;
+    changed.clips[0].frames[1].resetHitsOnEnter = false;
+    ActionRuntime2D incompatible(changed);
+    CHECK_FALSE(incompatible.restore(saved));
+}
+
 TEST_CASE(BufferCancelAndRestore) {
     auto clips = library();
     ActionRuntime2D runtime(clips, 3);

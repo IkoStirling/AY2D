@@ -173,6 +173,8 @@ std::uint64_t fingerprint(const ActionLibrary2D& library) noexcept {
                 word(std::bit_cast<std::uint32_t>(frame.motionX));
                 word(std::bit_cast<std::uint32_t>(frame.motionY));
             }
+            if (frame.resetHitsOnEnter)
+                word(0x6869747265736574ull);
         }
     }
     return hash;
@@ -334,6 +336,7 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
     if (next.activeClip != kInvalidActionClip2D) {
         const auto& clip = library_->clips[next.activeClip];
         const auto& frame = clip.frames[next.frame];
+        if (entered && frame.resetHitsOnEnter) next.hitTargets.clear();
         result.active = true;
         result.clip = clip.name;
         result.frame = next.frame;
