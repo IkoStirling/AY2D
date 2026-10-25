@@ -836,6 +836,84 @@ bool restoreRoomLevel2D(const RoomAssemblyConfig2D& config,
     return true;
 }
 
+bool validateRoomMarkerState2D(const RoomLevel2D& level,
+                               const RoomMarkerState2D& state) {
+    if (level.usedFallback || !validateRoomLevel2D(level)
+        || state.generationId != level.generationId) return false;
+    std::set<std::string_view> known;
+    for (const auto& marker : level.markers) known.insert(marker.persistentId);
+    std::string_view previous;
+    for (const auto& id : state.removedMarkerIds) {
+        if (id.empty() || (!previous.empty() && id <= previous)
+            || !known.contains(id)) return false;
+        previous = id;
+    }
+    return true;
+}
+
+bool removeRoomMarker2D(const RoomLevel2D& level,
+                        std::string_view markerId,
+                        RoomMarkerState2D& state) {
+    if (markerId.empty() || !validateRoomMarkerState2D(level, state))
+        return false;
+    const auto found = std::find_if(level.markers.begin(), level.markers.end(),
+        [&](const RoomMarker2D& marker) {
+            return marker.persistentId == markerId;
+        });
+    if (found == level.markers.end()) return false;
+    const auto position = std::lower_bound(state.removedMarkerIds.begin(),
+        state.removedMarkerIds.end(), markerId);
+    if (position != state.removedMarkerIds.end() && *position == markerId)
+        return true;
+    state.removedMarkerIds.insert(position, found->persistentId);
+    return true;
+}
+
+bool planRoomMarkerActivation2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& state,
+    std::span<const std::uint32_t> activeRooms,
+    std::span<const std::string> publishedMarkerIds,
+    RoomMarkerActivationPlan2D& out) {
+    if (!validateRoomMarkerState2D(level, state)) return false;
+    std::uint32_t previousRoom = 0;
+    bool firstRoom = true;
+    for (const auto room : activeRooms) {
+        if (room >= level.rooms.size() || (!firstRoom && room <= previousRoom))
+            return false;
+        previousRoom = room;
+        firstRoom = false;
+    }
+    std::map<std::string, const RoomMarker2D*, std::less<>> known;
+    for (const auto& marker : level.markers)
+        known.emplace(marker.persistentId, &marker);
+    std::string_view previousId;
+    for (const auto& id : publishedMarkerIds) {
+        if (id.empty() || (!previousId.empty() && id <= previousId)
+            || !known.contains(id)) return false;
+        previousId = id;
+    }
+    RoomMarkerActivationPlan2D candidate;
+    for (const auto& [id, marker] : known) {
+        if (std::binary_search(activeRooms.begin(), activeRooms.end(),
+                marker->room)
+            && !std::binary_search(state.removedMarkerIds.begin(),
+                state.removedMarkerIds.end(), id))
+            candidate.desiredMarkerIds.push_back(id);
+    }
+    for (const auto& id : candidate.desiredMarkerIds) {
+        if (!std::binary_search(publishedMarkerIds.begin(),
+                publishedMarkerIds.end(), id))
+            candidate.create.push_back(*known.at(id));
+    }
+    for (const auto& id : publishedMarkerIds) {
+        if (!std::binary_search(candidate.desiredMarkerIds.begin(),
+                candidate.desiredMarkerIds.end(), id))
+            candidate.retireMarkerIds.push_back(id);
+    }
+    out = std::move(candidate);
+    return true;
+}
+
 bool applyRoomLevelToTilemap2D(const RoomLevel2D& level, Tilemap& map,
                                 std::uint32_t tileWidth, std::uint32_t tileHeight) {
     if (tileWidth == 0 || tileHeight == 0 || tileWidth > 4096

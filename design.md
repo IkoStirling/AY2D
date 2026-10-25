@@ -2649,6 +2649,14 @@ not an Entity factory: a game creates and persists its own objects. Marker
 content enters the fingerprint only when markers exist, preserving the identity
 of older marker-free templates. Level validation rejects forged IDs, duplicate
 placements, non-floor cells and collisions with start/reward/exit anchors.
+`RoomMarkerState2D` is a generation-bound, sorted tombstone set. It rejects
+unknown or duplicate IDs on restore. `planRoomMarkerActivation2D` takes sorted
+active room indices and the game-confirmed published marker IDs, then computes
+sorted create/retire/desired sets without mutating either input. The game
+publishes the desired set only after its object changes succeed. Removed
+anchors stay suppressed across unload/reload; object-specific data remains in
+the game's World state ledger. The level's fallback diagnostic is not a valid
+marker-state source.
 Templates also carry integer `selectionWeight` in 0..1000. A zero-weight
 template is usable only through `fixedTemplates`, enabling authored rare or
 terminal rooms without accidentally drawing them elsewhere. One random word

@@ -344,6 +344,7 @@ sim.submit(std::move(input));
 现有 Tilemap 编辑器制作的单个房间可通过 `captureRoomTemplateFromTilemap2D` 转为模板：先设置模板 ID 与四边连接口偏移，再指定地面、墙的 Tile ID。第三种 Tile ID、封闭的连接口或不连通的内部均会被拒绝，原模板保持不变。
 
 模板可附加最多 32 个具名 `markers`，以类型和房间内可达地面格描述通用内容落点。生成结果为每个落点给出世界格坐标、房间索引及稳定 `persistentId`；游戏用它创建敌人、拾取物或交互对象，并自行决定规则和存档状态。模板标记必须有不同的 ID 与格子，且生成格不可占用起点、奖励或出口。修改标记会改变关卡内容身份。`AY2D_RoomWalk` 将未发现的标记显示为 M。
+`RoomMarkerState2D` 记录已消耗标记的稳定 ID；读档先校验其生成身份和 ID。`planRoomMarkerActivation2D` 对当前活动房间与已发布对象求出按 ID 排序的创建、撤销和期望集合。游戏成功完成对象变更后才替换已发布集合；对象自身的状态仍交给世界状态账本。`removeRoomMarker2D` 令已领取物品或已清除对象在房间重新激活时不再出现。
 
 `selectionWeight` 为 0..1000 的整数。默认 1 保留旧的等概率种子结果；0 排除随机抽取，但仍可通过 `fixedTemplates` 指定特殊房间。权重变化进入内容身份；至少一个模板须有正权重。
 模板还可设置 `minInstances` 和 `maxInstances`，保证或限制整关出现次数；最大值 0

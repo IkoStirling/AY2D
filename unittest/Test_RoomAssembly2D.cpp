@@ -164,6 +164,69 @@ TEST_CASE(AuthoredContentMarkersHaveStableReachableRoomIdentities) {
     CHECK(!validateRoomLevel2D(forged));
 }
 
+TEST_CASE(RoomMarkersPlanActivationAndKeepRemovedAnchorsAcrossReload) {
+    auto input = config();
+    input.templates[0].markers = {{"content", "object/chest", {2, 2}}};
+    input.templates[1].markers = {{"content", "object/chest", {2, 2}}};
+    const auto level = assembleRoomLevel2D(input);
+    CHECK_FALSE(level.usedFallback);
+    CHECK_INT_EQ(level.rooms.size(), level.markers.size());
+    RoomMarkerState2D state{level.generationId, {}};
+    CHECK(validateRoomMarkerState2D(level, state));
+    RoomMarkerActivationPlan2D plan;
+    const std::array<std::uint32_t, 2> active{0, 2};
+    CHECK(planRoomMarkerActivation2D(level, state, active, {}, plan));
+    CHECK_INT_EQ(2u, plan.create.size());
+    CHECK(plan.retireMarkerIds.empty());
+    CHECK_INT_EQ(2u, plan.desiredMarkerIds.size());
+    auto published = plan.desiredMarkerIds;
+
+    CHECK(removeRoomMarker2D(level, plan.create[0].persistentId, state));
+    CHECK(removeRoomMarker2D(level, plan.create[0].persistentId, state));
+    CHECK_INT_EQ(1u, state.removedMarkerIds.size());
+    CHECK(planRoomMarkerActivation2D(level, state, active, published, plan));
+    CHECK(plan.create.empty());
+    CHECK_INT_EQ(1u, plan.retireMarkerIds.size());
+    CHECK(plan.retireMarkerIds[0] == state.removedMarkerIds[0]);
+    published = plan.desiredMarkerIds;
+    CHECK(planRoomMarkerActivation2D(level, state, active, published, plan));
+    CHECK(plan.create.empty());
+    CHECK(plan.retireMarkerIds.empty());
+
+    RoomLevel2D restored;
+    CHECK(restoreRoomLevel2D(input, state.generationId, restored));
+    CHECK(validateRoomMarkerState2D(restored, state));
+    const std::array<std::uint32_t, 1> otherRoom{1};
+    CHECK(planRoomMarkerActivation2D(restored, state, otherRoom, published, plan));
+    CHECK_INT_EQ(1u, plan.create.size());
+    CHECK_INT_EQ(1u, plan.retireMarkerIds.size());
+    const auto prior = plan.desiredMarkerIds;
+
+    const std::array<std::uint32_t, 2> duplicateRooms{1, 1};
+    CHECK_FALSE(planRoomMarkerActivation2D(restored, state, duplicateRooms,
+                                            published, plan));
+    CHECK(plan.desiredMarkerIds == prior);
+    const std::array<std::string, 1> unknownPublished{"unknown"};
+    CHECK_FALSE(planRoomMarkerActivation2D(restored, state, otherRoom,
+                                            unknownPublished, plan));
+    CHECK(plan.desiredMarkerIds == prior);
+    const std::array<std::string, 2> duplicatePublished{
+        published[0], published[0]};
+    CHECK_FALSE(planRoomMarkerActivation2D(restored, state, otherRoom,
+                                            duplicatePublished, plan));
+    CHECK(plan.desiredMarkerIds == prior);
+    CHECK_FALSE(removeRoomMarker2D(restored, "unknown", state));
+    CHECK_INT_EQ(1u, state.removedMarkerIds.size());
+    auto changed = state;
+    changed.generationId = "other-content";
+    CHECK_FALSE(validateRoomMarkerState2D(restored, changed));
+    CHECK_FALSE(planRoomMarkerActivation2D(restored, changed, otherRoom,
+                                            published, plan));
+    changed = state;
+    changed.removedMarkerIds.push_back(state.removedMarkerIds[0]);
+    CHECK_FALSE(validateRoomMarkerState2D(restored, changed));
+}
+
 TEST_CASE(InvalidAuthoredMarkerFallsBackWithoutPublishingPartialContent) {
     auto input = config();
     input.templates[0].markers = {{"same", "actor/patrol", {2, 2}},

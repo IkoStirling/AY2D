@@ -109,6 +109,42 @@ struct RoomLevel2D {
     std::string diagnostic;
 };
 
+/// Save alongside the level generation ID. Removed anchors do not respawn
+/// when their room is activated again; object-specific state stays with the
+/// game's World state ledger. IDs are sorted and unique.
+struct RoomMarkerState2D {
+    std::string generationId;
+    std::vector<std::string> removedMarkerIds;
+};
+
+/// Apply creates/removals to game-owned objects, then replace the caller's
+/// published ID set with desiredMarkerIds only after that operation succeeds.
+struct RoomMarkerActivationPlan2D {
+    std::vector<RoomMarker2D> create;
+    std::vector<std::string> retireMarkerIds;
+    std::vector<std::string> desiredMarkerIds;
+};
+
+/// Validate saved tombstones against the rebuilt level before restoring them.
+/// Reject changed content, unknown IDs and unsorted/duplicate IDs.
+[[nodiscard]] bool validateRoomMarkerState2D(const RoomLevel2D& level,
+                                             const RoomMarkerState2D& state);
+
+/// Persist one consumed/cleared anchor. Repeating the same ID succeeds without
+/// changing state. Invalid input leaves state unchanged.
+[[nodiscard]] bool removeRoomMarker2D(const RoomLevel2D& level,
+                                      std::string_view markerId,
+                                      RoomMarkerState2D& state);
+
+/// Compute a deterministic room activation diff. activeRooms and
+/// publishedMarkerIds must be sorted unique; the latter describes objects
+/// actually published by the game. Failure leaves out unchanged.
+[[nodiscard]] bool planRoomMarkerActivation2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& state,
+    std::span<const std::uint32_t> activeRooms,
+    std::span<const std::string> publishedMarkerIds,
+    RoomMarkerActivationPlan2D& out);
+
 /// One explicit seed's generated content inspection. Template counts follow
 /// the order of RoomAssemblyConfig2D::templates.
 struct RoomAssemblySeedAudit2D {
