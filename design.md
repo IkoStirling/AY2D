@@ -2517,9 +2517,15 @@ endpoint boxes, and preserves one hit per target per cycle. `stepPath` accepts
 2..33 time-stamped actual origins per actor/target. The runtime merges their
 independent breakpoints and tests linear relative motion on each subinterval;
 group stepping forwards each actor's path and rejects conflicting previous
-position input. Geometry errors leave the staged group and public output
-unchanged. Changing hurt-box shape/facing within the tick and obstacle
-occlusion remain outside this adapter.
+position input. Optional caller-supplied static world AABBs (at most 256)
+give each active hit box a first obstruction time along the owner's actual
+piecewise path. A target contact must precede that time; ties are blocked.
+Each hit box has its own obstruction time, independent of target iteration
+order. The group forwards the same blockers to every actor and stages even
+stationary actors through `stepPath` when blockers are present. Geometry
+errors leave the staged group and public output unchanged. The caller owns
+Tilemap/physics extraction and gameplay penetration/material policy;
+dynamic blockers and within-tick shape/facing changes are outside this adapter.
 Only after all staged steps succeed does the group publish every runtime and
 output. This makes same-tick trades and dodges independent of actor iteration
 order, and invalid input leaves the whole group unchanged. The group does not

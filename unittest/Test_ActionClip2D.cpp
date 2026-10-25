@@ -332,6 +332,81 @@ TEST_CASE(PiecewiseHitFollowsResolvedCornerAndMovingTarget) {
     CHECK_INT_EQ(9u, result.hits.front().target);
 }
 
+TEST_CASE(StaticBlockerStopsSweptHitButAllowsEarlierOrRoutedHits) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true}}};
+    const std::vector<ActionBox2D> wall{{5.0f, 0.0f, 5.5f, 1.0f}};
+    const std::vector<ActionTarget2D> targets{
+        {2, {{3.0f, 0.0f, 4.0f, 1.0f}}, true},
+        {3, {{7.0f, 0.0f, 8.0f, 1.0f}}, true}};
+    ActionStep2D result;
+    ActionRuntime2D blocked(clips), open(clips), routed(clips);
+    CHECK(blocked.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+                            10.0f, 0.0f, targets, result, wall));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(2u, result.hits.front().target);
+    CHECK(open.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+                         10.0f, 0.0f, targets, result));
+    CHECK_INT_EQ(2u, result.hits.size());
+    CHECK(routed.stepPath(0, {"strike", true},
+        {{0.0f, {0.0f, 0.0f}}, {0.3f, {0.0f, 2.0f}},
+         {0.7f, {10.0f, 2.0f}}, {1.0f, {10.0f, 0.0f}}},
+        {{4, {{9.5f, 0.1f, 10.2f, 0.9f}}, true}}, result, wall));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(4u, result.hits.front().target);
+
+    ActionRuntime2D sameContact(clips);
+    CHECK(sameContact.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+        10.0f, 0.0f, {{5, {{5.0f, 0.0f, 5.5f, 1.0f}}, true}},
+        result, wall));
+    CHECK(result.hits.empty());
+
+    auto twoLanes = clips;
+    twoLanes.clips[0].frames[0].hitBoxes.push_back(
+        {0.0f, 2.0f, 1.0f, 3.0f});
+    ActionRuntime2D independent(twoLanes);
+    CHECK(independent.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+        10.0f, 0.0f, {{6, {{7.0f, 2.0f, 8.0f, 3.0f}}, true}},
+        result, wall));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(1u, result.hits.front().hitBox);
+
+    ActionRuntime2D invalid(clips);
+    result.clip = "unchanged";
+    const std::vector<ActionBox2D> badWall{{0.0f, 0.0f,
+        std::numeric_limits<float>::infinity(), 1.0f}};
+    CHECK(!invalid.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+                             10.0f, 0.0f, targets, result, badWall));
+    CHECK_INT_EQ(0u, invalid.state().nextTick);
+    CHECK(result.clip == "unchanged");
+}
+
+TEST_CASE(GroupStaticBlockerKeepsStagedExchangeAtomic) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionFrame2D idle;
+    idle.hurtBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true},
+                           {"idle", {idle}, true}}};
+    ActionRuntime2D attacker(clips), target(clips);
+    std::vector<ActionActor2D> actors{
+        {1, &attacker, {"strike", true}, 10.0f, 0.0f,
+            ActionPosition2D{0.0f, 0.0f}},
+        {2, &target, {"idle", true}, 7.0f, 0.0f}};
+    std::vector<ActionStep2D> result;
+    const std::vector<ActionBox2D> wall{{5.0f, 0.0f, 5.5f, 1.0f}};
+    CHECK(stepActionGroup2D(0, actors, result, {}, wall));
+    CHECK(result[0].hits.empty());
+    CHECK_INT_EQ(1u, attacker.state().nextTick);
+    CHECK_INT_EQ(1u, target.state().nextTick);
+    const std::vector<ActionBox2D> invalid{{2.0f, 0.0f, 1.0f, 1.0f}};
+    CHECK(!stepActionGroup2D(1, actors, result, {}, invalid));
+    CHECK_INT_EQ(1u, attacker.state().nextTick);
+    CHECK_INT_EQ(1u, target.state().nextTick);
+    CHECK(result[0].hits.empty());
+}
+
 TEST_CASE(PiecewisePathValidationPreservesActionAndGroupState) {
     ActionFrame2D strike;
     strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};

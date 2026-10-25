@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -136,20 +137,26 @@ public:
     /// straight path from the previous to current origin. A target with
     /// movement is tested by relative linear motion; otherwise its current
     /// hurt boxes are stationary. Current shape/facing applies through the
-    /// whole sweep. Invalid input leaves state/out unchanged.
+    /// whole sweep. Optional world-space static blockers stop a hit box's
+    /// sweep at first contact; hits at or beyond that time are suppressed.
+    /// Invalid input leaves state/out unchanged.
     [[nodiscard]] bool stepSwept(std::uint64_t tick, const ActionInput2D& input,
                                  float previousOwnerX, float previousOwnerY,
                                  float ownerX, float ownerY,
                                  const std::vector<ActionTarget2D>& targets,
-                                 ActionStep2D& out);
+                                 ActionStep2D& out,
+                                 std::span<const ActionBox2D> blockers = {});
     /// Sweep current-frame boxes over collision-resolved piecewise paths.
     /// Target paths may have different breakpoints; their positions are
     /// interpolated at each union boundary. Fixed shape/facing applies for
-    /// this tick. Invalid geometry leaves state and out unchanged.
+    /// this tick. Optional world-space static blockers use the same owner
+    /// path and stop each hit box at first contact. Invalid geometry leaves
+    /// state and out unchanged.
     [[nodiscard]] bool stepPath(std::uint64_t tick, const ActionInput2D& input,
                                 const std::vector<ActionPathPoint2D>& ownerPath,
                                 const std::vector<ActionTarget2D>& targets,
-                                ActionStep2D& out);
+                                ActionStep2D& out,
+                                std::span<const ActionBox2D> blockers = {});
     /// Preview this tick's movement intent before physics without advancing
     /// action state. Call step/stepSwept with the same tick and input after
     /// resolving movement; failed preview leaves outputs unchanged.
@@ -189,10 +196,12 @@ struct ActionActor2D {
 /// optional pure predicate supplies game-specific team/permission filtering.
 /// A false return leaves every runtime and out unchanged. The predicate must
 /// not mutate these runtimes; thrown exceptions propagate before publication.
+/// Optional static blockers apply to every actor's hit-box sweep.
 [[nodiscard]] bool stepActionGroup2D(std::uint64_t tick,
     const std::vector<ActionActor2D>& actors,
     std::vector<ActionStep2D>& out,
     const std::function<bool(std::uint64_t source,
-                             std::uint64_t target)>& canHit = {});
+                             std::uint64_t target)>& canHit = {},
+    std::span<const ActionBox2D> blockers = {});
 
 } // namespace ayt::ay2d

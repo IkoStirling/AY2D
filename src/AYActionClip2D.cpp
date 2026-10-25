@@ -26,8 +26,8 @@ bool overlaps(const ActionBox2D& a, const ActionBox2D& b) noexcept {
         && a.minY < b.maxY && b.minY < a.maxY;
 }
 
-bool sweptOverlaps(const ActionBox2D& start, double dx, double dy,
-                   const ActionBox2D& target) noexcept {
+std::optional<double> sweptContact(const ActionBox2D& start, double dx, double dy,
+                                   const ActionBox2D& target) noexcept {
     double enter = 0.0, leave = 1.0;
     const auto axis = [&](double min, double max, double targetMin,
                           double targetMax, double delta) {
@@ -38,9 +38,15 @@ bool sweptOverlaps(const ActionBox2D& start, double dx, double dy,
         leave = std::min(leave, std::max(first, last));
         return enter < leave;
     };
-    return axis(start.minX, start.maxX, target.minX, target.maxX, dx)
+    if (axis(start.minX, start.maxX, target.minX, target.maxX, dx)
         && axis(start.minY, start.maxY, target.minY, target.maxY, dy)
-        && enter < leave;
+        && enter < leave) return enter;
+    return std::nullopt;
+}
+
+bool validBlockers(std::span<const ActionBox2D> blockers) noexcept {
+    return blockers.size() <= 256
+        && std::all_of(blockers.begin(), blockers.end(), finiteBox);
 }
 
 ActionBox2D worldBox(const ActionBox2D& box, float x, float y, bool right) noexcept {
@@ -380,17 +386,20 @@ bool ActionRuntime2D::stepSwept(std::uint64_t tick, const ActionInput2D& input,
                                 float previousOwnerX, float previousOwnerY,
                                 float ownerX, float ownerY,
                                 const std::vector<ActionTarget2D>& targets,
-                                ActionStep2D& out) {
+                                ActionStep2D& out,
+                                std::span<const ActionBox2D> blockers) {
     return stepPath(tick, input,
         {{0.0f, {previousOwnerX, previousOwnerY}},
-         {1.0f, {ownerX, ownerY}}}, targets, out);
+         {1.0f, {ownerX, ownerY}}}, targets, out, blockers);
 }
 
 bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
                                const std::vector<ActionPathPoint2D>& ownerPath,
                                const std::vector<ActionTarget2D>& targets,
-                               ActionStep2D& out) {
-    if (!validPath(ownerPath) || !validTargets(targets)) return false;
+                               ActionStep2D& out,
+                               std::span<const ActionBox2D> blockers) {
+    if (!validPath(ownerPath) || !validTargets(targets)
+        || !validBlockers(blockers)) return false;
     auto candidate = *this;
     ActionStep2D result;
     const auto& final = ownerPath.back().position;
@@ -398,6 +407,30 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
     if (result.active) {
         const auto& frame = library_->clips[candidate.state_.activeClip]
             .frames[candidate.state_.frame];
+        std::vector<double> blockedAt(frame.hitBoxes.size(),
+                                      std::numeric_limits<double>::infinity());
+        if (!blockers.empty()) {
+            for (std::uint32_t hi = 0; hi < frame.hitBoxes.size(); ++hi) {
+                for (std::size_t pi = 1; pi < ownerPath.size(); ++pi) {
+                    const auto& start = ownerPath[pi - 1];
+                    const auto& end = ownerPath[pi];
+                    const auto source = worldBox(frame.hitBoxes[hi],
+                        start.position.x, start.position.y, result.facingRight);
+                    if (!finiteBox(source)) return false;
+                    const double dx = static_cast<double>(end.position.x)
+                        - start.position.x;
+                    const double dy = static_cast<double>(end.position.y)
+                        - start.position.y;
+                    for (const auto& blocker : blockers) {
+                        if (const auto contact = sweptContact(source, dx, dy, blocker)) {
+                            blockedAt[hi] = std::min(blockedAt[hi],
+                                static_cast<double>(start.t)
+                                    + *contact * (end.t - start.t));
+                        }
+                    }
+                }
+            }
+        }
         for (const auto& target : targets) {
             if (!target.eligible || std::binary_search(candidate.state_.hitTargets.begin(),
                                                        candidate.state_.hitTargets.end(), target.id)) continue;
@@ -409,6 +442,7 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
             boundaries.erase(std::unique(boundaries.begin(), boundaries.end()),
                              boundaries.end());
             struct Segment {
+                float startTime, endTime;
                 ActionPosition2D ownerStart;
                 double relativeX, relativeY;
                 double targetStartX, targetStartY;
@@ -446,7 +480,7 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
                     targetEndY = static_cast<double>(target.movement->y)
                         * (endTime - 1.0f);
                 }
-                segments.push_back({ownerStart,
+                segments.push_back({startTime, endTime, ownerStart,
                     static_cast<double>(ownerEnd.x) - ownerStart.x
                         - (targetEndX - targetStartX),
                     static_cast<double>(ownerEnd.y) - ownerStart.y
@@ -465,11 +499,15 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
                         if (!translatedBox(hurt, segment.targetStartX,
                                            segment.targetStartY,
                                            targetAtStart)) return false;
-                        if (sweptOverlaps(source, segment.relativeX,
-                                          segment.relativeY,
-                                          targetAtStart)) {
-                            hit = true;
-                            break;
+                        if (const auto contact = sweptContact(source,
+                                segment.relativeX, segment.relativeY,
+                                targetAtStart)) {
+                            const double hitTime = segment.startTime
+                                + *contact * (segment.endTime - segment.startTime);
+                            if (hitTime < blockedAt[hi]) {
+                                hit = true;
+                                break;
+                            }
                         }
                     }
                     if (hit) break;
@@ -493,9 +531,10 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
 bool stepActionGroup2D(std::uint64_t tick,
     const std::vector<ActionActor2D>& actors,
     std::vector<ActionStep2D>& out,
-    const std::function<bool(std::uint64_t, std::uint64_t)>& canHit)
+    const std::function<bool(std::uint64_t, std::uint64_t)>& canHit,
+    std::span<const ActionBox2D> blockers)
 {
-    if (actors.empty() || actors.size() > 64) return false;
+    if (actors.empty() || actors.size() > 64 || !validBlockers(blockers)) return false;
     std::uint64_t previous = 0;
     for (std::size_t i = 0; i < actors.size(); ++i) {
         const auto& actor = actors[i];
@@ -552,10 +591,10 @@ bool stepActionGroup2D(std::uint64_t tick,
             {1.0f, {actor.x, actor.y}}};
         const bool ok = !actor.path.empty()
             ? proposed[i].stepPath(tick, actor.input, actor.path,
-                                   targets, results[i])
-            : actor.previousPosition || movingTarget
+                                   targets, results[i], blockers)
+            : actor.previousPosition || movingTarget || !blockers.empty()
                 ? proposed[i].stepPath(tick, actor.input, straight,
-                                       targets, results[i])
+                                       targets, results[i], blockers)
                 : proposed[i].step(tick, actor.input, actor.x, actor.y,
                                    targets, results[i]);
         if (!ok) return false;
