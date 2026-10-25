@@ -134,7 +134,8 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
         knownKeys(root, {"schemaVersion", "worldId", "version", "seed",
                          "roomColumns", "roomRows", "floorTileId", "wallTileId",
                          "gateTileId", "templates", "fixedTemplates",
-                         "extraConnections", "blockedConnections"});
+                         "extraConnections", "blockedConnections",
+                         "requiredConnections"});
         if (smallUnsigned(root.at("schemaVersion")) != 1)
             throw std::runtime_error("unsupported schema version");
         RoomAssemblyConfig2D parsed;
@@ -176,6 +177,17 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
                     smallUnsigned(edge.at(0)), smallUnsigned(edge.at(1)));
             }
         }
+        if (root.contains("requiredConnections")) {
+            const auto& required = root.at("requiredConnections");
+            if (!required.is_array() || required.size() > 255)
+                throw std::runtime_error("invalid requiredConnections array");
+            for (const auto& edge : required) {
+                if (!edge.is_array() || edge.size() != 2)
+                    throw std::runtime_error("required connection needs two room slots");
+                parsed.requiredConnections.emplace_back(
+                    smallUnsigned(edge.at(0)), smallUnsigned(edge.at(1)));
+            }
+        }
         if (!validateRoomAssemblyConfig2D(parsed, &error)) return false;
         config = std::move(parsed);
         error.clear();
@@ -198,7 +210,8 @@ bool saveRoomAssemblyDocument2D(const RoomAssemblyConfig2D& config,
             {"wallTileId", config.wallTileId}, {"gateTileId", config.gateTileId},
             {"extraConnections", config.extraConnections},
             {"templates", Json::array()}, {"fixedTemplates", Json::array()},
-            {"blockedConnections", Json::array()}};
+            {"blockedConnections", Json::array()},
+            {"requiredConnections", Json::array()}};
         for (const auto& room : config.templates)
             root["templates"].push_back(templateJson(room));
         for (const auto& [slot, templateId] : config.fixedTemplates)
@@ -206,6 +219,8 @@ bool saveRoomAssemblyDocument2D(const RoomAssemblyConfig2D& config,
                 {"room", slot}, {"templateId", templateId}});
         for (const auto& [a, b] : config.blockedConnections)
             root["blockedConnections"].push_back(Json::array({a, b}));
+        for (const auto& [a, b] : config.requiredConnections)
+            root["requiredConnections"].push_back(Json::array({a, b}));
         auto encoded = root.dump(2);
         if (encoded.size() > 4 * 1024 * 1024)
             throw std::runtime_error("document exceeds 4 MiB");

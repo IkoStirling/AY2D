@@ -113,6 +113,66 @@ TEST_CASE(AuthorBlockedSeamsConstrainTreeAndLoopsWithoutBreakingGate) {
     CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
 }
 
+TEST_CASE(AuthoredRequiredSeamsStayOpenInSeededTreeAndPreserveGateCut) {
+    const auto baseline = config();
+    auto authored = baseline;
+    authored.requiredConnections = {{0, 1}, {1, 3}};
+    authored.extraConnections = 32;
+    CHECK(validateRoomAssemblyConfig2D(authored));
+    const auto first = assembleRoomLevel2D(authored);
+    const auto second = assembleRoomLevel2D(authored);
+    CHECK(!first.usedFallback);
+    CHECK(validateRoomLevel2D(first));
+    CHECK(first.generationId != assembleRoomLevel2D(baseline).generationId);
+    CHECK(first.generationId == second.generationId);
+    CHECK(first.cells == second.cells);
+    for (const auto& [a, b] : authored.requiredConnections)
+        CHECK(std::any_of(first.connections.begin(), first.connections.end(),
+            [&](const RoomConnection2D& edge) {
+                return (edge.first == a && edge.second == b)
+                    || (edge.first == b && edge.second == a);
+            }));
+    const std::array<std::uint64_t, 4> seeds{1, 2, 3, 4};
+    const auto audit = auditRoomAssemblySeeds2D(authored, seeds);
+    CHECK(audit.valid);
+
+    auto invalid = authored;
+    invalid.blockedConnections = {{0, 1}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = authored;
+    invalid.requiredConnections = {{1, 3}, {0, 1}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = authored;
+    invalid.requiredConnections = {{0, 3}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = authored;
+    invalid.roomColumns = invalid.roomRows = 3;
+    invalid.requiredConnections = {{0, 1}, {0, 3}, {1, 4}, {3, 4}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+}
+
+TEST_CASE(MaximumAuthoredRequiredTreeKeepsEverySeamAndExitGateValid) {
+    auto authored = config();
+    authored.roomColumns = authored.roomRows = 16;
+    for (std::uint32_t row = 0; row < 16; ++row) {
+        for (std::uint32_t col = 0; col < 15; ++col) {
+            const auto room = row * 16 + col;
+            authored.requiredConnections.emplace_back(room, room + 1);
+        }
+        if (row < 15)
+            authored.requiredConnections.emplace_back(row * 16,
+                                                       (row + 1) * 16);
+    }
+    std::sort(authored.requiredConnections.begin(),
+              authored.requiredConnections.end());
+    CHECK_INT_EQ(255u, authored.requiredConnections.size());
+    CHECK(validateRoomAssemblyConfig2D(authored));
+    const auto level = assembleRoomLevel2D(authored);
+    CHECK(!level.usedFallback);
+    CHECK(validateRoomLevel2D(level));
+    CHECK_INT_EQ(255u, level.connections.size());
+}
+
 TEST_CASE(MaximumRoomGridKeepsTopologyIdentityAndMarkerPlansValid) {
     auto input = config();
     input.roomColumns = input.roomRows = 16;

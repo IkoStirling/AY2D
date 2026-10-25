@@ -192,6 +192,35 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
             return false;
         }
     }
+    if (config.requiredConnections.size() >= slots) {
+        error = "too many required room connections";
+        return false;
+    }
+    std::vector<std::uint32_t> requiredParent(slots);
+    for (std::uint32_t slot = 0; slot < slots; ++slot)
+        requiredParent[slot] = slot;
+    const auto rootOf = [&](std::uint32_t slot) {
+        while (requiredParent[slot] != slot) slot = requiredParent[slot];
+        return slot;
+    };
+    for (std::size_t i = 0; i < config.requiredConnections.size(); ++i) {
+        const auto [a, b] = config.requiredConnections[i];
+        if (a >= b || b >= slots
+            || !((b == a + 1 && a / config.roomColumns == b / config.roomColumns)
+                 || b == a + config.roomColumns)
+            || (i && !(config.requiredConnections[i - 1]
+                        < config.requiredConnections[i]))
+            || blockedEdge(config, a, b)) {
+            error = "required room connections must be sorted unique open adjacent pairs";
+            return false;
+        }
+        const auto first = rootOf(a), second = rootOf(b);
+        if (first == second) {
+            error = "required room connections form a cycle";
+            return false;
+        }
+        requiredParent[second] = first;
+    }
     if (!config.blockedConnections.empty()) {
         std::vector<std::uint8_t> reached(slots, 0);
         std::vector<std::uint32_t> frontier{0};
@@ -331,6 +360,14 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
             hashWord(hash, b);
         }
     }
+    if (!config.requiredConnections.empty()) {
+        hashByte(hash, 0xfa);
+        hashWord(hash, config.requiredConnections.size());
+        for (const auto& [a, b] : config.requiredConnections) {
+            hashWord(hash, a);
+            hashWord(hash, b);
+        }
+    }
     return hash;
 }
 
@@ -458,33 +495,83 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
             result.rooms[top].origin.y
                 + static_cast<std::int32_t>(roomHeight - 1)};
     };
-    std::vector<std::uint8_t> visited(roomCount, 0);
-    std::vector<std::uint32_t> stack{0};
-    visited[0] = 1;
-    while (!stack.empty()) {
-        const auto from = stack.back();
-        const auto rx = from % config.roomColumns, ry = from / config.roomColumns;
-        std::array<std::uint32_t, 4> choices{};
-        std::uint32_t count = 0;
-        if (rx > 0 && !visited[from - 1]
-            && !blockedEdge(config, from, from - 1)) choices[count++] = from - 1;
-        if (rx + 1 < config.roomColumns && !visited[from + 1]
-            && !blockedEdge(config, from, from + 1)) choices[count++] = from + 1;
-        if (ry > 0 && !visited[from - config.roomColumns]
-            && !blockedEdge(config, from, from - config.roomColumns))
-            choices[count++] = from - config.roomColumns;
-        if (ry + 1 < config.roomRows && !visited[from + config.roomColumns]
-            && !blockedEdge(config, from, from + config.roomColumns))
-            choices[count++] = from + config.roomColumns;
-        if (count == 0) { stack.pop_back(); continue; }
-        const auto to = choices[nextRandom(random) % count];
-        parent[to] = static_cast<std::int32_t>(from);
-        visited[to] = 1;
-        stack.push_back(to);
-        const auto door = doorway(from, to);
-        result.connections.push_back({from, to, door});
-        result.cells[index(result.width, static_cast<std::uint32_t>(door.x),
-                           static_cast<std::uint32_t>(door.y))] = 0;
+    if (config.requiredConnections.empty()) {
+        std::vector<std::uint8_t> visited(roomCount, 0);
+        std::vector<std::uint32_t> stack{0};
+        visited[0] = 1;
+        while (!stack.empty()) {
+            const auto from = stack.back();
+            const auto rx = from % config.roomColumns, ry = from / config.roomColumns;
+            std::array<std::uint32_t, 4> choices{};
+            std::uint32_t count = 0;
+            if (rx > 0 && !visited[from - 1]
+                && !blockedEdge(config, from, from - 1)) choices[count++] = from - 1;
+            if (rx + 1 < config.roomColumns && !visited[from + 1]
+                && !blockedEdge(config, from, from + 1)) choices[count++] = from + 1;
+            if (ry > 0 && !visited[from - config.roomColumns]
+                && !blockedEdge(config, from, from - config.roomColumns))
+                choices[count++] = from - config.roomColumns;
+            if (ry + 1 < config.roomRows && !visited[from + config.roomColumns]
+                && !blockedEdge(config, from, from + config.roomColumns))
+                choices[count++] = from + config.roomColumns;
+            if (count == 0) { stack.pop_back(); continue; }
+            const auto to = choices[nextRandom(random) % count];
+            parent[to] = static_cast<std::int32_t>(from);
+            visited[to] = 1;
+            stack.push_back(to);
+            const auto door = doorway(from, to);
+            result.connections.push_back({from, to, door});
+            result.cells[index(result.width, static_cast<std::uint32_t>(door.x),
+                               static_cast<std::uint32_t>(door.y))] = 0;
+        }
+    } else {
+        std::vector<std::uint32_t> forest(roomCount);
+        for (std::uint32_t room = 0; room < roomCount; ++room) forest[room] = room;
+        const auto rootOf = [&](std::uint32_t room) {
+            while (forest[room] != room) room = forest[room];
+            return room;
+        };
+        const auto include = [&](std::uint32_t a, std::uint32_t b) {
+            const auto first = rootOf(a), second = rootOf(b);
+            if (first == second) return false;
+            forest[second] = first;
+            const auto door = doorway(a, b);
+            result.connections.push_back({a, b, door});
+            result.cells[index(result.width, static_cast<std::uint32_t>(door.x),
+                               static_cast<std::uint32_t>(door.y))] = 0;
+            return true;
+        };
+        for (const auto& [a, b] : config.requiredConnections)
+            (void)include(a, b);
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> candidates;
+        for (std::uint32_t room = 0; room < roomCount; ++room) {
+            const auto x = room % config.roomColumns;
+            if (x + 1 < config.roomColumns
+                && !blockedEdge(config, room, room + 1))
+                candidates.emplace_back(room, room + 1);
+            if (room + config.roomColumns < roomCount
+                && !blockedEdge(config, room, room + config.roomColumns))
+                candidates.emplace_back(room, room + config.roomColumns);
+        }
+        for (std::size_t i = candidates.size(); i > 1; --i)
+            std::swap(candidates[i - 1], candidates[nextRandom(random) % i]);
+        for (const auto& [a, b] : candidates)
+            if (result.connections.size() + 1 < roomCount) (void)include(a, b);
+        std::vector<std::uint8_t> reached(roomCount, 0);
+        std::vector<std::uint32_t> frontier{0};
+        reached[0] = 1;
+        for (std::size_t head = 0; head < frontier.size(); ++head) {
+            const auto from = frontier[head];
+            for (const auto& edge : result.connections) {
+                const auto to = edge.first == from ? edge.second
+                    : edge.second == from ? edge.first : roomCount;
+                if (to < roomCount && !reached[to]) {
+                    reached[to] = 1;
+                    parent[to] = static_cast<std::int32_t>(from);
+                    frontier.push_back(to);
+                }
+            }
+        }
     }
     std::vector<std::uint32_t> path;
     for (auto at = static_cast<std::int32_t>(roomCount - 1); at >= 0; at = parent[at]) {

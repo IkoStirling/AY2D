@@ -2651,6 +2651,13 @@ value or output bytes unchanged on failure. This document has no game-state
 records and does not cook or load resources by itself. The RoomWalk example
 can explicitly read a local `.ayrooms.json` file, audit its selected seed,
 and then hand the validated recipe to the ordinary assembler.
+Optional `requiredConnections` is a sorted, unique set of adjacent seams that
+must belong to the tree; it cannot overlap blocked seams or contain a cycle.
+For a nonempty set, the assembler seeds a forest with those edges, shuffles
+remaining open seams with the room seed, joins components into one tree, then
+derives the gate path from that tree. Extra loops remain within the gate cut.
+An empty set retains the legacy DFS sequence and identity. Nonempty content
+enters the fingerprint, and schema-1 JSON and AYRM payloads preserve it.
 The optional AY2DRoomResources static target links the editor decoder to
 AYResource without making the CPU AY2D core depend on ResourceManager.
 The Host registers its loader on the owning thread before concurrent loads.

@@ -61,6 +61,10 @@ struct RoomAssemblyConfig2D {
     /// The remaining room adjacency graph must stay connected. An empty
     /// mask preserves the previous seed sequence and generation identity.
     std::vector<std::pair<std::uint32_t, std::uint32_t>> blockedConnections;
+    /// Optional authored seams that must appear in the spanning tree. Sorted
+    /// unique adjacent pairs, disjoint from blockedConnections and acyclic.
+    /// Empty preserves the original seeded tree and generation identity.
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> requiredConnections;
     /// Add up to this many seeded alternate links without crossing the
     /// locked gate's cut, so the gate remains mandatory for reaching exit.
     /// Zero preserves the original tree layout and generation identity.
@@ -193,8 +197,9 @@ struct RoomAssemblyAudit2D {
                                       RoomLevel2D& out,
                                       std::string* error = nullptr);
 
-/// Checks unique room identity/placement, adjacent acyclic connected topology
-/// and the actual cell path with reward acquired before the gate. It also
+/// Checks unique room identity/placement, adjacent connected topology
+/// (including optional same-side loops) and the actual cell path with reward
+/// acquired before the gate. It also
 /// rejects a reachable exit while the gate remains locked.
 [[nodiscard]] bool validateRoomLevel2D(const RoomLevel2D& level,
                                        std::string* error = nullptr);
