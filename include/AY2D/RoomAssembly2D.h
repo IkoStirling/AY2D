@@ -213,6 +213,23 @@ struct RoomMarkerActivationPlan2D {
     std::string_view enteredMarkerId, bool gateOpen,
     RoomPortalTransition2D& out);
 
+/// Runtime traversal variant that also rejects consumed portal anchors in a
+/// generation-bound marker state. Validate that state after restore; this
+/// query checks generation identity and endpoint membership without repeating
+/// the full level audit on each crossing. Failure leaves out unchanged.
+[[nodiscard]] bool resolveActiveRoomPortal2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& markerState,
+    std::string_view portalId, std::string_view enteredMarkerId,
+    bool gateOpen, RoomPortalTransition2D& out);
+
+/// Enumerate currently traversable outgoing links from one room for AI,
+/// spatial queries or view planning. Results are ordered by authored link ID,
+/// then forward before reverse for a self-link. Failure leaves out unchanged.
+[[nodiscard]] bool listActiveRoomPortals2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& markerState,
+    std::uint32_t sourceRoom, bool gateOpen,
+    std::vector<RoomPortalTransition2D>& out);
+
 /// One explicit seed's generated content inspection. Template counts follow
 /// the order of RoomAssemblyConfig2D::templates.
 struct RoomAssemblySeedAudit2D {

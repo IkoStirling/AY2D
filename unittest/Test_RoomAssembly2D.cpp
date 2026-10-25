@@ -424,6 +424,31 @@ TEST_CASE(PinnedRoomPortalsExposeLogicalEndpointsAndGateRequirement) {
         level.portalLinks[1].toMarkerId, false, transition));
     CHECK(!resolveRoomPortal2D(level, "unknown",
         link.fromMarkerId, true, transition));
+    RoomMarkerState2D markerState{level.generationId, {}};
+    std::vector<RoomPortalTransition2D> outgoing;
+    CHECK(listActiveRoomPortals2D(level, markerState, 0, false, outgoing));
+    CHECK_INT_EQ(1u, outgoing.size());
+    CHECK(outgoing[0].portalId == level.portalLinks[1].persistentId);
+    CHECK(listActiveRoomPortals2D(level, markerState, 0, true, outgoing));
+    CHECK_INT_EQ(2u, outgoing.size());
+    CHECK(outgoing[0].portalId == link.persistentId);
+    CHECK(listActiveRoomPortals2D(level, markerState, 3, true, outgoing));
+    CHECK_INT_EQ(1u, outgoing.size());
+    CHECK(outgoing[0].destinationRoom == 0);
+    CHECK(!listActiveRoomPortals2D(level, markerState, 4, true, outgoing));
+    CHECK_INT_EQ(1u, outgoing.size());
+    CHECK(resolveActiveRoomPortal2D(level, markerState, link.persistentId,
+        link.fromMarkerId, true, transition));
+    CHECK(removeRoomMarker2D(level, link.toMarkerId, markerState));
+    transition.portalId = "keep";
+    CHECK(!resolveActiveRoomPortal2D(level, markerState, link.persistentId,
+        link.fromMarkerId, true, transition));
+    CHECK(transition.portalId == "keep");
+    CHECK(listActiveRoomPortals2D(level, markerState, 0, true, outgoing));
+    CHECK_INT_EQ(1u, outgoing.size());
+    markerState.generationId = "stale";
+    CHECK(!resolveActiveRoomPortal2D(level, markerState, link.persistentId,
+        link.fromMarkerId, true, transition));
     auto forged = level;
     forged.portalLinks[0].requiresGateOpen = false;
     CHECK(!validateRoomLevel2D(forged));

@@ -1298,6 +1298,56 @@ bool resolveRoomPortal2D(const RoomLevel2D& level,
     return true;
 }
 
+bool resolveActiveRoomPortal2D(const RoomLevel2D& level,
+                               const RoomMarkerState2D& markerState,
+                               std::string_view portalId,
+                               std::string_view enteredMarkerId,
+                               bool gateOpen,
+                               RoomPortalTransition2D& out) {
+    if (level.generationId.empty()
+        || markerState.generationId != level.generationId) return false;
+    RoomPortalTransition2D candidate;
+    if (!resolveRoomPortal2D(level, portalId, enteredMarkerId,
+                             gateOpen, candidate)) return false;
+    const auto removed = [&](const std::string& id) {
+        return std::find(markerState.removedMarkerIds.begin(),
+            markerState.removedMarkerIds.end(), id)
+            != markerState.removedMarkerIds.end();
+    };
+    if (removed(candidate.sourceMarkerId)
+        || removed(candidate.destinationMarkerId)) return false;
+    out = std::move(candidate);
+    return true;
+}
+
+bool listActiveRoomPortals2D(const RoomLevel2D& level,
+                             const RoomMarkerState2D& markerState,
+                             std::uint32_t sourceRoom, bool gateOpen,
+                             std::vector<RoomPortalTransition2D>& out) {
+    if (level.usedFallback || sourceRoom >= level.rooms.size()
+        || level.generationId.empty()
+        || markerState.generationId != level.generationId) return false;
+    std::vector<RoomPortalTransition2D> candidate;
+    candidate.reserve(level.portalLinks.size() * 2);
+    for (const auto& link : level.portalLinks) {
+        if (link.fromRoom == sourceRoom) {
+            RoomPortalTransition2D transition;
+            if (resolveActiveRoomPortal2D(level, markerState,
+                    link.persistentId, link.fromMarkerId, gateOpen,
+                    transition)) candidate.push_back(std::move(transition));
+        }
+        if (link.bidirectional && link.toRoom == sourceRoom
+            && link.toMarkerId != link.fromMarkerId) {
+            RoomPortalTransition2D transition;
+            if (resolveActiveRoomPortal2D(level, markerState,
+                    link.persistentId, link.toMarkerId, gateOpen,
+                    transition)) candidate.push_back(std::move(transition));
+        }
+    }
+    out = std::move(candidate);
+    return true;
+}
+
 bool applyRoomLevelToTilemap2D(const RoomLevel2D& level, Tilemap& map,
                                 std::uint32_t tileWidth, std::uint32_t tileHeight) {
     if (tileWidth == 0 || tileHeight == 0 || tileWidth > 4096
