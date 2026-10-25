@@ -2,6 +2,7 @@
 #include <AY2D/ActionTileBlockers2D.h>
 #include <AY2DEditor/ActionClipDocument2D.h>
 #include <AYTest.h>
+#include <cmath>
 #include <limits>
 
 using namespace ayt::ay2d;
@@ -347,6 +348,24 @@ TEST_CASE(SweptHitRejectsInvalidPathWithoutPublishing) {
     CHECK(result.clip == "unchanged");
 }
 
+TEST_CASE(SweptHitReportsEarliestContactAcrossTargetHurtBoxes) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, false}}};
+    const std::vector<ActionTarget2D> target{{5,
+        {{7.0f, 0.0f, 8.0f, 1.0f}, {3.0f, 0.0f, 4.0f, 1.0f}}, true}};
+    ActionRuntime2D swept(clips), endpoint(clips);
+    ActionStep2D result;
+    CHECK(swept.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+        10.0f, 0.0f, target, result));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK(std::abs(result.hits[0].contactTime - 0.2f) < 0.0001f);
+    CHECK(endpoint.step(0, {"strike", true}, 3.0f, 0.0f,
+        target, result));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK(result.hits[0].contactTime == 1.0f);
+}
+
 TEST_CASE(PiecewiseHitFollowsResolvedCornerAndMovingTarget) {
     ActionFrame2D strike;
     strike.durationTicks = 2;
@@ -363,6 +382,7 @@ TEST_CASE(PiecewiseHitFollowsResolvedCornerAndMovingTarget) {
     CHECK(curved.stepPath(0, {"corner", true}, corner, atCorner, result));
     CHECK_INT_EQ(1u, result.hits.size());
     CHECK_INT_EQ(7u, result.hits.front().target);
+    CHECK(std::abs(result.hits.front().contactTime - 0.1875f) < 0.0001f);
     CHECK(result.worldHitBoxes.front().minX == 8.0f);
     CHECK(diagonal.stepSwept(0, {"corner", true},
           0.0f, 0.0f, 8.0f, 8.0f, atCorner, result));

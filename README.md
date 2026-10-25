@@ -316,6 +316,7 @@ sim.submit(std::move(input));
 
 `AY2DEditor/ActionClipDocument2D.h` 提供版本 1 JSON 往返和内容校验，供工具界面编辑及保存。`AYEntity/ActionSpritePresenter2D.h` 只将运行结果的 UV/朝向显示到 Sprite；同一 Sprite 不应再由独立的 `SpriteAnimationSystem` 写入。此路线使用浮点几何，不接入现有确定性 Session 的 wire、profile、checkpoint 或 rollback。
 高速冲刺跨过窄目标时可调用 `ActionRuntime2D::stepSwept`，提交上一个和当前角色原点；它沿直线路径检查本 tick 攻击盒，结果中的世界攻击盒仍是当前原点处的盒。单目标可提供 `ActionTarget2D::movement`；多人结算在 `ActionActor2D::previousPosition` 提供上一原点后，会对双方采用同 tick 相对直线扫掠，静止攻击盒也能命中横穿的目标。受击盒取当前帧形状与朝向并沿路径平移；途中转向和形状变化仍由游戏或物理适配层处理。双方都无上一位置时继续使用终点判定。
+每个扫掠命中的 `ActionHit2D::contactTime` 给出本 tick 归一化 0..1 的首次接触时刻；同一攻击盒面对多个受击盒取最早值。只做终点判定的 `step` 报告 1。攻击盒仍按作者顺序选择，命中结果仍按目标 ID 排序，不能把结果顺序当作接触时间顺序。
 若物理路径拐弯，调用 `stepPath` 并提供一个 tick 内按 0..1 时间排序的 2..33 个实际原点；目标可独立提供 `ActionTarget2D::path`，多人群组可填 `ActionActor2D::path`。运行时合并双方路径断点做相对扫掠，避免把拐角当成对角捷径。路径只描述平移，帧内转向和受击盒变形仍由游戏或物理层处理。
 `stepSwept`、`stepPath` 和 `stepActionGroup2D` 可选传入最多 256 个有效的世界坐标静态障碍盒。运行时沿攻击者实际路径求每个攻击盒首次碰障时间，只允许更早发生的命中；同时接触按受阻处理。调用方负责从 Tilemap/物理世界提取本 tick 的障碍，并决定材质、队伍、穿透等玩法规则。该输入不表示动态障碍、帧内形变或完整物理查询；非法障碍使本次状态和输出保持原样。
 这三个入口另有接收 `ActionMovingBlocker2D` 的重载：调用方提供障碍在 tick 末的世界盒，以及从 0 到 1 的 2～33 个实际原点。每个障碍路径与攻击路径按时间断点合并，按相对运动求首次接触；静态与移动障碍共用每个攻击盒的阻断时间，总数最多 256。它支持平移的门或掩体，不推导物理运动，也不支持帧内旋转/形变；无效路径或盒不会推进动作及群组结果。

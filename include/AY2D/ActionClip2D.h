@@ -94,6 +94,9 @@ struct ActionInput2D {
 struct ActionHit2D {
     std::uint64_t target = 0;
     std::uint32_t hitBox = 0;
+    /// Earliest contact time in [0,1] for the selected hit box on a swept/path
+    /// tick. Endpoint-only step reports 1 because no sub-tick path was supplied.
+    float contactTime = 1.0f;
 };
 
 struct ActionStep2D {

@@ -577,7 +577,7 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
                     targetStartX, targetStartY});
             }
             for (std::uint32_t hi = 0; hi < frame.hitBoxes.size(); ++hi) {
-                bool hit = false;
+                double earliest = std::numeric_limits<double>::infinity();
                 for (const auto& hurt : target.worldHurtBoxes) {
                     for (const auto& segment : segments) {
                         const auto source = worldBox(frame.hitBoxes[hi],
@@ -593,17 +593,15 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
                                 targetAtStart)) {
                             const double hitTime = segment.startTime
                                 + *contact * (segment.endTime - segment.startTime);
-                            if (hitTime < blockedAt[hi]) {
-                                hit = true;
-                                break;
-                            }
+                            if (hitTime < blockedAt[hi])
+                                earliest = std::min(earliest, hitTime);
                         }
                     }
-                    if (hit) break;
                 }
-                if (hit) {
+                if (std::isfinite(earliest)) {
                     if (candidate.state_.hitTargets.size() >= 4096) return false;
-                    result.hits.push_back({target.id, hi});
+                    result.hits.push_back({target.id, hi,
+                        static_cast<float>(earliest)});
                     candidate.state_.hitTargets.insert(
                         std::lower_bound(candidate.state_.hitTargets.begin(),
                                          candidate.state_.hitTargets.end(), target.id), target.id);
