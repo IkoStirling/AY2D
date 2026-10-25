@@ -95,6 +95,39 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK(before.markers[0].properties == after.markers[0].properties);
 }
 
+TEST_CASE(RoomMarkerStateJsonRoundTripsOnlyCurrentGenerationTombstones) {
+    const auto config = recipe();
+    const auto level = assembleRoomLevel2D(config);
+    CHECK(!level.usedFallback);
+    CHECK(!level.markers.empty());
+    RoomMarkerState2D saved{level.generationId, {}};
+    CHECK(removeRoomMarker2D(level, level.markers[0].persistentId, saved));
+    std::string json, error;
+    CHECK(saveRoomMarkerStateDocument2D(level, saved, json, error));
+    RoomMarkerState2D loaded{"keep", {}};
+    CHECK(loadRoomMarkerStateDocument2D(level, json, loaded, error));
+    CHECK(loaded.generationId == saved.generationId);
+    CHECK(loaded.removedMarkerIds == saved.removedMarkerIds);
+
+    auto wrong = json;
+    CHECK(replaceOnce(wrong, level.markers[0].persistentId, "unknown-marker"));
+    CHECK(!loadRoomMarkerStateDocument2D(level, wrong, loaded, error));
+    CHECK(loaded.removedMarkerIds == saved.removedMarkerIds);
+    wrong = json;
+    CHECK(replaceOnce(wrong, "\"schemaVersion\": 1", "\"schemaVersion\": 2"));
+    CHECK(!loadRoomMarkerStateDocument2D(level, wrong, loaded, error));
+    wrong = json;
+    CHECK(replaceOnce(wrong, "\"removedMarkerIds\"", "\"unknown\""));
+    CHECK(!loadRoomMarkerStateDocument2D(level, wrong, loaded, error));
+    CHECK(loaded.generationId == saved.generationId);
+
+    auto changed = config;
+    changed.templates[1].markers[0].properties["prefab"] = "chest/iron";
+    const auto newLevel = assembleRoomLevel2D(changed);
+    CHECK(!saveRoomMarkerStateDocument2D(newLevel, saved, wrong, error));
+    CHECK(!loadRoomMarkerStateDocument2D(newLevel, json, loaded, error));
+}
+
 TEST_CASE(RoomRecipeJsonRejectsInvalidOrUnknownContentWithoutPublishing) {
     const auto original = recipe();
     std::string json, error;

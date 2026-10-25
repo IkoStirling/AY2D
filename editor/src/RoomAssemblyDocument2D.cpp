@@ -254,4 +254,58 @@ bool saveRoomAssemblyDocument2D(const RoomAssemblyConfig2D& config,
     }
 }
 
+bool loadRoomMarkerStateDocument2D(const RoomLevel2D& level,
+                                   const std::string& json,
+                                   RoomMarkerState2D& state,
+                                   std::string& error) {
+    if (json.size() > 4 * 1024 * 1024) {
+        error = "room marker state exceeds 4 MiB";
+        return false;
+    }
+    try {
+        const auto root = Json::parse(json);
+        knownKeys(root, {"schemaVersion", "generationId", "removedMarkerIds"});
+        if (smallUnsigned(root.at("schemaVersion")) != 1)
+            throw std::runtime_error("unsupported room marker state version");
+        RoomMarkerState2D candidate;
+        candidate.generationId = root.at("generationId").get<std::string>();
+        const auto& ids = root.at("removedMarkerIds");
+        if (!ids.is_array() || ids.size() > 8192)
+            throw std::runtime_error("invalid removed marker list");
+        candidate.removedMarkerIds = ids.get<std::vector<std::string>>();
+        if (!validateRoomMarkerState2D(level, candidate))
+            throw std::runtime_error("room marker state does not match generation");
+        state = std::move(candidate);
+        error.clear();
+        return true;
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
+bool saveRoomMarkerStateDocument2D(const RoomLevel2D& level,
+                                   const RoomMarkerState2D& state,
+                                   std::string& json,
+                                   std::string& error) {
+    if (!validateRoomMarkerState2D(level, state)) {
+        error = "room marker state does not match generation";
+        return false;
+    }
+    try {
+        const Json root = {
+            {"schemaVersion", 1}, {"generationId", state.generationId},
+            {"removedMarkerIds", state.removedMarkerIds}};
+        auto encoded = root.dump(2);
+        if (encoded.size() > 4 * 1024 * 1024)
+            throw std::runtime_error("room marker state exceeds 4 MiB");
+        json = std::move(encoded);
+        error.clear();
+        return true;
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
 } // namespace ayt::ay2d::editor

@@ -18,4 +18,17 @@ namespace ayt::ay2d::editor {
 [[nodiscard]] bool saveRoomAssemblyDocument2D(
     const RoomAssemblyConfig2D& config, std::string& json, std::string& error);
 
+/// Version-1 JSON for consumed room anchors, bound to a rebuilt generation.
+/// Object-specific records remain in the game-owned world save. Load rejects
+/// changed generation, unknown or duplicate IDs and leaves state unchanged.
+[[nodiscard]] bool loadRoomMarkerStateDocument2D(
+    const RoomLevel2D& level, const std::string& json,
+    RoomMarkerState2D& state, std::string& error);
+
+/// Validate against the current generated level before writing a save record.
+/// Failure leaves json unchanged.
+[[nodiscard]] bool saveRoomMarkerStateDocument2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& state,
+    std::string& json, std::string& error);
+
 } // namespace ayt::ay2d::editor
