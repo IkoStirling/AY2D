@@ -201,6 +201,43 @@ TEST_CASE(AuthoredRoleAnchorsPlaceStartRewardAndExitOnReachableCells) {
     CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
 }
 
+TEST_CASE(AuthoredStartAndExitSlotsShapeTheRewardGateRoute) {
+    auto authored = config();
+    authored.roomColumns = 3;
+    authored.roomRows = 2;
+    authored.startRoom = 2;
+    authored.exitRoom = 3;
+    authored.requiredConnections = {{0, 1}, {0, 3}, {1, 2}};
+    authored.extraConnections = 32;
+    CHECK(validateRoomAssemblyConfig2D(authored));
+    const auto level = assembleRoomLevel2D(authored);
+    CHECK(!level.usedFallback);
+    CHECK(validateRoomLevel2D(level));
+    CHECK(level.start.x == 15 && level.start.y == 3);
+    CHECK(level.exit.x == 3 && level.exit.y == 9);
+    CHECK(level.reward.x == 3 && level.reward.y == 3);
+    CHECK(assembleRoomLevel2D(authored).generationId == level.generationId);
+    auto defaults = authored;
+    defaults.startRoom.reset();
+    defaults.exitRoom.reset();
+    CHECK(level.generationId != assembleRoomLevel2D(defaults).generationId);
+    auto explicitDefaults = defaults;
+    explicitDefaults.startRoom = 0;
+    explicitDefaults.exitRoom = 5;
+    CHECK(assembleRoomLevel2D(defaults).generationId
+        == assembleRoomLevel2D(explicitDefaults).generationId);
+
+    auto invalid = authored;
+    invalid.exitRoom = 1;
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = authored;
+    invalid.startRoom = 6;
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = authored;
+    invalid.exitRoom = 2;
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+}
+
 TEST_CASE(MaximumRoomGridKeepsTopologyIdentityAndMarkerPlansValid) {
     auto input = config();
     input.roomColumns = input.roomRows = 16;

@@ -28,6 +28,8 @@ RoomAssemblyConfig2D recipe() {
     config.templates = {room};
     config.blockedConnections = {{0, 1}};
     config.requiredConnections = {{1, 3}};
+    config.startRoom = 1;
+    config.exitRoom = 2;
     return config;
 }
 } // namespace
@@ -48,6 +50,8 @@ TEST_CASE(CookedRecipeRoundTripsAndRejectsDamagedEnvelope) {
     CHECK(loaded.seed == config.seed);
     CHECK(loaded.blockedConnections == config.blockedConnections);
     CHECK(loaded.requiredConnections == config.requiredConnections);
+    CHECK(loaded.startRoom == config.startRoom);
+    CHECK(loaded.exitRoom == config.exitRoom);
     CHECK(loaded.templates[0].startCell->x == 2);
     CHECK(loaded.templates[0].rewardCell->x == 4);
     CHECK(loaded.templates[0].exitCell->y == 4);

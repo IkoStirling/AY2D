@@ -144,7 +144,7 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
                          "roomColumns", "roomRows", "floorTileId", "wallTileId",
                          "gateTileId", "templates", "fixedTemplates",
                          "extraConnections", "blockedConnections",
-                         "requiredConnections"});
+                         "requiredConnections", "startRoom", "exitRoom"});
         if (smallUnsigned(root.at("schemaVersion")) != 1)
             throw std::runtime_error("unsupported schema version");
         RoomAssemblyConfig2D parsed;
@@ -153,6 +153,10 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
         parsed.seed = decimalSeed(root.at("seed"));
         parsed.roomColumns = smallUnsigned(root.at("roomColumns"));
         parsed.roomRows = smallUnsigned(root.at("roomRows"));
+        if (root.contains("startRoom"))
+            parsed.startRoom = smallUnsigned(root.at("startRoom"));
+        if (root.contains("exitRoom"))
+            parsed.exitRoom = smallUnsigned(root.at("exitRoom"));
         parsed.floorTileId = smallUnsigned(root.at("floorTileId"));
         parsed.wallTileId = smallUnsigned(root.at("wallTileId"));
         parsed.gateTileId = smallUnsigned(root.at("gateTileId"));
@@ -221,6 +225,8 @@ bool saveRoomAssemblyDocument2D(const RoomAssemblyConfig2D& config,
             {"templates", Json::array()}, {"fixedTemplates", Json::array()},
             {"blockedConnections", Json::array()},
             {"requiredConnections", Json::array()}};
+        if (config.startRoom) root["startRoom"] = *config.startRoom;
+        if (config.exitRoom) root["exitRoom"] = *config.exitRoom;
         for (const auto& room : config.templates)
             root["templates"].push_back(templateJson(room));
         for (const auto& [slot, templateId] : config.fixedTemplates)

@@ -201,6 +201,16 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
         return false;
     }
     const auto slots = config.roomColumns * config.roomRows;
+    const auto startRoom = config.startRoom.value_or(0);
+    const auto exitRoom = config.exitRoom.value_or(slots - 1);
+    if (startRoom >= slots || exitRoom >= slots || startRoom == exitRoom
+        || (startRoom / config.roomColumns == exitRoom / config.roomColumns
+            && (startRoom + 1 == exitRoom || exitRoom + 1 == startRoom))
+        || startRoom + config.roomColumns == exitRoom
+        || exitRoom + config.roomColumns == startRoom) {
+        error = "start and exit rooms must be distinct nonadjacent slots";
+        return false;
+    }
     for (std::size_t i = 0; i < config.blockedConnections.size(); ++i) {
         const auto [a, b] = config.blockedConnections[i];
         if (a >= b || b >= slots
@@ -398,6 +408,14 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
             hashWord(hash, b);
         }
     }
+    const auto roomCount = config.roomColumns * config.roomRows;
+    const auto startRoom = config.startRoom.value_or(0);
+    const auto exitRoom = config.exitRoom.value_or(roomCount - 1);
+    if (startRoom != 0 || exitRoom + 1 != roomCount) {
+        hashByte(hash, 0xf6);
+        hashWord(hash, startRoom);
+        hashWord(hash, exitRoom);
+    }
     return hash;
 }
 
@@ -417,6 +435,8 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     const auto roomWidth = config.templates.front().width;
     const auto roomHeight = config.templates.front().height;
     const auto roomCount = config.roomColumns * config.roomRows;
+    const auto startRoom = config.startRoom.value_or(0);
+    const auto exitRoom = config.exitRoom.value_or(roomCount - 1);
     result.width = config.roomColumns * (roomWidth - 1) + 1;
     result.height = config.roomRows * (roomHeight - 1) + 1;
     result.floorTileId = config.floorTileId;
@@ -534,8 +554,8 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     };
     if (config.requiredConnections.empty()) {
         std::vector<std::uint8_t> visited(roomCount, 0);
-        std::vector<std::uint32_t> stack{0};
-        visited[0] = 1;
+        std::vector<std::uint32_t> stack{startRoom};
+        visited[startRoom] = 1;
         while (!stack.empty()) {
             const auto from = stack.back();
             const auto rx = from % config.roomColumns, ry = from / config.roomColumns;
@@ -595,8 +615,8 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
         for (const auto& [a, b] : candidates)
             if (result.connections.size() + 1 < roomCount) (void)include(a, b);
         std::vector<std::uint8_t> reached(roomCount, 0);
-        std::vector<std::uint32_t> frontier{0};
-        reached[0] = 1;
+        std::vector<std::uint32_t> frontier{startRoom};
+        reached[startRoom] = 1;
         for (std::size_t head = 0; head < frontier.size(); ++head) {
             const auto from = frontier[head];
             for (const auto& edge : result.connections) {
@@ -611,21 +631,21 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
         }
     }
     std::vector<std::uint32_t> path;
-    for (auto at = static_cast<std::int32_t>(roomCount - 1); at >= 0; at = parent[at]) {
+    for (auto at = static_cast<std::int32_t>(exitRoom); at >= 0; at = parent[at]) {
         path.push_back(static_cast<std::uint32_t>(at));
-        if (at == 0) break;
+        if (at == static_cast<std::int32_t>(startRoom)) break;
     }
     std::reverse(path.begin(), path.end());
     const auto roomAnchor = [&](std::uint32_t i, std::size_t role) -> TileCoord {
         return {result.rooms[i].origin.x + roleAnchors[i][role].x,
                 result.rooms[i].origin.y + roleAnchors[i][role].y};
     };
-    result.start = roomAnchor(0, 0);
-    result.exit = roomAnchor(roomCount - 1, 2);
+    result.start = roomAnchor(startRoom, 0);
+    result.exit = roomAnchor(exitRoom, 2);
     result.reward = roomAnchor(path[path.size() / 2], 1);
     for (const auto& edge : result.connections) {
-        if ((edge.first == roomCount - 1 && edge.second == static_cast<std::uint32_t>(parent.back()))
-            || (edge.second == roomCount - 1 && edge.first == static_cast<std::uint32_t>(parent.back()))) {
+        if ((edge.first == exitRoom && edge.second == static_cast<std::uint32_t>(parent[exitRoom]))
+            || (edge.second == exitRoom && edge.first == static_cast<std::uint32_t>(parent[exitRoom]))) {
             result.gate = edge.doorway;
             break;
         }
@@ -636,8 +656,8 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
         // Classify the two sides of the gate in the original tree. A loop may
         // remain on either side, but must never bridge the locked cut.
         std::vector<std::uint8_t> exitSide(roomCount, 0);
-        std::vector<std::uint32_t> frontier{roomCount - 1};
-        exitSide.back() = 1;
+        std::vector<std::uint32_t> frontier{exitRoom};
+        exitSide[exitRoom] = 1;
         while (!frontier.empty()) {
             const auto current = frontier.back();
             frontier.pop_back();

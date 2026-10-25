@@ -2658,6 +2658,13 @@ remaining open seams with the room seed, joins components into one tree, then
 derives the gate path from that tree. Extra loops remain within the gate cut.
 An empty set retains the legacy DFS sequence and identity. Nonempty content
 enters the fingerprint, and schema-1 JSON and AYRM payloads preserve it.
+Optional row-major `startRoom` and `exitRoom` select distinct nonadjacent
+slots; absent values are the first and last slots. The DFS or required-edge
+forest roots at the selected start, then the exit's tree parent gives the
+mandatory gate. The reward stays in the middle of that route. Nondefault
+choices enter the fingerprint; explicit default values preserve legacy
+identity. The separate per-template role cells determine positions within
+those selected rooms.
 Each template may also author optional `startCell`, `rewardCell` and `exitCell`
 interior floor positions. The role selected for a generated room uses its
 corresponding cell in world coordinates; absent positions retain the center.

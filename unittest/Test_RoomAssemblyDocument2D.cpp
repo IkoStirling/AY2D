@@ -37,6 +37,8 @@ RoomAssemblyConfig2D recipe() {
     result.fixedTemplates[0] = "cache";
     result.blockedConnections = {{0, 1}};
     result.requiredConnections = {{1, 3}};
+    result.startRoom = 1;
+    result.exitRoom = 2;
     return result;
 }
 
@@ -78,6 +80,8 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK(loaded.fixedTemplates == original.fixedTemplates);
     CHECK(loaded.blockedConnections == original.blockedConnections);
     CHECK(loaded.requiredConnections == original.requiredConnections);
+    CHECK(loaded.startRoom == original.startRoom);
+    CHECK(loaded.exitRoom == original.exitRoom);
     const auto before = assembleRoomLevel2D(original);
     const auto after = assembleRoomLevel2D(loaded);
     CHECK(!before.usedFallback);

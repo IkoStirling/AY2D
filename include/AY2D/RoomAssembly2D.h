@@ -56,6 +56,10 @@ struct RoomAssemblyConfig2D {
     std::uint64_t seed = 0;
     /// 1..16 on each axis, with 3..256 total rooms.
     std::uint32_t roomColumns = 2, roomRows = 2;
+    /// Optional row-major start and exit slots. Unset means first and last.
+    /// Slots must differ and be nonadjacent so the reward path has an
+    /// intermediate room. Nondefault choices enter generation identity.
+    std::optional<std::uint32_t> startRoom, exitRoom;
     std::uint32_t floorTileId = 0, wallTileId = 1, gateTileId = 2;
     std::vector<RoomTemplate2D> templates;
     /// Optional row-major room index -> authored template ID. Unlisted rooms
