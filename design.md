@@ -2525,7 +2525,18 @@ order. The group forwards the same blockers to every actor and stages even
 stationary actors through `stepPath` when blockers are present. Geometry
 errors leave the staged group and public output unchanged. The caller owns
 Tilemap/physics extraction and gameplay penetration/material policy;
-dynamic blockers and within-tick shape/facing changes are outside this adapter.
+within-tick shape/facing changes remain outside this adapter.
+Overloads accept up to 256 static plus moving blocker boxes in total.
+A moving blocker supplies its world box at its final origin and an actual
+2..33-point current-tick translation path. For each attack box, the runtime
+unions its owner's path times with each blocker's path times, interpolates
+both at every boundary and sweeps relative translation against the blocker's
+fixed shape. Its earliest contact shares the static-blocker obstruction time;
+ties with a target are blocked. This allows a door that closes and reopens
+within one tick to intercept the attack even when its final box is far away.
+Invalid paths or boxes reject before publication. Blocker motion comes from
+the caller's physics authority; no rotation, deformation, penetration
+policy or full physics query is inferred.
 `previewStep` copies the action runtime to expose this tick's transformed
 hit boxes without advancing the live clock. The tile blocker adapter uses
 those boxes at the final origin, translates each to the start of every owner

@@ -72,6 +72,15 @@ bool validPath(const std::vector<ActionPathPoint2D>& path) noexcept {
     return true;
 }
 
+bool validMovingBlockers(std::span<const ActionMovingBlocker2D> movingBlockers,
+                        std::size_t staticCount) noexcept {
+    return staticCount + movingBlockers.size() <= 256
+        && std::all_of(movingBlockers.begin(), movingBlockers.end(),
+            [](const ActionMovingBlocker2D& blocker) {
+                return finiteBox(blocker.worldBox) && validPath(blocker.path);
+            });
+}
+
 ActionPosition2D positionAt(const std::vector<ActionPathPoint2D>& path,
                             float time) noexcept {
     if (time <= 0.0f) return path.front().position;
@@ -394,9 +403,20 @@ bool ActionRuntime2D::stepSwept(std::uint64_t tick, const ActionInput2D& input,
                                 const std::vector<ActionTarget2D>& targets,
                                 ActionStep2D& out,
                                 std::span<const ActionBox2D> blockers) {
+    return stepSwept(tick, input, previousOwnerX, previousOwnerY,
+                     ownerX, ownerY, targets, out, blockers, {});
+}
+
+bool ActionRuntime2D::stepSwept(std::uint64_t tick, const ActionInput2D& input,
+                                float previousOwnerX, float previousOwnerY,
+                                float ownerX, float ownerY,
+                                const std::vector<ActionTarget2D>& targets,
+                                ActionStep2D& out,
+                                std::span<const ActionBox2D> blockers,
+                                std::span<const ActionMovingBlocker2D> movingBlockers) {
     return stepPath(tick, input,
         {{0.0f, {previousOwnerX, previousOwnerY}},
-         {1.0f, {ownerX, ownerY}}}, targets, out, blockers);
+         {1.0f, {ownerX, ownerY}}}, targets, out, blockers, movingBlockers);
 }
 
 bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
@@ -404,8 +424,18 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
                                const std::vector<ActionTarget2D>& targets,
                                ActionStep2D& out,
                                std::span<const ActionBox2D> blockers) {
+    return stepPath(tick, input, ownerPath, targets, out, blockers, {});
+}
+
+bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
+                               const std::vector<ActionPathPoint2D>& ownerPath,
+                               const std::vector<ActionTarget2D>& targets,
+                               ActionStep2D& out,
+                               std::span<const ActionBox2D> blockers,
+                               std::span<const ActionMovingBlocker2D> movingBlockers) {
     if (!validPath(ownerPath) || !validTargets(targets)
-        || !validBlockers(blockers)) return false;
+        || !validBlockers(blockers)
+        || !validMovingBlockers(movingBlockers, blockers.size())) return false;
     auto candidate = *this;
     ActionStep2D result;
     const auto& final = ownerPath.back().position;
@@ -415,7 +445,7 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
             .frames[candidate.state_.frame];
         std::vector<double> blockedAt(frame.hitBoxes.size(),
                                       std::numeric_limits<double>::infinity());
-        if (!blockers.empty()) {
+        if (!blockers.empty() || !movingBlockers.empty()) {
             for (std::uint32_t hi = 0; hi < frame.hitBoxes.size(); ++hi) {
                 for (std::size_t pi = 1; pi < ownerPath.size(); ++pi) {
                     const auto& start = ownerPath[pi - 1];
@@ -432,6 +462,44 @@ bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
                             blockedAt[hi] = std::min(blockedAt[hi],
                                 static_cast<double>(start.t)
                                     + *contact * (end.t - start.t));
+                        }
+                    }
+                }
+                for (const auto& blocker : movingBlockers) {
+                    std::vector<float> boundaries;
+                    boundaries.reserve(ownerPath.size() + blocker.path.size());
+                    for (const auto& point : ownerPath) boundaries.push_back(point.t);
+                    for (const auto& point : blocker.path) boundaries.push_back(point.t);
+                    std::sort(boundaries.begin(), boundaries.end());
+                    boundaries.erase(std::unique(boundaries.begin(), boundaries.end()),
+                                     boundaries.end());
+                    const auto& final = blocker.path.back().position;
+                    for (std::size_t bi = 1; bi < boundaries.size(); ++bi) {
+                        const auto startTime = boundaries[bi - 1];
+                        const auto endTime = boundaries[bi];
+                        const auto ownerStart = positionAt(ownerPath, startTime);
+                        const auto ownerEnd = positionAt(ownerPath, endTime);
+                        const auto blockerStart = positionAt(blocker.path, startTime);
+                        const auto blockerEnd = positionAt(blocker.path, endTime);
+                        const auto source = worldBox(frame.hitBoxes[hi],
+                            ownerStart.x, ownerStart.y, result.facingRight);
+                        ActionBox2D blockerAtStart;
+                        if (!finiteBox(source)
+                            || !translatedBox(blocker.worldBox,
+                                static_cast<double>(blockerStart.x) - final.x,
+                                static_cast<double>(blockerStart.y) - final.y,
+                                blockerAtStart)) return false;
+                        const double relativeX = static_cast<double>(ownerEnd.x)
+                            - ownerStart.x - (static_cast<double>(blockerEnd.x)
+                                - blockerStart.x);
+                        const double relativeY = static_cast<double>(ownerEnd.y)
+                            - ownerStart.y - (static_cast<double>(blockerEnd.y)
+                                - blockerStart.y);
+                        if (const auto contact = sweptContact(source,
+                                relativeX, relativeY, blockerAtStart)) {
+                            blockedAt[hi] = std::min(blockedAt[hi],
+                                static_cast<double>(startTime)
+                                    + *contact * (endTime - startTime));
                         }
                     }
                 }
@@ -540,7 +608,18 @@ bool stepActionGroup2D(std::uint64_t tick,
     const std::function<bool(std::uint64_t, std::uint64_t)>& canHit,
     std::span<const ActionBox2D> blockers)
 {
-    if (actors.empty() || actors.size() > 64 || !validBlockers(blockers)) return false;
+    return stepActionGroup2D(tick, actors, out, canHit, blockers, {});
+}
+
+bool stepActionGroup2D(std::uint64_t tick,
+    const std::vector<ActionActor2D>& actors,
+    std::vector<ActionStep2D>& out,
+    const std::function<bool(std::uint64_t, std::uint64_t)>& canHit,
+    std::span<const ActionBox2D> blockers,
+    std::span<const ActionMovingBlocker2D> movingBlockers)
+{
+    if (actors.empty() || actors.size() > 64 || !validBlockers(blockers)
+        || !validMovingBlockers(movingBlockers, blockers.size())) return false;
     std::uint64_t previous = 0;
     for (std::size_t i = 0; i < actors.size(); ++i) {
         const auto& actor = actors[i];
@@ -597,10 +676,11 @@ bool stepActionGroup2D(std::uint64_t tick,
             {1.0f, {actor.x, actor.y}}};
         const bool ok = !actor.path.empty()
             ? proposed[i].stepPath(tick, actor.input, actor.path,
-                                   targets, results[i], blockers)
+                                   targets, results[i], blockers, movingBlockers)
             : actor.previousPosition || movingTarget || !blockers.empty()
+                || !movingBlockers.empty()
                 ? proposed[i].stepPath(tick, actor.input, straight,
-                                       targets, results[i], blockers)
+                                       targets, results[i], blockers, movingBlockers)
                 : proposed[i].step(tick, actor.input, actor.x, actor.y,
                                    targets, results[i]);
         if (!ok) return false;

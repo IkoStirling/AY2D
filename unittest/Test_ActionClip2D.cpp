@@ -383,6 +383,72 @@ TEST_CASE(StaticBlockerStopsSweptHitButAllowsEarlierOrRoutedHits) {
     CHECK(result.clip == "unchanged");
 }
 
+TEST_CASE(MovingBlockerStopsOnlyHitsAfterActualPiecewiseContact) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true}}};
+    const std::vector<ActionTarget2D> targets{
+        {2, {{3.0f, 0.0f, 4.0f, 1.0f}}, true},
+        {3, {{8.0f, 0.0f, 9.0f, 1.0f}}, true}};
+    const std::vector<ActionMovingBlocker2D> closing{{
+        {20.0f, 0.0f, 20.5f, 1.0f},
+        {{0.0f, {20.0f, 0.0f}}, {0.5f, {5.0f, 0.0f}},
+         {1.0f, {20.0f, 0.0f}}}}};
+    ActionStep2D result;
+    ActionRuntime2D blocked(clips), open(clips);
+    CHECK(blocked.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+                            10.0f, 0.0f, targets, result, {}, closing));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(2u, result.hits.front().target);
+
+    const std::vector<ActionMovingBlocker2D> opening{{
+        {20.0f, 0.0f, 20.5f, 1.0f},
+        {{0.0f, {5.0f, 0.0f}}, {0.5f, {20.0f, 0.0f}},
+         {1.0f, {20.0f, 0.0f}}}}};
+    CHECK(open.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+                         10.0f, 0.0f, targets, result, {}, opening));
+    CHECK_INT_EQ(2u, result.hits.size());
+
+    ActionRuntime2D invalid(clips);
+    result.clip = "unchanged";
+    auto bad = closing;
+    bad[0].path[1].t = 0.0f;
+    CHECK(!invalid.stepSwept(0, {"strike", true}, 0.0f, 0.0f,
+                             10.0f, 0.0f, targets, result, {}, bad));
+    CHECK_INT_EQ(0u, invalid.state().nextTick);
+    CHECK(result.clip == "unchanged");
+}
+
+TEST_CASE(GroupMovingBlockerUsesSameTickPathsAtomically) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionFrame2D idle;
+    idle.hurtBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true},
+                           {"idle", {idle}, true}}};
+    ActionRuntime2D attacker(clips), target(clips);
+    std::vector<ActionActor2D> actors{
+        {1, &attacker, {"strike", true}, 10.0f, 0.0f,
+            ActionPosition2D{0.0f, 0.0f}},
+        {2, &target, {"idle", true}, 8.0f, 0.0f}};
+    std::vector<ActionStep2D> result;
+    const std::vector<ActionMovingBlocker2D> moving{{
+        {20.0f, 0.0f, 20.5f, 1.0f},
+        {{0.0f, {20.0f, 0.0f}}, {0.5f, {5.0f, 0.0f}},
+         {1.0f, {20.0f, 0.0f}}}}};
+    CHECK(stepActionGroup2D(0, actors, result, {}, {}, moving));
+    CHECK(result[0].hits.empty());
+    CHECK_INT_EQ(1u, attacker.state().nextTick);
+    CHECK_INT_EQ(1u, target.state().nextTick);
+    const auto before = result;
+    auto bad = moving;
+    bad[0].worldBox.maxX = bad[0].worldBox.minX;
+    CHECK(!stepActionGroup2D(1, actors, result, {}, {}, bad));
+    CHECK_INT_EQ(1u, attacker.state().nextTick);
+    CHECK_INT_EQ(1u, target.state().nextTick);
+    CHECK_INT_EQ(before[0].hits.size(), result[0].hits.size());
+}
+
 TEST_CASE(GroupStaticBlockerKeepsStagedExchangeAtomic) {
     ActionFrame2D strike;
     strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};

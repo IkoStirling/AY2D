@@ -57,6 +57,14 @@ struct ActionPathPoint2D {
     ActionPosition2D position;
 };
 
+/// World-space blocker at the final origin, translated along its actual
+/// current-tick path. Its shape is fixed for this tick; the path has 2..33
+/// points and may have different breakpoints from the attacker's path.
+struct ActionMovingBlocker2D {
+    ActionBox2D worldBox;
+    std::vector<ActionPathPoint2D> path;
+};
+
 struct ActionTarget2D {
     std::uint64_t id = 0;
     std::vector<ActionBox2D> worldHurtBoxes;
@@ -146,6 +154,15 @@ public:
                                  const std::vector<ActionTarget2D>& targets,
                                  ActionStep2D& out,
                                  std::span<const ActionBox2D> blockers = {});
+    /// Also stop hits at the first contact with an actual moving blocker.
+    /// Static and moving blockers share the same per-hit-box stop time.
+    [[nodiscard]] bool stepSwept(std::uint64_t tick, const ActionInput2D& input,
+                                 float previousOwnerX, float previousOwnerY,
+                                 float ownerX, float ownerY,
+                                 const std::vector<ActionTarget2D>& targets,
+                                 ActionStep2D& out,
+                                 std::span<const ActionBox2D> blockers,
+                                 std::span<const ActionMovingBlocker2D> movingBlockers);
     /// Sweep current-frame boxes over collision-resolved piecewise paths.
     /// Target paths may have different breakpoints; their positions are
     /// interpolated at each union boundary. Fixed shape/facing applies for
@@ -157,6 +174,14 @@ public:
                                 const std::vector<ActionTarget2D>& targets,
                                 ActionStep2D& out,
                                 std::span<const ActionBox2D> blockers = {});
+    /// The moving-blocker overload uses relative piecewise sweeps against
+    /// each fixed-shape blocker and rejects invalid input before publication.
+    [[nodiscard]] bool stepPath(std::uint64_t tick, const ActionInput2D& input,
+                                const std::vector<ActionPathPoint2D>& ownerPath,
+                                const std::vector<ActionTarget2D>& targets,
+                                ActionStep2D& out,
+                                std::span<const ActionBox2D> blockers,
+                                std::span<const ActionMovingBlocker2D> movingBlockers);
     /// Preview the frame and transformed boxes selected by this tick/input,
     /// without publishing action time or target hits. Call stepPath with the
     /// same tick/input after gathering collision candidates; failed preview
@@ -210,5 +235,13 @@ struct ActionActor2D {
     const std::function<bool(std::uint64_t source,
                              std::uint64_t target)>& canHit = {},
     std::span<const ActionBox2D> blockers = {});
+/// Group exchange with the same current-tick moving blockers for all actors.
+[[nodiscard]] bool stepActionGroup2D(std::uint64_t tick,
+    const std::vector<ActionActor2D>& actors,
+    std::vector<ActionStep2D>& out,
+    const std::function<bool(std::uint64_t source,
+                             std::uint64_t target)>& canHit,
+    std::span<const ActionBox2D> blockers,
+    std::span<const ActionMovingBlocker2D> movingBlockers);
 
 } // namespace ayt::ay2d
