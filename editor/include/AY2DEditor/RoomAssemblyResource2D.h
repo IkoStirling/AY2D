@@ -12,8 +12,9 @@
 
 namespace ayt::ay2d::editor {
 
-/// CPU-only authored room recipe. Its value is immutable after successful
-/// loading; the game still audits seeds and publishes rooms at a quiet phase.
+/// CPU-only authored or cooked room recipe. Its config is read-only after
+/// successful loading; the game still audits seeds and publishes rooms at a
+/// quiet phase.
 class RoomAssemblyResource2D final : public resource::IResource {
 public:
     [[nodiscard]] bool load(const std::string& path) override;

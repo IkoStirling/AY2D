@@ -1,4 +1,5 @@
 #include <AY2DEditor/RoomAssemblyDocument2D.h>
+#include <AY2DEditor/RoomAssemblyCook2D.h>
 #include <AY2DEditor/RoomAssemblyResource2D.h>
 #include <AYAssetFormat/AssetFormat.h>
 #include <AYResource/ResourceManager.h>
@@ -8,6 +9,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace ayt::ay2d;
 using namespace ayt::ay2d::editor;
@@ -41,6 +43,13 @@ TEST_CASE(RegisteredRoomRecipeLoadsThroughResourceManagerAndBinaryAdapter) {
     CHECK(binary->config().worldId == loaded->config().worldId);
     CHECK(loader.loadFromBinary("{", 1) == nullptr);
     CHECK(loader.loadFromBinary(nullptr, 1) == nullptr);
+    std::vector<std::uint8_t> cooked;
+    CHECK(encodeRoomAssemblyCooked2D(loaded->config(), cooked, error));
+    auto runtime = std::dynamic_pointer_cast<RoomAssemblyResource2D>(
+        loader.loadFromBinary(cooked.data(), cooked.size()));
+    CHECK(runtime != nullptr);
+    CHECK(runtime->config().worldId == loaded->config().worldId);
+    CHECK(loader.canLoad("room.rmb"));
 
     CHECK(!loaded->loadFromBytes("{"));
     CHECK(loaded->config().worldId == "room-walk");

@@ -7,6 +7,7 @@ find_package(ZLIB REQUIRED)
 add_library(${AY2D_EDITOR_CORE} STATIC
     src/ActionClipDocument2D.cpp
     src/RoomAssemblyDocument2D.cpp
+    src/RoomAssemblyCook2D.cpp
     src/SpriteAnimationAuthoringModel.cpp
     src/TileAtlasImportModel.cpp
     src/TilemapDocument.cpp

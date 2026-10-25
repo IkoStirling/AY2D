@@ -1,5 +1,6 @@
 #include <AY2DEditor/RoomAssemblyResource2D.h>
 #include <AY2DEditor/RoomAssemblyDocument2D.h>
+#include <AY2DEditor/RoomAssemblyCook2D.h>
 
 #include <AYAssetFormat/AssetFormat.h>
 #include <AYResource/ResourceRegistry.h>
@@ -20,12 +21,15 @@ std::unique_ptr<resource::IResourceLoader> makeLoader() {
 } // namespace
 
 bool RoomAssemblyResource2D::load(const std::string& path) {
-    if (!asset_format::matchesPath(path, asset_format::Id::RoomAssembly2D))
+    if (!asset_format::matchesPath(path, asset_format::Id::RoomAssembly2D)
+        && !asset_format::matchesPath(path,
+                                      asset_format::Id::RoomAssemblyCooked2D))
         return false;
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     if (!input) return false;
     const std::streamoff length = input.tellg();
-    if (length < 0 || static_cast<std::uint64_t>(length) > kMaxDocumentBytes)
+    if (length < 0 || static_cast<std::uint64_t>(length)
+            > kRoomAssemblyCooked2DMaxBytes)
         return false;
     input.seekg(0);
     std::string bytes(static_cast<std::size_t>(length), '\0');
@@ -37,11 +41,21 @@ bool RoomAssemblyResource2D::load(const std::string& path) {
 
 bool RoomAssemblyResource2D::loadFromBytes(std::string_view bytes,
                                            std::string path) {
-    if (bytes.size() > kMaxDocumentBytes) return false;
+    const bool cooked = path.empty()
+        ? bytes.starts_with("AYRM")
+        : asset_format::matchesPath(path,
+                                    asset_format::Id::RoomAssemblyCooked2D);
+    if (bytes.size() > (cooked ? kRoomAssemblyCooked2DMaxBytes
+                               : kMaxDocumentBytes)) return false;
     RoomAssemblyConfig2D parsed;
     std::string error;
-    if (!loadRoomAssemblyDocument2D(std::string(bytes), parsed, error))
+    if (cooked) {
+        const auto payload = std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
+        if (!decodeRoomAssemblyCooked2D(payload, parsed, error)) return false;
+    } else if (!loadRoomAssemblyDocument2D(std::string(bytes), parsed, error)) {
         return false;
+    }
     config_ = std::move(parsed);
     sourceBytes_ = bytes.size();
     _path = std::move(path);
@@ -64,7 +78,9 @@ std::size_t RoomAssemblyResource2D::sizeInBytes() const {
 }
 
 bool RoomAssemblyResourceLoader2D::canLoad(const std::string& path) const {
-    return asset_format::matchesPath(path, asset_format::Id::RoomAssembly2D);
+    return asset_format::matchesPath(path, asset_format::Id::RoomAssembly2D)
+        || asset_format::matchesPath(path,
+                                     asset_format::Id::RoomAssemblyCooked2D);
 }
 
 const char* RoomAssemblyResourceLoader2D::getResourceType() const {
@@ -79,7 +95,7 @@ std::shared_ptr<resource::IResource> RoomAssemblyResourceLoader2D::load(
 
 std::shared_ptr<resource::IResource> RoomAssemblyResourceLoader2D::loadFromBinary(
     const void* data, std::size_t size) {
-    if ((!data && size) || size > kMaxDocumentBytes) return nullptr;
+    if ((!data && size) || size > kRoomAssemblyCooked2DMaxBytes) return nullptr;
     auto asset = std::make_shared<RoomAssemblyResource2D>();
     const auto bytes = std::string_view(
         data ? static_cast<const char*>(data) : "", size);
@@ -95,10 +111,12 @@ std::shared_ptr<resource::IResource> RoomAssemblyResourceLoader2D::loadAsync(
 }
 
 bool registerRoomAssemblyResource2D() {
-    const auto extension = std::string(
-        asset_format::suffix(asset_format::Id::RoomAssembly2D));
     return resource::ResourceRegistry::registerExtension(
-        extension, kResourceType)
+        std::string(asset_format::suffix(asset_format::Id::RoomAssembly2D)),
+        kResourceType)
+        && resource::ResourceRegistry::registerExtension(
+            std::string(asset_format::suffix(
+                asset_format::Id::RoomAssemblyCooked2D)), kResourceType)
         && resource::ResourceRegistry::registerLoader(
             kResourceType, &makeLoader);
 }
