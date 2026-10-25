@@ -2,6 +2,14 @@
 
 AY2D 是 AY Engine 的 2D 世界与呈现模块，提供 Tilemap、Sprite、正交相机、图集、瓦片动画和碰撞查询。内存分块源可把多个 16×16 地图块按坐标装配进有限的 CPU Tilemap；磁盘异步流送及稀疏常驻仍待实现。
 
+`TileEditJournal2D` 可作为有限 Tilemap 的单一编辑入口。每次最多 4096 个带旧值
+校验的格子改动会原子提交为一个版本，并记录受影响的 32×32 区块。渲染、碰撞
+和导航消费者各自保存版本 token，调用 `changesSince` 取得去重区块；超过最近
+64 次提交或重装地图时收到全量刷新要求。普通 Tilemap mutator 的绕行写入会被
+检测为 `ExternalMutation`，需在静止边界 `resetBaseline` 后让消费者全量刷新。
+直接改写公开的底层数组无法检测，使用此入口时必须由同一 owner 独占格子写入。
+该日志不自动刷新 GPU、Box2D 碰撞体或导航图，也不提供磁盘区块流送。
+
 编辑器可用 `InMemoryTilemapChunkSource::replaceChunk` 替换一个已驻留的块，
 再调用 `loadChunkFromSource` 只更新该块覆盖的地图区域；版本号递增，其他块及
 地图格保持原样。此路径处理内存中的内容更新，不监视磁盘文件。

@@ -309,6 +309,29 @@ The shader pipeline uses this filter to select the correct variant at material l
 
 ---
 
+## 5A. Mutable finite Tilemap revisions
+
+`TileEditJournal2D` is a single-owner companion to an existing finite `Tilemap`,
+not a new Tilemap layout or file format. A batch carries unique cell coordinates,
+expected old IDs and replacement IDs. All bounds, width and old-value checks
+complete before any write. First-write storage and dirty chunk lists allocate
+before publication; the commit writes cells without allocation, increments the
+Tilemap mutation counter once and advances one revision. An all-unchanged batch
+does neither. The fixed 32x32 dirty chunk size is independent of the older
+streaming source's 16x16 chunk size; consumers map these coarse regions into
+their own work units. At most 4096 edits per commit and 64 revision batches are
+retained. A consumer whose token predates history receives `FullRefresh`.
+
+The journal tracks the Tilemap's ordinary mutation counter, dimensions, packing
+and default ID. A direct `setTile`, resize, clear or chunk load between journal
+calls produces `ExternalMutation`; after an intentional external change the
+owner calls `resetBaseline`, which changes generation and invalidates every
+consumer token. The public raw tile vectors cannot report direct writes, so
+the owner must not mutate them while this authority is attached. The journal
+does not own GPU upload, physics body rebuild, navigation graph publication,
+file persistence or deterministic Session inputs. Those consumers use dirty
+chunks at their own quiescent boundary and publish their own revisions.
+
 ## 6. World limits, chunking & streaming
 
 ### 6.1 Two map sizes
