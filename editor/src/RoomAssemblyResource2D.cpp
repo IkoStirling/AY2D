@@ -30,6 +30,8 @@ bool RoomAssemblyResource2D::load(const std::string& path) {
     input.seekg(0);
     std::string bytes(static_cast<std::size_t>(length), '\0');
     if (!input.read(bytes.data(), length)) return false;
+    if (input.peek() != std::char_traits<char>::eof() || input.bad())
+        return false;
     return loadFromBytes(bytes, path);
 }
 
