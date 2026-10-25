@@ -29,6 +29,9 @@ target_link_libraries(AY2D_RoomWalk PRIVATE AY2D AY2DRoomResources)
 add_executable(AY2D_RoomCook AY2DRoomCook.cpp)
 target_link_libraries(AY2D_RoomCook PRIVATE AY2DEditorCore AYAssetFormat)
 
+add_executable(AY2D_RoomCookTree AY2DRoomCookTree.cpp)
+target_link_libraries(AY2D_RoomCookTree PRIVATE AY2DEditorCore AYAssetFormat)
+
 add_executable(AY2D_FacilitySignals AY2DFacilitySignals.cpp)
 target_link_libraries(AY2D_FacilitySignals PRIVATE AY2D)
 if(BUILD_TESTING)

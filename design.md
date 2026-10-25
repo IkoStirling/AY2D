@@ -2687,6 +2687,16 @@ file; it does not overwrite an existing output. ResourceManager cache
 residency remains independent of scene publication. Source byte count is a
 lower-bound size proxy, not exact heap accounting. CookShip and project build
 do not automatically discover or cook `.ayrooms.json` into `.rmb`.
+The authoring-only `cookRoomAssemblyTree2D` and `AY2D_RoomCookTree` scan a
+source directory recursively, reject linked entries and noncanonical room
+suffixes, then parse, audit and encode every recipe before creating output.
+The limit is 512 recipes and 64 MiB each for aggregate source and cooked
+bytes. Cooked files retain relative directories with `.rmb` names. A fresh
+sibling temporary directory is written and renamed to a fresh output root;
+failure leaves the existing output and report untouched. Source and output
+trees must be quiescent; directory rename is not a power-loss durability
+guarantee. This batch tool does not publish AssetRegistry entries or invoke
+ProjectBuild/CookShip.
 All templates share dimensions and connector offsets. A seeded xorshift64*
 walk builds a spanning tree; only selected seam cells are opened. A gate on
 the edge entering the exit room and a reward on the start-to-exit room path

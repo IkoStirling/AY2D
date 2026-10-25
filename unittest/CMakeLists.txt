@@ -28,6 +28,7 @@ add_executable(${TEST_TARGET}
     Test_RoomAssemblyDocument2D.cpp
     Test_RoomAssemblyResource2D.cpp
     Test_RoomAssemblyCook2D.cpp
+    Test_RoomAssemblyCookTree2D.cpp
     Test_TileEditJournal2D.cpp
     Test_TileMatterTransaction2D.cpp
     Test_MatterGrid2D.cpp

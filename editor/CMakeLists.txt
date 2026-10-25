@@ -8,6 +8,7 @@ add_library(${AY2D_EDITOR_CORE} STATIC
     src/ActionClipDocument2D.cpp
     src/RoomAssemblyDocument2D.cpp
     src/RoomAssemblyCook2D.cpp
+    src/RoomAssemblyCookTree2D.cpp
     src/SpriteAnimationAuthoringModel.cpp
     src/TileAtlasImportModel.cpp
     src/TilemapDocument.cpp
@@ -26,6 +27,7 @@ target_link_libraries(${AY2D_EDITOR_CORE} PUBLIC
     AYMath
     PRIVATE
     AYIO
+    AYAssetFormat
     nlohmann_json::nlohmann_json
     pugixml::pugixml
     ZLIB::ZLIB
