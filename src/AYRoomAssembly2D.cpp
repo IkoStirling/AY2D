@@ -1268,6 +1268,41 @@ bool planRoomMarkerActivation2D(
     return true;
 }
 
+bool resolveRoomPortal2D(const RoomLevel2D& level,
+                         std::string_view portalId,
+                         std::string_view enteredMarkerId,
+                         bool gateOpen, RoomPortalTransition2D& out) {
+    if (portalId.empty() || enteredMarkerId.empty() || level.usedFallback)
+        return false;
+    const auto link = std::find_if(level.portalLinks.begin(),
+        level.portalLinks.end(), [&](const RoomPortalLink2D& candidate) {
+            return candidate.persistentId == portalId;
+        });
+    if (link == level.portalLinks.end()
+        || (link->requiresGateOpen && !gateOpen)) return false;
+    RoomPortalTransition2D candidate;
+    candidate.portalId = link->persistentId;
+    if (enteredMarkerId == link->fromMarkerId) {
+        candidate.sourceMarkerId = link->fromMarkerId;
+        candidate.destinationMarkerId = link->toMarkerId;
+        candidate.sourceRoom = link->fromRoom;
+        candidate.destinationRoom = link->toRoom;
+        candidate.sourceCell = link->fromCell;
+        candidate.destinationCell = link->toCell;
+    } else if (link->bidirectional && enteredMarkerId == link->toMarkerId) {
+        candidate.sourceMarkerId = link->toMarkerId;
+        candidate.destinationMarkerId = link->fromMarkerId;
+        candidate.sourceRoom = link->toRoom;
+        candidate.destinationRoom = link->fromRoom;
+        candidate.sourceCell = link->toCell;
+        candidate.destinationCell = link->fromCell;
+    } else {
+        return false;
+    }
+    out = std::move(candidate);
+    return true;
+}
+
 bool applyRoomLevelToTilemap2D(const RoomLevel2D& level, Tilemap& map,
                                 std::uint32_t tileWidth, std::uint32_t tileHeight) {
     if (tileWidth == 0 || tileHeight == 0 || tileWidth > 4096

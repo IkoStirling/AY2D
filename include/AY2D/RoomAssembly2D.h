@@ -138,6 +138,13 @@ struct RoomPortalLink2D {
     bool requiresGateOpen = false;
 };
 
+struct RoomPortalTransition2D {
+    std::string portalId;
+    std::string sourceMarkerId, destinationMarkerId;
+    std::uint32_t sourceRoom = 0, destinationRoom = 0;
+    TileCoord sourceCell{}, destinationCell{};
+};
+
 /// Rebuild recipe identity is world/version/seed/content fingerprint.
 /// Generated marker IDs can be registered with the game-owned save ledger.
 /// Cells are 0=floor, 1=wall, 2=locked gate; gate is Solid until gameplay
@@ -196,6 +203,15 @@ struct RoomMarkerActivationPlan2D {
     std::span<const std::uint32_t> activeRooms,
     std::span<const std::string> publishedMarkerIds,
     RoomMarkerActivationPlan2D& out);
+
+/// Resolve one authored logical traversal by the exact link and entered
+/// marker. Respects direction and the generated locked-gate cut. The level
+/// must be a validated immutable generation; false leaves out unchanged.
+/// Callers own proximity, physics position, rendering and any game permission.
+[[nodiscard]] bool resolveRoomPortal2D(
+    const RoomLevel2D& level, std::string_view portalId,
+    std::string_view enteredMarkerId, bool gateOpen,
+    RoomPortalTransition2D& out);
 
 /// One explicit seed's generated content inspection. Template counts follow
 /// the order of RoomAssemblyConfig2D::templates.

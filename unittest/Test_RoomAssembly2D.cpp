@@ -405,6 +405,25 @@ TEST_CASE(PinnedRoomPortalsExposeLogicalEndpointsAndGateRequirement) {
     CHECK(link.requiresGateOpen);
     CHECK(!level.portalLinks[1].bidirectional);
     CHECK(!level.portalLinks[1].requiresGateOpen);
+    RoomPortalTransition2D transition;
+    transition.portalId = "keep";
+    CHECK(!resolveRoomPortal2D(level, link.persistentId,
+        link.fromMarkerId, false, transition));
+    CHECK(transition.portalId == "keep");
+    CHECK(resolveRoomPortal2D(level, link.persistentId,
+        link.fromMarkerId, true, transition));
+    CHECK(transition.destinationMarkerId == link.toMarkerId);
+    CHECK(transition.destinationRoom == 3);
+    CHECK(transition.destinationCell.x == link.toCell.x);
+    CHECK(resolveRoomPortal2D(level, link.persistentId,
+        link.toMarkerId, true, transition));
+    CHECK(transition.destinationRoom == 0);
+    CHECK(resolveRoomPortal2D(level, level.portalLinks[1].persistentId,
+        level.portalLinks[1].fromMarkerId, false, transition));
+    CHECK(!resolveRoomPortal2D(level, level.portalLinks[1].persistentId,
+        level.portalLinks[1].toMarkerId, false, transition));
+    CHECK(!resolveRoomPortal2D(level, "unknown",
+        link.fromMarkerId, true, transition));
     auto forged = level;
     forged.portalLinks[0].requiresGateOpen = false;
     CHECK(!validateRoomLevel2D(forged));
