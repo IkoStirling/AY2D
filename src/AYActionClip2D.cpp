@@ -59,7 +59,19 @@ bool validTargets(const std::vector<ActionTarget2D>& targets) noexcept {
     for (const auto& target : targets) {
         if (target.id <= previousId || target.worldHurtBoxes.size() > 32) return false;
         previousId = target.id;
-        for (const auto& box : target.worldHurtBoxes) if (!finiteBox(box)) return false;
+        if (target.movement && (!std::isfinite(target.movement->x)
+            || !std::isfinite(target.movement->y))) return false;
+        for (const auto& box : target.worldHurtBoxes) {
+            if (!finiteBox(box)) return false;
+            if (target.movement) {
+                const ActionBox2D previous{
+                    static_cast<float>(static_cast<double>(box.minX) - target.movement->x),
+                    static_cast<float>(static_cast<double>(box.minY) - target.movement->y),
+                    static_cast<float>(static_cast<double>(box.maxX) - target.movement->x),
+                    static_cast<float>(static_cast<double>(box.maxY) - target.movement->y)};
+                if (!finiteBox(previous)) return false;
+            }
+        }
     }
     return true;
 }
@@ -349,7 +361,15 @@ bool ActionRuntime2D::stepSwept(std::uint64_t tick, const ActionInput2D& input,
             for (std::uint32_t hi = 0; hi < previousBoxes.size(); ++hi) {
                 bool hit = false;
                 for (const auto& hurt : target.worldHurtBoxes) {
-                    if (sweptOverlaps(previousBoxes[hi], dx, dy, hurt)) {
+                    const double targetDx = target.movement ? target.movement->x : 0.0;
+                    const double targetDy = target.movement ? target.movement->y : 0.0;
+                    const ActionBox2D previousHurt{
+                        static_cast<float>(static_cast<double>(hurt.minX) - targetDx),
+                        static_cast<float>(static_cast<double>(hurt.minY) - targetDy),
+                        static_cast<float>(static_cast<double>(hurt.maxX) - targetDx),
+                        static_cast<float>(static_cast<double>(hurt.maxY) - targetDy)};
+                    if (sweptOverlaps(previousBoxes[hi], dx - targetDx,
+                                      dy - targetDy, previousHurt)) {
                         hit = true;
                         break;
                     }
@@ -380,6 +400,9 @@ bool stepActionGroup2D(std::uint64_t tick,
     for (std::size_t i = 0; i < actors.size(); ++i) {
         const auto& actor = actors[i];
         if (!actor.id || actor.id <= previous || !actor.runtime) return false;
+        if (actor.previousPosition
+            && (!std::isfinite(actor.previousPosition->x)
+                || !std::isfinite(actor.previousPosition->y))) return false;
         for (std::size_t j = 0; j < i; ++j)
             if (actors[j].runtime == actor.runtime) return false;
         previous = actor.id;
@@ -403,13 +426,25 @@ bool stepActionGroup2D(std::uint64_t tick,
             if (i == j) continue;
             const bool eligible = preview[j].active && !preview[j].invulnerable
                 && (!canHit || canHit(actors[i].id, actors[j].id));
-            targets.push_back({actors[j].id, preview[j].worldHurtBoxes, eligible});
+            std::optional<ActionPosition2D> movement;
+            if (actors[j].previousPosition) {
+                movement = ActionPosition2D{
+                    static_cast<float>(static_cast<double>(actors[j].x)
+                        - actors[j].previousPosition->x),
+                    static_cast<float>(static_cast<double>(actors[j].y)
+                        - actors[j].previousPosition->y)};
+            }
+            targets.push_back({actors[j].id, preview[j].worldHurtBoxes,
+                               eligible, movement});
         }
         const auto& actor = actors[i];
-        const bool ok = actor.previousPosition
+        const bool movingTarget = std::any_of(targets.begin(), targets.end(),
+            [](const ActionTarget2D& target) { return target.movement.has_value(); });
+        const bool ok = actor.previousPosition || movingTarget
             ? proposed[i].stepSwept(tick, actor.input,
-                                    actor.previousPosition->x, actor.previousPosition->y,
-                                    actor.x, actor.y, targets, results[i])
+                actor.previousPosition ? actor.previousPosition->x : actor.x,
+                actor.previousPosition ? actor.previousPosition->y : actor.y,
+                actor.x, actor.y, targets, results[i])
             : proposed[i].step(tick, actor.input, actor.x, actor.y,
                                targets, results[i]);
         if (!ok) return false;

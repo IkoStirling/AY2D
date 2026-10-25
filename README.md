@@ -314,7 +314,7 @@ sim.submit(std::move(input));
 伤害与物理移动仍由游戏在成功 step 后提交。
 
 `AY2DEditor/ActionClipDocument2D.h` 提供版本 1 JSON 往返和内容校验，供工具界面编辑及保存。`AYEntity/ActionSpritePresenter2D.h` 只将运行结果的 UV/朝向显示到 Sprite；同一 Sprite 不应再由独立的 `SpriteAnimationSystem` 写入。此路线使用浮点几何，不接入现有确定性 Session 的 wire、profile、checkpoint 或 rollback。
-高速冲刺跨过窄目标时可调用 `ActionRuntime2D::stepSwept`，提交上一个和当前角色原点；它沿直线路径检查本 tick 攻击盒，结果中的世界攻击盒仍是当前原点处的盒。多人结算可在 `ActionActor2D::previousPosition` 填上一个原点来启用相同判定。目标受击盒只在当前时刻采样，移动目标轨迹、转向过程及障碍遮挡仍由游戏或物理适配层处理；没有前一位置时继续使用原有终点判定。
+高速冲刺跨过窄目标时可调用 `ActionRuntime2D::stepSwept`，提交上一个和当前角色原点；它沿直线路径检查本 tick 攻击盒，结果中的世界攻击盒仍是当前原点处的盒。单目标可提供 `ActionTarget2D::movement`；多人结算在 `ActionActor2D::previousPosition` 提供上一原点后，会对双方采用同 tick 相对直线扫掠，静止攻击盒也能命中横穿的目标。受击盒取当前帧形状与朝向并沿路径平移；途中转向、形状变化及障碍遮挡仍由游戏或物理适配层处理。双方都无上一位置时继续使用终点判定。
 受击硬直或剧情打断可在 `ActionInput2D::interrupt` 提交：带名称会无视取消窗口启动指定片段，空名称会停止当前动作；两者都清空缓冲且保持连续 tick。
 
 若游戏需要注册式确定性近战权威，可选用 `AY2D/DeterministicActionClipBridge2D.h` 的

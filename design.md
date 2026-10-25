@@ -2506,13 +2506,16 @@ active hit box is transformed once per tick before target overlap checks.
 preview without targets, then advances staged copies against every other
 actor's same-tick hurt boxes. A preview's invulnerability makes that actor
 ineligible; an optional pure callback supplies additional game permission.
-The optional previous owner origin selects continuous straight-line overlap
-for that actor's active hit boxes. The active frame and facing are resolved at
-the current tick, while target hurt boxes remain at their current origins.
+An optional previous origin on either actor selects relative straight-line
+overlap: the attacker starts at its previous origin (or current origin when
+stationary), and target current hurt boxes translate back by its resolved
+current-minus-previous movement. The active frame, shape and facing are
+resolved at the current tick and held fixed across that translation.
 The sweep uses per-axis entry/exit intervals rather than the broad union of
 endpoint boxes, and preserves one hit per target per cycle. Geometry errors
-leave the staged group and public output unchanged. Moving target trajectories,
-intermediate facing changes and obstacle occlusion are outside this adapter.
+leave the staged group and public output unchanged. Curved paths, changing
+hurt-box shape/facing within the tick and obstacle occlusion remain outside
+this adapter.
 Only after all staged steps succeed does the group publish every runtime and
 output. This makes same-tick trades and dodges independent of actor iteration
 order, and invalid input leaves the whole group unchanged. The group does not

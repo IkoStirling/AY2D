@@ -47,10 +47,15 @@ struct ActionLibrary2D {
 
 inline constexpr std::uint32_t kInvalidActionClip2D = UINT32_MAX;
 
+struct ActionPosition2D { float x = 0.0f, y = 0.0f; };
+
 struct ActionTarget2D {
     std::uint64_t id = 0;
     std::vector<ActionBox2D> worldHurtBoxes;
     bool eligible = true;
+    /// Optional resolved current-minus-previous translation for this tick.
+    /// A swept hit treats the current hurt-box shape/facing as fixed along it.
+    std::optional<ActionPosition2D> movement;
 };
 
 /// A request is a one-tick edge. An empty name submits no new request.
@@ -118,9 +123,10 @@ public:
                             const std::vector<ActionTarget2D>& targets,
                             ActionStep2D& out);
     /// Advance one tick and test the active hit boxes along the owner's
-    /// straight path from the previous to current origin. Targets are sampled
-    /// at their supplied current hurt boxes; facing is the current tick's
-    /// facing throughout the sweep. Invalid input leaves state/out unchanged.
+    /// straight path from the previous to current origin. A target with
+    /// movement is tested by relative linear motion; otherwise its current
+    /// hurt boxes are stationary. Current shape/facing applies through the
+    /// whole sweep. Invalid input leaves state/out unchanged.
     [[nodiscard]] bool stepSwept(std::uint64_t tick, const ActionInput2D& input,
                                  float previousOwnerX, float previousOwnerY,
                                  float ownerX, float ownerY,
@@ -146,15 +152,13 @@ private:
 
 /// One participant in a same-tick ordinary 2D action exchange. IDs must be
 /// nonzero and strictly ascending; each runtime can appear only once.
-struct ActionPosition2D { float x = 0.0f, y = 0.0f; };
-
 struct ActionActor2D {
     std::uint64_t id = 0;
     ActionRuntime2D* runtime = nullptr;
     ActionInput2D input;
     float x = 0.0f, y = 0.0f;
-    /// Optional previous origin for swept hit detection. Hurt boxes remain
-    /// sampled at this actor's current origin.
+    /// Optional previous origin for same-tick relative swept hits. Hurt boxes
+    /// use this tick's current shape/facing along the linear translation.
     std::optional<ActionPosition2D> previousPosition;
 };
 

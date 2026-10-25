@@ -319,6 +319,41 @@ TEST_CASE(GroupSweepsOnlyActorsWithPreviousPosition) {
     CHECK_INT_EQ(1u, result[0].hits.size());
 }
 
+TEST_CASE(GroupSweepsMovingTargetsAgainstStationaryHitBoxes) {
+    ActionFrame2D strike;
+    strike.durationTicks = 3;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionFrame2D idle;
+    idle.hurtBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true}, {"idle", {idle}, true}}};
+    ActionRuntime2D attacker(clips), target(clips);
+    std::vector<ActionActor2D> actors{
+        {1, &attacker, {"strike", true}, 0.0f, 0.0f},
+        {2, &target, {"idle", true}, 3.0f, 0.0f,
+            ActionPosition2D{-3.0f, 0.0f}}};
+    std::vector<ActionStep2D> result;
+    CHECK(stepActionGroup2D(0, actors, result));
+    CHECK_INT_EQ(1u, result[0].hits.size());
+    CHECK_INT_EQ(2u, result[0].hits.front().target);
+    CHECK(stepActionGroup2D(1, actors, result));
+    CHECK(result[0].hits.empty());
+
+    ActionRuntime2D separatedAttacker(clips), separatedTarget(clips);
+    actors[0].runtime = &separatedAttacker;
+    actors[1].runtime = &separatedTarget;
+    actors[1].y = 2.0f;
+    actors[1].previousPosition = {-3.0f, 2.0f};
+    CHECK(stepActionGroup2D(0, actors, result));
+    CHECK(result[0].hits.empty());
+
+    actors[1].previousPosition = {std::numeric_limits<float>::infinity(), 2.0f};
+    const auto oldResult = result;
+    CHECK(!stepActionGroup2D(1, actors, result));
+    CHECK_INT_EQ(1u, separatedAttacker.state().nextTick);
+    CHECK_INT_EQ(1u, separatedTarget.state().nextTick);
+    CHECK_INT_EQ(oldResult[0].hits.size(), result[0].hits.size());
+}
+
 TEST_CASE(DocumentRoundTripAndInvalidInputAreTransactional) {
     auto clips = library();
     std::string json, error;
