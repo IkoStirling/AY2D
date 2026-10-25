@@ -99,4 +99,53 @@ TEST_SUITE(MatterGrid2DSuite)
         CHECK(totals(grid).gas == 800);
     }
 
+    TEST_CASE(PhaseRuleConservesMassAndLatentEnergy) {
+        MatterGrid2D grid;
+        CHECK(grid.initialize(1, 1) == MatterError2D::None);
+        CHECK(grid.setCell({0, 0}, {0, 10, 100, false})
+            == MatterError2D::None);
+        const MatterPhaseRule2D rule{-20, 20, 5, 4};
+        const auto first = grid.stepWithPhase(1, {0, 1}, rule);
+        CHECK(first.error == MatterError2D::None);
+        CHECK(first.evaporated == 4 && first.condensed == 0);
+        CHECK(first.changedCells == 1 && first.dirtyChunks.size() == 1);
+        CHECK(grid.cell({0, 0})->gas == 4);
+        CHECK(grid.cell({0, 0})->liquid == 6);
+        CHECK(grid.cell({0, 0})->heat == 80);
+        const auto second = grid.stepWithPhase(2, {0, 1}, rule);
+        CHECK(second.evaporated == 4);
+        CHECK(grid.cell({0, 0})->heat
+            + static_cast<std::int64_t>(grid.cell({0, 0})->gas) * 5 == 100);
+        CHECK(grid.cell({0, 0})->gas + grid.cell({0, 0})->liquid == 10);
+        const auto before = grid.checksum();
+        CHECK(grid.stepWithPhase(3, {0, 1}, {20, 20, 5, 4}).error
+            == MatterError2D::Invalid);
+        CHECK(grid.checksum() == before && grid.tick() == 2);
+        CHECK(grid.stepWithPhase(3, {0, 1}, {-20, 20, 0, 4}).error
+            == MatterError2D::Invalid);
+        CHECK(grid.checksum() == before);
+    }
+
+    TEST_CASE(CondensationAndTransportShareOneAtomicTick) {
+        MatterGrid2D grid;
+        CHECK(grid.initialize(2, 1) == MatterError2D::None);
+        CHECK(grid.setCell({0, 0}, {16, 0, -100, false})
+            == MatterError2D::None);
+        const auto before = totals(grid);
+        constexpr std::int64_t latent = 4;
+        const auto result = grid.stepWithPhase(1, {0, 1},
+            {-20, 20, latent, 8});
+        CHECK(result.error == MatterError2D::None);
+        CHECK(result.condensed > 0 && result.evaporated == 0);
+        CHECK(result.gasMoved > 0);
+        const auto after = totals(grid);
+        CHECK(after.gas + after.liquid == before.gas + before.liquid);
+        CHECK(after.heat + latent * static_cast<std::int64_t>(after.gas)
+            == before.heat + latent * static_cast<std::int64_t>(before.gas));
+        CHECK(grid.tick() == 1);
+        MatterGrid2D restored;
+        CHECK(restored.restore(grid.snapshot()) == MatterError2D::None);
+        CHECK(restored.checksum() == grid.checksum());
+    }
+
 TEST_SUITE_END

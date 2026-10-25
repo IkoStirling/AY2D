@@ -60,8 +60,26 @@ const MatterCell2D* MatterGrid2D::cell(TileCoord cell) const noexcept {
 
 MatterStep2D MatterGrid2D::step(std::uint64_t nextTick,
     TileCoord gravity) noexcept {
+    return stepInternal(nextTick, gravity, nullptr);
+}
+
+MatterStep2D MatterGrid2D::stepWithPhase(std::uint64_t nextTick,
+    TileCoord gravity, MatterPhaseRule2D rule) noexcept {
+    return stepInternal(nextTick, gravity, &rule);
+}
+
+MatterStep2D MatterGrid2D::stepInternal(std::uint64_t nextTick,
+    TileCoord gravity, const MatterPhaseRule2D* rule) noexcept {
     MatterStep2D report;
     report.tick = _tick;
+    if (rule && (rule->condenseBelow >= rule->evaporateAbove
+        || rule->condenseBelow < -kMaxHeat
+        || rule->evaporateAbove > kMaxHeat
+        || !rule->latentHeat || rule->latentHeat > kMaxMass
+        || !rule->maxUnitsPerCell || rule->maxUnitsPerCell > kMaxMass)) {
+        report.error = MatterError2D::Invalid;
+        return report;
+    }
     if (!_cols || !_rows || (gravity.x != 0 && gravity.y != 0)
         || (gravity.x == 0 && gravity.y == 0)
         || (gravity.x < -1 || gravity.x > 1)
@@ -142,21 +160,67 @@ MatterStep2D MatterGrid2D::step(std::uint64_t nextTick,
             gasAfter += candidate[i].gas;
             liquidAfter += candidate[i].liquid;
             heatAfter += candidate[i].heat;
-            if (candidate[i] != _cells[i]) {
-                ++report.changedCells;
-                const auto x = static_cast<std::uint32_t>(i % _cols);
-                const auto y = static_cast<std::uint32_t>(i / _cols);
-                report.dirtyChunks.push_back({
-                    static_cast<std::int32_t>(x / kDirtyChunkWidth),
-                    static_cast<std::int32_t>(y / kDirtyChunkWidth)});
-            }
         }
         if (gasBefore != gasAfter || liquidBefore != liquidAfter
             || heatBefore != heatAfter) {
             report.error = MatterError2D::Conservation;
-            report.dirtyChunks.clear();
-            report.changedCells = 0;
             return report;
+        }
+        if (rule) {
+            for (auto& cell : candidate) {
+                if (cell.solid) continue;
+                if (cell.heat > rule->evaporateAbove && cell.liquid) {
+                    const auto energyBudget = static_cast<std::uint64_t>(
+                        (cell.heat - rule->evaporateAbove) / rule->latentHeat);
+                    const auto units = std::min({
+                        static_cast<std::uint64_t>(cell.liquid),
+                        static_cast<std::uint64_t>(kMaxMass - cell.gas),
+                        static_cast<std::uint64_t>(rule->maxUnitsPerCell),
+                        energyBudget});
+                    cell.liquid -= static_cast<std::uint32_t>(units);
+                    cell.gas += static_cast<std::uint32_t>(units);
+                    cell.heat -= static_cast<std::int64_t>(units
+                        * rule->latentHeat);
+                    report.evaporated += units;
+                } else if (cell.heat < rule->condenseBelow && cell.gas) {
+                    const auto energyBudget = static_cast<std::uint64_t>(
+                        (rule->condenseBelow - cell.heat) / rule->latentHeat);
+                    const auto units = std::min({
+                        static_cast<std::uint64_t>(cell.gas),
+                        static_cast<std::uint64_t>(kMaxMass - cell.liquid),
+                        static_cast<std::uint64_t>(rule->maxUnitsPerCell),
+                        energyBudget});
+                    cell.gas -= static_cast<std::uint32_t>(units);
+                    cell.liquid += static_cast<std::uint32_t>(units);
+                    cell.heat += static_cast<std::int64_t>(units
+                        * rule->latentHeat);
+                    report.condensed += units;
+                }
+            }
+            std::uint64_t finalGas = 0, finalLiquid = 0;
+            std::int64_t finalHeat = 0;
+            for (const auto& cell : candidate) {
+                finalGas += cell.gas;
+                finalLiquid += cell.liquid;
+                finalHeat += cell.heat;
+            }
+            const auto latent = static_cast<std::int64_t>(rule->latentHeat);
+            if (gasBefore + liquidBefore != finalGas + finalLiquid
+                || heatBefore + latent * static_cast<std::int64_t>(gasBefore)
+                    != finalHeat + latent * static_cast<std::int64_t>(finalGas)) {
+                report.error = MatterError2D::Conservation;
+                report.evaporated = report.condensed = 0;
+                return report;
+            }
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            if (candidate[i] == _cells[i]) continue;
+            ++report.changedCells;
+            const auto x = static_cast<std::uint32_t>(i % _cols);
+            const auto y = static_cast<std::uint32_t>(i / _cols);
+            report.dirtyChunks.push_back({
+                static_cast<std::int32_t>(x / kDirtyChunkWidth),
+                static_cast<std::int32_t>(y / kDirtyChunkWidth)});
         }
         std::sort(report.dirtyChunks.begin(), report.dirtyChunks.end(), lessChunk);
         report.dirtyChunks.erase(std::unique(report.dirtyChunks.begin(),
@@ -169,6 +233,7 @@ MatterStep2D MatterGrid2D::step(std::uint64_t nextTick,
         report.error = MatterError2D::Capacity;
         report.dirtyChunks.clear();
         report.changedCells = 0;
+        report.evaporated = report.condensed = 0;
         return report;
     }
 }
