@@ -2610,6 +2610,11 @@ All templates share dimensions and connector offsets. A seeded xorshift64*
 walk builds a spanning tree; only selected seam cells are opened. A gate on
 the edge entering the exit room and a reward on the start-to-exit room path
 make the compact example a genuine gated route.
+When extraConnections is nonzero, the assembler classifies the two components
+of the tree after removing the gate edge. It samples adjacent unused seams
+only within one component, so optional cycles never bridge the locked cut.
+Up to 32 requested links are added when available. The option enters the
+content fingerprint; zero retains the legacy random sequence and identity.
 `fixedTemplates` maps row-major room slots to known template IDs before graph
 construction. The generator still advances its random stream once per slot,
 so unpinned template choices and topology keep a stable sequence. Nonempty
@@ -2621,7 +2626,8 @@ The value result contains a row-major floor/wall/gate grid, graph connections,
 room placements, content fingerprint and stable IDs. A two-state grid search
 validates reward reachability, gate necessity and exit reachability after
 collecting the reward. Validation also checks unique room placements and identities,
-adjacent seam doorways and an acyclic connected room graph before grid search.
+adjacent unique seam doorways and a connected room graph before grid search.
+Cycles are valid; duplicate edges and any route around the locked gate are not.
 Invalid authoring or a failed semantic check rebuilds
 the same bounded three-room safe layout and reports the original failure.
 Seed and version alone are insufficient if templates change: the generation

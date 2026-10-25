@@ -84,6 +84,53 @@ TEST_CASE(SeededLayoutRebuildsStableRoomsAndRewardGatePath) {
     CHECK(first.startId != first.exitId);
 }
 
+TEST_CASE(OptionalRoomLoopsKeepTheExitGateMandatory) {
+    auto input = config();
+    input.roomColumns = input.roomRows = 3;
+    const auto tree = assembleRoomLevel2D(input);
+    CHECK(validateRoomLevel2D(tree));
+    input.extraConnections = 3;
+    const auto looped = assembleRoomLevel2D(input);
+    const auto repeated = assembleRoomLevel2D(input);
+    CHECK(!looped.usedFallback);
+    CHECK(validateRoomLevel2D(looped));
+    CHECK(looped.connections.size() > tree.connections.size());
+    CHECK(looped.generationId != tree.generationId);
+    CHECK(looped.cells == repeated.cells);
+    CHECK(looped.connections.size() == repeated.connections.size());
+    CHECK(looped.gate.x == tree.gate.x && looped.gate.y == tree.gate.y);
+    RoomLevel2D restored;
+    CHECK(restoreRoomLevel2D(input, looped.generationId, restored));
+    CHECK(restored.cells == looped.cells);
+    CHECK(!restoreRoomLevel2D(input, tree.generationId, restored));
+    const std::array<std::uint64_t, 8> seeds{1, 2, 3, 5, 8, 13, 21, 34};
+    const auto audit = auditRoomAssemblySeeds2D(input, seeds);
+    CHECK(audit.valid);
+    CHECK_INT_EQ(seeds.size(), audit.seeds.size());
+
+    auto duplicate = looped;
+    duplicate.connections.push_back(looped.connections.front());
+    CHECK(!validateRoomLevel2D(duplicate));
+    auto bypass = looped;
+    const std::uint32_t exit = 8;
+    const auto other = std::any_of(looped.connections.begin(),
+        looped.connections.end(), [&](const RoomConnection2D& edge) {
+            return (edge.first == 7 && edge.second == exit)
+                || (edge.second == 7 && edge.first == exit);
+        }) ? 5u : 7u;
+    const TileCoord door = other == 7
+        ? TileCoord{looped.rooms[7].origin.x + 6,
+                    looped.rooms[7].origin.y + 3}
+        : TileCoord{looped.rooms[5].origin.x + 3,
+                    looped.rooms[5].origin.y + 6};
+    bypass.connections.push_back({other, exit, door});
+    bypass.cells[static_cast<std::size_t>(door.y) * bypass.width + door.x] = 0;
+    CHECK(!validateRoomLevel2D(bypass));
+
+    input.extraConnections = 33;
+    CHECK(!validateRoomAssemblyConfig2D(input));
+}
+
 TEST_CASE(AuthoredContentMarkersHaveStableReachableRoomIdentities) {
     auto input = config();
     input.templates[0].markers = {{"patrol-a", "actor/patrol", {2, 2}}};

@@ -159,6 +159,7 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
         || config.roomColumns == 0 || config.roomColumns > 8
         || config.roomRows == 0 || config.roomRows > 8
         || config.roomColumns * config.roomRows < 3
+        || config.extraConnections > 32
         || config.templates.empty() || config.templates.size() > 16
         || config.floorTileId > 65535 || config.wallTileId > 65535
         || config.gateTileId > 65535
@@ -272,6 +273,10 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
             hashByte(hash, 0);
         }
     }
+    if (config.extraConnections) {
+        hashByte(hash, 0xfc);
+        hashWord(hash, config.extraConnections);
+    }
     return hash;
 }
 
@@ -383,6 +388,22 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
                     authored.cells[index(roomWidth, x, y)];
     }
     std::vector<std::int32_t> parent(roomCount, -1);
+    const auto doorway = [&](std::uint32_t from, std::uint32_t to) {
+        const auto& a = result.rooms[from];
+        const auto& b = result.rooms[to];
+        if (a.grid.x != b.grid.x) {
+            const auto left = a.grid.x < b.grid.x ? from : to;
+            return TileCoord{result.rooms[left].origin.x
+                    + static_cast<std::int32_t>(roomWidth - 1),
+                result.rooms[left].origin.y
+                    + static_cast<std::int32_t>(config.templates.front().eastRow)};
+        }
+        const auto top = a.grid.y < b.grid.y ? from : to;
+        return TileCoord{result.rooms[top].origin.x
+                + static_cast<std::int32_t>(config.templates.front().southCol),
+            result.rooms[top].origin.y
+                + static_cast<std::int32_t>(roomHeight - 1)};
+    };
     std::vector<std::uint8_t> visited(roomCount, 0);
     std::vector<std::uint32_t> stack{0};
     visited[0] = 1;
@@ -400,18 +421,7 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
         parent[to] = static_cast<std::int32_t>(from);
         visited[to] = 1;
         stack.push_back(to);
-        const auto& a = result.rooms[from];
-        const auto& b = result.rooms[to];
-        TileCoord door;
-        if (a.grid.x != b.grid.x) {
-            const auto left = a.grid.x < b.grid.x ? from : to;
-            door = {result.rooms[left].origin.x + static_cast<std::int32_t>(roomWidth - 1),
-                    result.rooms[left].origin.y + static_cast<std::int32_t>(config.templates.front().eastRow)};
-        } else {
-            const auto top = a.grid.y < b.grid.y ? from : to;
-            door = {result.rooms[top].origin.x + static_cast<std::int32_t>(config.templates.front().southCol),
-                    result.rooms[top].origin.y + static_cast<std::int32_t>(roomHeight - 1)};
-        }
+        const auto door = doorway(from, to);
         result.connections.push_back({from, to, door});
         result.cells[index(result.width, static_cast<std::uint32_t>(door.x),
                            static_cast<std::uint32_t>(door.y))] = 0;
@@ -438,6 +448,57 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     }
     result.cells[index(result.width, static_cast<std::uint32_t>(result.gate.x),
                        static_cast<std::uint32_t>(result.gate.y))] = 2;
+    if (config.extraConnections) {
+        // Classify the two sides of the gate in the original tree. A loop may
+        // remain on either side, but must never bridge the locked cut.
+        std::vector<std::uint8_t> exitSide(roomCount, 0);
+        std::vector<std::uint32_t> frontier{roomCount - 1};
+        exitSide.back() = 1;
+        while (!frontier.empty()) {
+            const auto current = frontier.back();
+            frontier.pop_back();
+            for (const auto& edge : result.connections) {
+                if (edge.doorway.x == result.gate.x
+                    && edge.doorway.y == result.gate.y) continue;
+                const auto next = edge.first == current ? edge.second
+                    : edge.second == current ? edge.first : roomCount;
+                if (next < roomCount && !exitSide[next]) {
+                    exitSide[next] = 1;
+                    frontier.push_back(next);
+                }
+            }
+        }
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> candidates;
+        const auto isConnected = [&](std::uint32_t a, std::uint32_t b) {
+            return std::any_of(result.connections.begin(), result.connections.end(),
+                [&](const RoomConnection2D& edge) {
+                    return (edge.first == a && edge.second == b)
+                        || (edge.first == b && edge.second == a);
+                });
+        };
+        for (std::uint32_t room = 0; room + 1 < roomCount; ++room) {
+            const auto x = room % config.roomColumns;
+            if (x + 1 < config.roomColumns
+                && exitSide[room] == exitSide[room + 1]
+                && !isConnected(room, room + 1))
+                candidates.emplace_back(room, room + 1);
+            if (room + config.roomColumns < roomCount
+                && exitSide[room] == exitSide[room + config.roomColumns]
+                && !isConnected(room, room + config.roomColumns))
+                candidates.emplace_back(room, room + config.roomColumns);
+        }
+        for (std::size_t i = candidates.size(); i > 1; --i)
+            std::swap(candidates[i - 1], candidates[nextRandom(random) % i]);
+        const auto count = std::min<std::size_t>(config.extraConnections,
+                                                  candidates.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto [a, b] = candidates[i];
+            const auto door = doorway(a, b);
+            result.connections.push_back({a, b, door});
+            result.cells[index(result.width, static_cast<std::uint32_t>(door.x),
+                               static_cast<std::uint32_t>(door.y))] = 0;
+        }
+    }
     result.startId = result.generationId + "/start";
     result.rewardId = result.generationId + "/reward";
     result.gateId = result.generationId + "/gate";
@@ -492,7 +553,8 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         || level.height < 5 || level.height > 113
         || level.cells.size() != static_cast<std::size_t>(level.width) * level.height
         || level.rooms.size() < 3 || level.rooms.size() > 64
-        || level.connections.size() + 1 != level.rooms.size()
+        || level.connections.size() + 1 < level.rooms.size()
+        || level.connections.size() > 112
         || level.generationId.empty() || level.startId.empty()
         || level.rewardId.empty() || level.gateId.empty() || level.exitId.empty()
         || level.floorTileId > 65535 || level.wallTileId > 65535
@@ -547,6 +609,9 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         || (level.width - 1) % columns != 0
         || (level.height - 1) % rows != 0)
         return fail("room grid does not cover the level");
+    if (level.connections.size()
+        > (columns - 1) * rows + (rows - 1) * columns)
+        return fail("too many room connections");
     const auto strideX = (level.width - 1) / columns;
     const auto strideY = (level.height - 1) / rows;
     if (strideX < 4 || strideX > 14 || strideY < 4 || strideY > 14)
@@ -585,6 +650,8 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         return node;
     };
     bool gateIsConnection = false;
+    std::set<std::pair<std::uint32_t, std::uint32_t>> connectionPairs;
+    std::set<std::pair<std::int32_t, std::int32_t>> doorways;
     for (const auto& edge : level.connections) {
         if (edge.first >= level.rooms.size() || edge.second >= level.rooms.size()
             || edge.first == edge.second || !in(edge.doorway)
@@ -596,6 +663,10 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         if ((dx != 0 && dy != 0) || (dx == 0 && dy == 0)
             || (dx < -1 || dx > 1 || dy < -1 || dy > 1))
             return fail("connection joins nonadjacent rooms");
+        if (!connectionPairs.emplace(std::min(edge.first, edge.second),
+                                     std::max(edge.first, edge.second)).second
+            || !doorways.emplace(edge.doorway.x, edge.doorway.y).second)
+            return fail("duplicate room connection or doorway");
         if ((dx != 0 && (edge.doorway.x != std::max(first.origin.x, second.origin.x)
                 || edge.doorway.y <= first.origin.y
                 || edge.doorway.y >= first.origin.y + static_cast<std::int32_t>(strideY)))
@@ -604,8 +675,7 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
                 || edge.doorway.x >= first.origin.x + static_cast<std::int32_t>(strideX))))
             return fail("connection doorway is outside shared boundary");
         const auto a = root(edge.first), b = root(edge.second);
-        if (a == b) return fail("room graph contains a cycle or duplicate connection");
-        parent[a] = b;
+        if (a != b) parent[a] = b;
         if (edge.doorway.x == level.gate.x && edge.doorway.y == level.gate.y)
             gateIsConnection = true;
     }

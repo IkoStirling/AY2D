@@ -54,6 +54,10 @@ struct RoomAssemblyConfig2D {
     /// Optional row-major room index -> authored template ID. Unlisted rooms
     /// remain seeded selections. The placements enter generation identity.
     std::map<std::uint32_t, std::string> fixedTemplates;
+    /// Add up to this many seeded alternate links without crossing the
+    /// locked gate's cut, so the gate remains mandatory for reaching exit.
+    /// Zero preserves the original tree layout and generation identity.
+    std::uint32_t extraConnections = 0;
 };
 
 /// Capture a room template from an authored Tilemap. Supply id and connector
