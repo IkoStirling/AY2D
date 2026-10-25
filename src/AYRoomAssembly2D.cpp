@@ -785,6 +785,9 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     result.gateId = result.generationId + "/gate";
     result.exitId = result.generationId + "/exit";
     if (!config.portalLinks.empty()) {
+        std::map<std::string_view, const RoomMarker2D*, std::less<>> markerIndex;
+        for (const auto& marker : result.markers)
+            markerIndex.emplace(marker.persistentId, &marker);
         std::vector<std::uint8_t> gateSide(roomCount, 0);
         std::vector<std::uint32_t> frontier{exitRoom};
         gateSide[exitRoom] = 1;
@@ -806,18 +809,12 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
                 + "/marker/" + link.fromMarker;
             const auto toId = result.rooms[link.toRoom].persistentId
                 + "/marker/" + link.toMarker;
-            const auto locate = [&](const std::string& id) {
-                return std::find_if(result.markers.begin(), result.markers.end(),
-                    [&](const RoomMarker2D& marker) {
-                        return marker.persistentId == id;
-                    });
-            };
-            const auto from = locate(fromId), to = locate(toId);
-            if (from == result.markers.end() || to == result.markers.end())
+            const auto from = markerIndex.find(fromId), to = markerIndex.find(toId);
+            if (from == markerIndex.end() || to == markerIndex.end())
                 return {};
             result.portalLinks.push_back({result.generationId + "/portal/" + link.id,
                 link.fromRoom, link.toRoom, fromId, toId,
-                from->cell, to->cell, link.bidirectional,
+                from->second->cell, to->second->cell, link.bidirectional,
                 gateSide[link.fromRoom] != gateSide[link.toRoom]});
         }
     }
@@ -941,6 +938,7 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
     if (level.markers.size() > level.rooms.size() * 32)
         return fail("generated room marker budget exceeded");
     std::set<std::string> markerIds;
+    std::map<std::string_view, const RoomMarker2D*, std::less<>> markerIndex;
     std::set<std::pair<std::int32_t, std::int32_t>> markerCells;
     for (const auto& marker : level.markers) {
         if (marker.room >= level.rooms.size() || !validWorldId(marker.kind)
@@ -961,6 +959,7 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
             || (marker.cell.x == level.reward.x && marker.cell.y == level.reward.y)
             || (marker.cell.x == level.exit.x && marker.cell.y == level.exit.y))
             return fail("room marker overlaps boundary or reserved content");
+        markerIndex.emplace(marker.persistentId, &marker);
     }
     std::vector<std::uint32_t> parent(level.rooms.size());
     for (std::uint32_t i = 0; i < parent.size(); ++i) parent[i] = i;
@@ -1062,19 +1061,15 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
             || link.toRoom >= level.rooms.size())
             return fail("invalid generated room portal identity");
         previousPortal = link.persistentId;
-        const auto resolve = [&](const std::string& id) {
-            return std::find_if(level.markers.begin(), level.markers.end(),
-                [&](const RoomMarker2D& marker) {
-                    return marker.persistentId == id;
-                });
-        };
-        const auto from = resolve(link.fromMarkerId);
-        const auto to = resolve(link.toMarkerId);
-        if (from == level.markers.end() || to == level.markers.end()
-            || from->room != link.fromRoom || to->room != link.toRoom
-            || from->cell.x != link.fromCell.x
-            || from->cell.y != link.fromCell.y
-            || to->cell.x != link.toCell.x || to->cell.y != link.toCell.y)
+        const auto from = markerIndex.find(link.fromMarkerId);
+        const auto to = markerIndex.find(link.toMarkerId);
+        if (from == markerIndex.end() || to == markerIndex.end()
+            || from->second->room != link.fromRoom
+            || to->second->room != link.toRoom
+            || from->second->cell.x != link.fromCell.x
+            || from->second->cell.y != link.fromCell.y
+            || to->second->cell.x != link.toCell.x
+            || to->second->cell.y != link.toCell.y)
             return fail("room portal endpoints do not match markers");
         const auto fromReached = withoutGate[index(level.width,
             static_cast<std::uint32_t>(link.fromCell.x),
