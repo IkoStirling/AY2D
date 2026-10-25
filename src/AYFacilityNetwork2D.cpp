@@ -246,6 +246,15 @@ FacilityError2D FacilityNetwork2D::restore(
     }
 }
 
+void FacilityNetwork2D::swapState(FacilityNetwork2D& other) noexcept {
+    using std::swap;
+    swap(_cols, other._cols);
+    swap(_rows, other._rows);
+    swap(_tick, other._tick);
+    swap(_topologyRevision, other._topologyRevision);
+    _nodes.swap(other._nodes);
+}
+
 std::uint64_t FacilityNetwork2D::checksum() const noexcept {
     std::uint64_t hash = 14695981039346656037ull;
     appendHash(hash, _cols); appendHash(hash, _rows);

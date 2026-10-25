@@ -101,6 +101,8 @@ public:
     [[nodiscard]] FacilitySnapshot2D snapshot() const;
     /// Validate every node before replacing any live state.
     [[nodiscard]] FacilityError2D restore(const FacilitySnapshot2D& state) noexcept;
+    /// Publish a fully staged network without allocation or callbacks.
+    void swapState(FacilityNetwork2D& other) noexcept;
     [[nodiscard]] std::uint64_t checksum() const noexcept;
     [[nodiscard]] std::uint64_t tick() const noexcept { return _tick; }
     [[nodiscard]] std::uint64_t topologyRevision() const noexcept {

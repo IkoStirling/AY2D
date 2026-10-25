@@ -25,6 +25,7 @@ set(SRC_FILES
     src/AYFacilityNetwork2D.cpp        # bounded facility resource bus
     src/AYFacilityTransport2D.cpp      # directed capacity-limited network flow
     src/AYFacilityLogic2D.cpp          # delayed cardinal automation signals
+    src/AYFacilityMatterExchange2D.cpp # atomic matter pump and conduit step
     src/AYTilemap.cpp                    # loadChunkFromSource + chunk-width-mismatch guard
     src/AYInMemoryTilemapChunkSource.cpp # LRU cache + put/get/cancel/evict
     src/AYWorld2D.cpp                    # addTilemap / removeTilemap / swapTilemap + resourceEpoch
