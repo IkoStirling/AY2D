@@ -62,16 +62,23 @@ TEST_CASE(AuthoredFrameCanStartAnotherHitWindowWithinOneAction) {
     ActionStep2D step;
     CHECK(runtime.step(0, {"chain", true}, 0.0f, 0.0f, target, step));
     CHECK_INT_EQ(1u, step.hits.size());
+    CHECK_INT_EQ(0u, step.hitWindow);
     CHECK(runtime.step(1, {}, 0.0f, 0.0f, target, step));
     CHECK(step.hits.empty());
     CHECK(runtime.step(2, {}, 0.0f, 0.0f, target, step));
     CHECK_INT_EQ(1u, step.hits.size());
     CHECK_INT_EQ(1u, step.frame);
+    CHECK_INT_EQ(1u, step.hitWindow);
     const auto saved = runtime.state();
+    auto invalidWindow = saved;
+    invalidWindow.hitWindow = 0;
+    ActionRuntime2D invalid(clips);
+    CHECK_FALSE(invalid.restore(invalidWindow));
     ActionRuntime2D resumed(clips);
     CHECK(resumed.restore(saved));
     CHECK(resumed.step(3, {}, 0.0f, 0.0f, target, step));
     CHECK(step.hits.empty());
+    CHECK_INT_EQ(1u, step.hitWindow);
     CHECK(resumed.step(4, {}, 0.0f, 0.0f, target, step));
     CHECK(step.hits.empty());
 

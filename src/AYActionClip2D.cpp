@@ -236,12 +236,16 @@ bool ActionRuntime2D::restore(const ActionState2D& restored) {
         || (!restored.hitTargets.empty() && restored.hitTargets.front() == 0)) return false;
     if (restored.activeClip == kInvalidActionClip2D) {
         if (restored.frame != 0 || restored.elapsedInFrame != 0
-            || !restored.hitTargets.empty()) return false;
+            || restored.hitWindow != 0 || !restored.hitTargets.empty()) return false;
     } else {
         if (restored.activeClip >= library_->clips.size()) return false;
         const auto& frames = library_->clips[restored.activeClip].frames;
         if (restored.frame >= frames.size()
             || restored.elapsedInFrame > frames[restored.frame].durationTicks) return false;
+        std::uint32_t expectedWindow = 0;
+        for (std::size_t i = 0; i <= restored.frame; ++i)
+            if (frames[i].resetHitsOnEnter) ++expectedWindow;
+        if (restored.hitWindow != expectedWindow) return false;
     }
     if (restored.pendingClip != kInvalidActionClip2D
         && restored.pendingClip >= library_->clips.size()) return false;
@@ -280,10 +284,12 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
                     next.frame = 0;
                     if (next.cycle == UINT64_MAX - 1) return false;
                     ++next.cycle;
+                    next.hitWindow = 0;
                     next.hitTargets.clear();
                 } else {
                     next.activeClip = kInvalidActionClip2D;
                     next.frame = 0;
+                    next.hitWindow = 0;
                     entered = false;
                     next.hitTargets.clear();
                 }
@@ -296,6 +302,7 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
         next.frame = 0;
         next.elapsedInFrame = 0;
         next.facingRight = facingRight;
+        next.hitWindow = 0;
         next.hitTargets.clear();
         next.pendingClip = kInvalidActionClip2D;
         next.pendingFacingRight = true;
@@ -311,6 +318,7 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
             next.activeClip = kInvalidActionClip2D;
             next.frame = 0;
             next.elapsedInFrame = 0;
+            next.hitWindow = 0;
             next.hitTargets.clear();
             next.pendingClip = kInvalidActionClip2D;
             next.pendingFacingRight = true;
@@ -336,11 +344,15 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
     if (next.activeClip != kInvalidActionClip2D) {
         const auto& clip = library_->clips[next.activeClip];
         const auto& frame = clip.frames[next.frame];
-        if (entered && frame.resetHitsOnEnter) next.hitTargets.clear();
+        if (entered && frame.resetHitsOnEnter) {
+            ++next.hitWindow;
+            next.hitTargets.clear();
+        }
         result.active = true;
         result.clip = clip.name;
         result.frame = next.frame;
         result.cycle = next.cycle;
+        result.hitWindow = next.hitWindow;
         result.facingRight = next.facingRight;
         result.invulnerable = frame.invulnerable;
         result.motionX = next.facingRight ? frame.motionX : -frame.motionX;

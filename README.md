@@ -302,6 +302,7 @@ sim.submit(std::move(input));
 ## 固定步 2D 动作片段
 
 `AY2D/ActionClip2D.h` 提供普通固定步动作运行时。每个具名片段可以给每帧配置独立 tick 时长、UV、入帧事件、攻击盒、受击盒、无敌意图和可取消窗口。`ActionRuntime2D::step` 在连续 tick 上推进，接受已解析的目标世界坐标受击盒，默认每轮动作每目标至多命中一次；游戏侧负责伤害、队伍筛选及物理位姿。帧可设置 `resetHitsOnEnter`，在首次进入该帧时清空本轮命中账本，使同一目标在新窗口中再次可命中；该帧后续 tick 仍去重，未设置的相邻帧共享当前窗口。循环片段进入下一轮时也会重新开始账本。输入缓冲和取消使用同一 tick 时钟。调用方可保存/恢复 `ActionState2D`；状态带作者内容指纹，片段内容改变会拒绝恢复，需由游戏迁移。
+`ActionStep2D::hitWindow` 给出本轮从 0 开始的窗口编号；它也存于 `ActionState2D`，恢复时会与当前帧作者数据核对。低层 Combat 同一 attack 要重复命中同一目标时，游戏需选择 `HitScope::Segment` 并把该编号映射至 `HitRequest::segment`，同时为每次命中提供唯一请求 ID。
 每帧还可作者定义 `motionX/motionY` 的本地每 tick 位移意图。固定步先用
 `previewMotion` 读取当前输入对应的位移而不推进状态，再让游戏的物理控制器
 处理移动，最后用实际前后原点调用 `stepSwept` 或多人 `stepActionGroup2D`。

@@ -101,6 +101,9 @@ struct ActionStep2D {
     std::string clip;
     std::uint32_t frame = 0;
     std::uint64_t cycle = 0;
+    /// Zero-based hit window within this action cycle. Map this to a Combat
+    /// segment when a target may be struck by more than one authored window.
+    std::uint32_t hitWindow = 0;
     bool facingRight = true;
     bool invulnerable = false;
     ActionBox2D uv;
@@ -119,6 +122,8 @@ struct ActionState2D {
     std::uint64_t contentFingerprint = 0;
     std::uint64_t nextTick = 0;
     std::uint64_t cycle = 0;
+    /// Zero-based authored hit window in the active action cycle.
+    std::uint32_t hitWindow = 0;
     std::uint32_t activeClip = kInvalidActionClip2D;
     std::uint32_t frame = 0;
     std::uint32_t elapsedInFrame = 0;
