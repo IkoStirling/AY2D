@@ -2483,6 +2483,29 @@ windows, events, hurt tracks or rollback presentation to DetAttack2D.
 
 ### 13.X Future versions (template)
 
+### 13.97 Finite conserved matter grid (2026-10-25)
+
+`MatterGrid2D` owns a finite dense CPU grid (at most 1024 by 1024) with one
+abstract gas mass, liquid mass and signed thermal-energy channel per cell.
+All state and fluxes use integers. Each consecutive tick evaluates right and
+down neighbor pairs from the same old state, gathers deltas, validates
+per-cell bounds and exact global conservation, then swaps in the candidate.
+Gas and sideways liquid use signed difference / 8; liquid in the caller's
+cardinal gravity direction uses available destination capacity / 4. Solids
+block mass exchange but conduct heat. Outer boundaries are closed. On any
+failed step, old cells and tick remain intact. The report identifies unique
+32 by 32 dirty chunks for downstream presentation.
+
+The version-1 snapshot holds dimensions, tick and row-major cells. Restore
+validates the entire snapshot before replacement. `checksum` hashes canonical
+integer fields, dimensions and tick in a fixed byte order; it is a replay
+comparison, not a cryptographic signature. `setCell` is the explicit
+game-controlled source/sink and terrain-change boundary, outside conservation
+of an individual step. A game must decide how existing material is removed or
+moved before making a cell solid. No element mixtures, phase transitions,
+material heat capacities, active-region sleep, streamed worlds, Tilemap bridge,
+network pressure or physical units are encoded here.
+
 ### 13.97 Mutable room cells and dirty regions (2026-10-24)
 
 `editRoomTile2D` accepts only the level's floor, wall or gate tile identity
