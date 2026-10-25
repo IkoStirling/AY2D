@@ -24,7 +24,7 @@ add_executable(AY2D_ActionArena AY2DActionArena.cpp)
 target_link_libraries(AY2D_ActionArena PRIVATE AY2D)
 
 add_executable(AY2D_RoomWalk AY2DRoomWalk.cpp)
-target_link_libraries(AY2D_RoomWalk PRIVATE AY2D)
+target_link_libraries(AY2D_RoomWalk PRIVATE AY2D AY2DEditorCore)
 
 add_executable(AY2D_FacilitySignals AY2DFacilitySignals.cpp)
 target_link_libraries(AY2D_FacilitySignals PRIVATE AY2D)

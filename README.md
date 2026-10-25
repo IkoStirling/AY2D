@@ -345,6 +345,26 @@ sim.submit(std::move(input));
 `extraConnections` 可在锁门两侧各自加入最多 32 条种子确定的额外邻接通道，形成环路但不跨越门槛隔断。默认 0 保留旧布局和身份；非零值进入内容指纹。对外部提供的关卡值再次验证时，会拒绝重复房间身份/位置、非相邻或重复连接、绕门路径和不在共享边界的门口。
 
 现有 Tilemap 编辑器制作的单个房间可通过 `captureRoomTemplateFromTilemap2D` 转为模板：先设置模板 ID 与四边连接口偏移，再指定地面、墙的 Tile ID。第三种 Tile ID、封闭的连接口或不连通的内部均会被拒绝，原模板保持不变。
+`AY2DEditor/RoomAssemblyDocument2D.h` 还提供版本 1 的 UTF-8 JSON 配方往返。每个模板以 `#` 墙、`.` 地面的等宽行书写，配置完整保存连接口、标记、固定房间、权重与出现次数；种子写成十进制字符串，避免 JSON 工具丢失 64 位精度。加载拒绝未知字段、过大文件、无效布局及重复固定位置，并保持调用方原配置。它是内容制作格式，不是运行存档或自动资源加载器；读入后仍需先审计选定种子再发布关卡。
+
+```json
+{
+  "schemaVersion": 1, "worldId": "sample-world", "version": 1,
+  "seed": "12345", "roomColumns": 2, "roomRows": 2,
+  "floorTileId": 0, "wallTileId": 1, "gateTileId": 2,
+  "extraConnections": 0, "fixedTemplates": [{"room": 0, "templateId": "plain"}],
+  "templates": [{
+    "id": "plain",
+    "rows": ["#######", "#.....#", "#.....#", "#.....#",
+             "#.....#", "#.....#", "#######"],
+    "northCol": 3, "eastRow": 3, "southCol": 3, "westRow": 3,
+    "selectionWeight": 1, "minInstances": 0, "maxInstances": 0,
+    "markers": [{"id": "cache", "kind": "object/cache", "cell": [2, 2]}]
+  }]
+}
+```
+可用 `AY2D_RoomWalk --recipe AYRuntime/AY2D/demo/RoomWalk.ayrooms.json`
+在命令行演示中读入该类配方；入口先审计配方内的种子，再开始交互。
 
 模板可附加最多 32 个具名 `markers`，以类型和房间内可达地面格描述通用内容落点。生成结果为每个落点给出世界格坐标、房间索引及稳定 `persistentId`；游戏用它创建敌人、拾取物或交互对象，并自行决定规则和存档状态。模板标记必须有不同的 ID 与格子，且生成格不可占用起点、奖励或出口。修改标记会改变关卡内容身份。`AY2D_RoomWalk` 将未发现的标记显示为 M。
 `RoomMarkerState2D` 记录已消耗标记的稳定 ID；读档先校验其生成身份和 ID。`planRoomMarkerActivation2D` 对当前活动房间与已发布对象求出按 ID 排序的创建、撤销和期望集合。游戏成功完成对象变更后才替换已发布集合；对象自身的状态仍交给世界状态账本。`removeRoomMarker2D` 令已领取物品或已清除对象在房间重新激活时不再出现。

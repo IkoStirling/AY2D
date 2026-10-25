@@ -1,7 +1,10 @@
 #include <AY2D/RoomAssembly2D.h>
 #include <AY2D/TilemapCollisionAdapter.h>
+#include <AY2DEditor/RoomAssemblyDocument2D.h>
 
+#include <array>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <set>
 #include <string>
@@ -50,9 +53,37 @@ int main(int argc, char** argv) {
     config.templates = {room("plain", false), room("cover", true)};
     config.templates[1].selectionWeight = 0; // authored terminal room only
     config.fixedTemplates = {{0, "plain"}, {2, "cover"}};
-    if (argc > 1) {
+    if (argc == 3 && std::string(argv[1]) == "--recipe") {
+        std::ifstream input(argv[2], std::ios::binary | std::ios::ate);
+        if (!input) { std::cerr << "cannot open recipe\n"; return 2; }
+        const std::streamoff length = input.tellg();
+        if (length < 0 || length > 4 * 1024 * 1024) {
+            std::cerr << "recipe exceeds 4 MiB\n";
+            return 2;
+        }
+        input.seekg(0);
+        std::string text(static_cast<std::size_t>(length), '\0');
+        if (!input.read(text.data(), length)) {
+            std::cerr << "cannot read recipe\n";
+            return 2;
+        }
+        std::string error;
+        if (!ayt::ay2d::editor::loadRoomAssemblyDocument2D(text, config, error)) {
+            std::cerr << "invalid recipe: " << error << '\n';
+            return 2;
+        }
+        const std::array<std::uint64_t, 1> seeds{config.seed};
+        const auto audit = auditRoomAssemblySeeds2D(config, seeds);
+        if (!audit.valid) {
+            std::cerr << "recipe seed audit failed: " << audit.diagnostic << '\n';
+            return 2;
+        }
+    } else if (argc == 2) {
         try { config.seed = std::stoull(argv[1]); }
         catch (...) { std::cerr << "invalid seed\n"; return 2; }
+    } else if (argc != 1) {
+        std::cerr << "usage: AY2D_RoomWalk [seed | --recipe path]\n";
+        return 2;
     }
     const auto level = assembleRoomLevel2D(config);
     if (level.usedFallback) std::cout << "fallback: " << level.diagnostic << '\n';

@@ -2639,6 +2639,18 @@ assembly, without constructing fallback content. A bounded explicit seed audit
 reuses the production generator and level validator; its output retains seed
 order, generated identity, per-template counts and failure diagnostics. It is
 a sample of the requested seeds rather than a proof over the full seed space.
+The editor-only schema-1 JSON interchange stores complete recipes as an
+authoring document. Template geometry is row strings of '#' wall and '.'
+floor, so dimensions derive from visible content rather than duplicated
+numeric fields. Seed is a decimal string to preserve all uint64 values.
+Connector offsets, typed markers, fixed slots, weights and occurrence bounds
+round-trip. Parsing rejects unknown keys and caps the UTF-8 document at 4 MiB,
+templates at 16 and fixed placements at 256 before invoking the ordinary
+config validator. Load and save stage a candidate and leave the caller's
+value or output bytes unchanged on failure. This document has no game-state
+records and does not cook or load resources by itself. The RoomWalk example
+can explicitly read a local `.ayrooms.json` file, audit its selected seed,
+and then hand the validated recipe to the ordinary assembler.
 All templates share dimensions and connector offsets. A seeded xorshift64*
 walk builds a spanning tree; only selected seam cells are opened. A gate on
 the edge entering the exit room and a reward on the start-to-exit room path

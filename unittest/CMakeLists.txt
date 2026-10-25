@@ -25,6 +25,7 @@ set(TEST_TARGET AY2D_Tests)
 add_executable(${TEST_TARGET}
     main.cpp
     Test_RoomAssembly2D.cpp
+    Test_RoomAssemblyDocument2D.cpp
     Test_TileEditJournal2D.cpp
     Test_TileMatterTransaction2D.cpp
     Test_MatterGrid2D.cpp

@@ -1,0 +1,207 @@
+#include <AY2DEditor/RoomAssemblyDocument2D.h>
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <cstdint>
+#include <initializer_list>
+#include <stdexcept>
+#include <string_view>
+#include <utility>
+
+namespace ayt::ay2d::editor {
+namespace {
+
+using Json = nlohmann::json;
+
+void knownKeys(const Json& object, std::initializer_list<std::string_view> keys) {
+    if (!object.is_object()) throw std::runtime_error("expected JSON object");
+    for (auto it = object.begin(); it != object.end(); ++it) {
+        if (std::find(keys.begin(), keys.end(), it.key()) == keys.end())
+            throw std::runtime_error("unknown field: " + it.key());
+    }
+}
+
+std::uint32_t smallUnsigned(const Json& value) {
+    if (!value.is_number_unsigned()) throw std::runtime_error("expected unsigned integer");
+    const auto number = value.get<std::uint64_t>();
+    if (number > UINT32_MAX) throw std::runtime_error("integer exceeds 32 bits");
+    return static_cast<std::uint32_t>(number);
+}
+
+std::uint64_t decimalSeed(const Json& value) {
+    if (!value.is_string()) throw std::runtime_error("seed must be decimal string");
+    const auto& digits = value.get_ref<const std::string&>();
+    if (digits.empty() || digits.size() > 20)
+        throw std::runtime_error("invalid seed");
+    std::uint64_t seed = 0;
+    const auto [end, error] = std::from_chars(digits.data(),
+                                             digits.data() + digits.size(), seed);
+    if (error != std::errc{} || end != digits.data() + digits.size())
+        throw std::runtime_error("invalid seed");
+    return seed;
+}
+
+TileCoord cell(const Json& value) {
+    if (!value.is_array() || value.size() != 2)
+        throw std::runtime_error("cell must have two coordinates");
+    const auto x = smallUnsigned(value.at(0));
+    const auto y = smallUnsigned(value.at(1));
+    if (x > 15 || y > 15) throw std::runtime_error("cell outside room bounds");
+    return {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)};
+}
+
+RoomTemplate2D parseTemplate(const Json& value) {
+    knownKeys(value, {"id", "rows", "northCol", "eastRow", "southCol",
+                      "westRow", "markers", "selectionWeight", "minInstances",
+                      "maxInstances"});
+    RoomTemplate2D room;
+    room.id = value.at("id").get<std::string>();
+    const auto& rows = value.at("rows");
+    if (!rows.is_array() || rows.size() < 5 || rows.size() > 15)
+        throw std::runtime_error("room needs 5..15 rows");
+    room.height = static_cast<std::uint32_t>(rows.size());
+    for (const auto& rowValue : rows) {
+        const auto row = rowValue.get<std::string>();
+        if (room.width == 0) room.width = static_cast<std::uint32_t>(row.size());
+        if (row.size() != room.width || room.width < 5 || room.width > 15)
+            throw std::runtime_error("room rows need equal width of 5..15");
+        for (const char c : row) {
+            if (c != '.' && c != '#')
+                throw std::runtime_error("room row uses only '.' and '#'");
+            room.cells.push_back(c == '#' ? 1 : 0);
+        }
+    }
+    room.northCol = smallUnsigned(value.at("northCol"));
+    room.eastRow = smallUnsigned(value.at("eastRow"));
+    room.southCol = smallUnsigned(value.at("southCol"));
+    room.westRow = smallUnsigned(value.at("westRow"));
+    if (value.contains("selectionWeight"))
+        room.selectionWeight = smallUnsigned(value.at("selectionWeight"));
+    if (value.contains("minInstances"))
+        room.minInstances = smallUnsigned(value.at("minInstances"));
+    if (value.contains("maxInstances"))
+        room.maxInstances = smallUnsigned(value.at("maxInstances"));
+    if (value.contains("markers")) {
+        const auto& markers = value.at("markers");
+        if (!markers.is_array() || markers.size() > 32)
+            throw std::runtime_error("invalid markers array");
+        for (const auto& item : markers) {
+            knownKeys(item, {"id", "kind", "cell"});
+            room.markers.push_back({
+                item.at("id").get<std::string>(),
+                item.at("kind").get<std::string>(),
+                cell(item.at("cell"))});
+        }
+    }
+    return room;
+}
+
+Json templateJson(const RoomTemplate2D& room) {
+    Json result = {
+        {"id", room.id}, {"rows", Json::array()},
+        {"northCol", room.northCol}, {"eastRow", room.eastRow},
+        {"southCol", room.southCol}, {"westRow", room.westRow},
+        {"selectionWeight", room.selectionWeight},
+        {"minInstances", room.minInstances}, {"maxInstances", room.maxInstances},
+        {"markers", Json::array()}};
+    for (std::uint32_t y = 0; y < room.height; ++y) {
+        std::string row;
+        row.reserve(room.width);
+        for (std::uint32_t x = 0; x < room.width; ++x)
+            row.push_back(room.cells[static_cast<std::size_t>(y) * room.width + x]
+                ? '#' : '.');
+        result["rows"].push_back(std::move(row));
+    }
+    for (const auto& marker : room.markers) {
+        result["markers"].push_back({
+            {"id", marker.id}, {"kind", marker.kind},
+            {"cell", Json::array({marker.cell.x, marker.cell.y})}});
+    }
+    return result;
+}
+
+} // namespace
+
+bool loadRoomAssemblyDocument2D(const std::string& json,
+                                RoomAssemblyConfig2D& config,
+                                std::string& error) {
+    try {
+        if (json.size() > 4 * 1024 * 1024)
+            throw std::runtime_error("document exceeds 4 MiB");
+        const auto root = Json::parse(json);
+        knownKeys(root, {"schemaVersion", "worldId", "version", "seed",
+                         "roomColumns", "roomRows", "floorTileId", "wallTileId",
+                         "gateTileId", "templates", "fixedTemplates",
+                         "extraConnections"});
+        if (smallUnsigned(root.at("schemaVersion")) != 1)
+            throw std::runtime_error("unsupported schema version");
+        RoomAssemblyConfig2D parsed;
+        parsed.worldId = root.at("worldId").get<std::string>();
+        parsed.version = smallUnsigned(root.at("version"));
+        parsed.seed = decimalSeed(root.at("seed"));
+        parsed.roomColumns = smallUnsigned(root.at("roomColumns"));
+        parsed.roomRows = smallUnsigned(root.at("roomRows"));
+        parsed.floorTileId = smallUnsigned(root.at("floorTileId"));
+        parsed.wallTileId = smallUnsigned(root.at("wallTileId"));
+        parsed.gateTileId = smallUnsigned(root.at("gateTileId"));
+        if (root.contains("extraConnections"))
+            parsed.extraConnections = smallUnsigned(root.at("extraConnections"));
+        const auto& templates = root.at("templates");
+        if (!templates.is_array() || templates.empty() || templates.size() > 16)
+            throw std::runtime_error("invalid templates array");
+        for (const auto& item : templates)
+            parsed.templates.push_back(parseTemplate(item));
+        if (root.contains("fixedTemplates")) {
+            const auto& fixed = root.at("fixedTemplates");
+            if (!fixed.is_array() || fixed.size() > 256)
+                throw std::runtime_error("invalid fixedTemplates array");
+            for (const auto& item : fixed) {
+                knownKeys(item, {"room", "templateId"});
+                const auto slot = smallUnsigned(item.at("room"));
+                const auto templateId = item.at("templateId").get<std::string>();
+                if (!parsed.fixedTemplates.emplace(slot, templateId).second)
+                    throw std::runtime_error("duplicate fixed room slot");
+            }
+        }
+        if (!validateRoomAssemblyConfig2D(parsed, &error)) return false;
+        config = std::move(parsed);
+        error.clear();
+        return true;
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
+bool saveRoomAssemblyDocument2D(const RoomAssemblyConfig2D& config,
+                                std::string& json, std::string& error) {
+    if (!validateRoomAssemblyConfig2D(config, &error)) return false;
+    try {
+        Json root = {
+            {"schemaVersion", 1}, {"worldId", config.worldId},
+            {"version", config.version}, {"seed", std::to_string(config.seed)},
+            {"roomColumns", config.roomColumns}, {"roomRows", config.roomRows},
+            {"floorTileId", config.floorTileId},
+            {"wallTileId", config.wallTileId}, {"gateTileId", config.gateTileId},
+            {"extraConnections", config.extraConnections},
+            {"templates", Json::array()}, {"fixedTemplates", Json::array()}};
+        for (const auto& room : config.templates)
+            root["templates"].push_back(templateJson(room));
+        for (const auto& [slot, templateId] : config.fixedTemplates)
+            root["fixedTemplates"].push_back({
+                {"room", slot}, {"templateId", templateId}});
+        auto encoded = root.dump(2);
+        if (encoded.size() > 4 * 1024 * 1024)
+            throw std::runtime_error("document exceeds 4 MiB");
+        json = std::move(encoded);
+        error.clear();
+        return true;
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
+} // namespace ayt::ay2d::editor

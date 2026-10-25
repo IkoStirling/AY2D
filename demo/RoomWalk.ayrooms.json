@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "worldId": "room-walk",
+  "version": 1,
+  "seed": "12345",
+  "roomColumns": 3,
+  "roomRows": 1,
+  "floorTileId": 0,
+  "wallTileId": 1,
+  "gateTileId": 2,
+  "extraConnections": 0,
+  "fixedTemplates": [
+    {"room": 0, "templateId": "plain"},
+    {"room": 2, "templateId": "cover"}
+  ],
+  "templates": [
+    {
+      "id": "plain",
+      "rows": [
+        "#######",
+        "#.....#",
+        "#.....#",
+        "#.....#",
+        "#.....#",
+        "#.....#",
+        "#######"
+      ],
+      "northCol": 3,
+      "eastRow": 3,
+      "southCol": 3,
+      "westRow": 3,
+      "selectionWeight": 1,
+      "minInstances": 0,
+      "maxInstances": 0,
+      "markers": []
+    },
+    {
+      "id": "cover",
+      "rows": [
+        "#######",
+        "##....#",
+        "#.....#",
+        "#.....#",
+        "#.....#",
+        "#.....#",
+        "#######"
+      ],
+      "northCol": 3,
+      "eastRow": 3,
+      "southCol": 3,
+      "westRow": 3,
+      "selectionWeight": 0,
+      "minInstances": 0,
+      "maxInstances": 0,
+      "markers": [
+        {"id": "stash", "kind": "object/cache", "cell": [2, 2]}
+      ]
+    }
+  ]
+}
