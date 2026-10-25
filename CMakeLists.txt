@@ -21,6 +21,7 @@ set(SRC_FILES
     src/AYActionClip2D.cpp             # fixed-step authored 2D action clips
     src/AYTileEditJournal2D.cpp        # bounded revisioned tile edits
     src/AYMatterGrid2D.cpp             # conservative finite matter field
+    src/AYFacilityNetwork2D.cpp        # bounded facility resource bus
     src/AYTilemap.cpp                    # loadChunkFromSource + chunk-width-mismatch guard
     src/AYInMemoryTilemapChunkSource.cpp # LRU cache + put/get/cancel/evict
     src/AYWorld2D.cpp                    # addTilemap / removeTilemap / swapTilemap + resourceEpoch

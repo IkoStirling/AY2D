@@ -27,6 +27,7 @@ add_executable(${TEST_TARGET}
     Test_RoomAssembly2D.cpp
     Test_TileEditJournal2D.cpp
     Test_MatterGrid2D.cpp
+    Test_FacilityNetwork2D.cpp
     Test_ActionClip2D.cpp
     # Phase 1+ stubs �?these exercise the placeholder public headers
     # shipped in include/AY2D/*.h (design.md §0 Phase 0 exit: 4 placeholder

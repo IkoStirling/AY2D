@@ -2483,6 +2483,27 @@ windows, events, hurt tracks or rollback presentation to DetAttack2D.
 
 ### 13.X Future versions (template)
 
+### 13.98 Bounded facility resource bus (2026-10-25)
+
+`FacilityNetwork2D` stores at most 4096 cell-mounted endpoints in ascending
+stable ID order. A connection exists only for adjacent reciprocal ports with
+the same resource ID. Every successful `upsert` or `erase` that changes the
+connection graph advances topology revision. Each consecutive tick rebuilds
+connected components in deterministic ID order. One component is a shared
+resource bus: previous storage plus this tick's production pays consumer
+demands by descending priority, then ascending ID. Remainder refills storage
+in ID order; excess is explicitly spilled. The conservation identity is
+`storedBefore + generated = delivered + storedAfter + spilled`.
+
+No flow over an edge is simulated; the node's `production` and `demand` are
+abstract integer rates supplied by the game. Topology edits between ticks
+take effect at the next step. Snapshot version 1 holds full sorted nodes,
+dimensions, tick and topology revision; restore validates IDs, cells, ports,
+amounts and dimensions before atomic replacement. No pressure, voltage,
+directional valve, edge capacity, latency or automatically managed building
+Entity is present. The finite graph is independent of Box2D contacts and
+the MatterGrid2D cell solver.
+
 ### 13.97 Finite conserved matter grid (2026-10-25)
 
 `MatterGrid2D` owns a finite dense CPU grid (at most 1024 by 1024) with one
