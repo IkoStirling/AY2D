@@ -96,6 +96,12 @@ std::uint64_t fingerprint(const ActionLibrary2D& library) noexcept {
             for (const auto& hit : frame.hitBoxes) box(hit);
             word(frame.hurtBoxes.size());
             for (const auto& hurt : frame.hurtBoxes) box(hurt);
+            // Keep the original fingerprint for libraries with no motion.
+            if (frame.motionX != 0.0f || frame.motionY != 0.0f) {
+                word(0x6d6f74696f6e3275ull);
+                word(std::bit_cast<std::uint32_t>(frame.motionX));
+                word(std::bit_cast<std::uint32_t>(frame.motionY));
+            }
         }
     }
     return hash;
@@ -117,7 +123,10 @@ bool ActionLibrary2D::valid() const noexcept {
             totalTicks += frame.durationTicks;
             if (frame.durationTicks == 0 || totalTicks > 65535 || !validUv(frame.uv)
                 || frame.enterEvents.size() > 32 || frame.hitBoxes.size() > 32
-                || frame.hurtBoxes.size() > 32) return false;
+                || frame.hurtBoxes.size() > 32
+                || !std::isfinite(frame.motionX) || !std::isfinite(frame.motionY)
+                || std::abs(frame.motionX) > 4096.0f
+                || std::abs(frame.motionY) > 4096.0f) return false;
             for (const auto event : frame.enterEvents) if (event == 0) return false;
             for (const auto& box : frame.hitBoxes) if (!finiteBox(box)) return false;
             for (const auto& box : frame.hurtBoxes) if (!finiteBox(box)) return false;
@@ -260,6 +269,8 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
         result.cycle = next.cycle;
         result.facingRight = next.facingRight;
         result.invulnerable = frame.invulnerable;
+        result.motionX = next.facingRight ? frame.motionX : -frame.motionX;
+        result.motionY = frame.motionY;
         result.uv = frame.uv;
         if (entered) result.enterEvents = frame.enterEvents;
         for (const auto& box : frame.hitBoxes) {
@@ -296,6 +307,16 @@ bool ActionRuntime2D::step(std::uint64_t tick, const ActionInput2D& input,
     ++next.nextTick;
     state_ = std::move(next);
     out = std::move(result);
+    return true;
+}
+
+bool ActionRuntime2D::previewMotion(std::uint64_t tick, const ActionInput2D& input,
+                                    float& motionX, float& motionY) const {
+    auto preview = *this;
+    ActionStep2D result;
+    if (!preview.step(tick, input, 0.0f, 0.0f, {}, result)) return false;
+    motionX = result.motionX;
+    motionY = result.motionY;
     return true;
 }
 

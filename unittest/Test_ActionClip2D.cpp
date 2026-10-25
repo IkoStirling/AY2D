@@ -333,4 +333,57 @@ TEST_CASE(DocumentRoundTripAndInvalidInputAreTransactional) {
     loaded.clips[0].frames[0].durationTicks = 0;
     CHECK(!ayt::ay2d::editor::saveActionClipDocument2D(loaded, json, error));
 }
+
+TEST_CASE(AuthoredMotionPreviewsBeforePhysicsAndUsesActualSweep) {
+    ActionFrame2D dash;
+    dash.durationTicks = 2;
+    dash.motionX = 2.0f;
+    dash.motionY = 0.25f;
+    dash.hitBoxes = {{0.0f, -0.5f, 0.4f, 0.5f}};
+    ActionLibrary2D clips{{ActionClip2D{"dash", {dash}, false}}};
+    CHECK(clips.valid());
+    ActionRuntime2D runtime(clips);
+    float dx = -99.f, dy = -99.f;
+    ActionInput2D input{"dash", true, false};
+    CHECK(runtime.previewMotion(0, input, dx, dy));
+    CHECK(dx == 2.0f && dy == 0.25f);
+    CHECK(runtime.state().nextTick == 0u);
+    const std::vector<ActionTarget2D> targets{{1,
+        {{0.6f, -0.4f, 0.9f, 0.4f}}, true}};
+    ActionStep2D actual;
+    CHECK(runtime.stepSwept(0, input, 0.f, 0.f, 1.f, 0.f, targets, actual));
+    CHECK(actual.motionX == dx && actual.motionY == dy);
+    CHECK_INT_EQ(1u, actual.hits.size());
+    CHECK(runtime.state().nextTick == 1u);
+    dx = -99.f; dy = -99.f;
+    CHECK_FALSE(runtime.previewMotion(0, input, dx, dy));
+    CHECK(dx == -99.f && dy == -99.f);
+
+    ActionRuntime2D left(clips);
+    ActionInput2D leftInput{"dash", false, false};
+    CHECK(left.previewMotion(0, leftInput, dx, dy));
+    CHECK(dx == -2.0f && dy == 0.25f);
+    ActionStep2D leftStep;
+    CHECK(left.step(0, leftInput, -0.5f, 0.f, {}, leftStep));
+    CHECK(leftStep.motionX == dx && leftStep.motionY == dy);
+
+    std::string json, error;
+    CHECK(ayt::ay2d::editor::saveActionClipDocument2D(clips, json, error));
+    CHECK(json.find("motion") != std::string::npos);
+    ActionLibrary2D restored;
+    CHECK(ayt::ay2d::editor::loadActionClipDocument2D(json, restored, error));
+    CHECK(restored.clips[0].frames[0].motionX == 2.0f);
+    CHECK(restored.clips[0].frames[0].motionY == 0.25f);
+    CHECK_FALSE(ayt::ay2d::editor::loadActionClipDocument2D(
+        R"({"version":1,"clips":[{"name":"dash","frames":[{"uv":[0,0,1,1],"ticks":1,"motion":[1]}]}]})",
+        restored, error));
+    CHECK(restored.clips[0].frames[0].motionX == 2.0f);
+
+    auto changed = clips;
+    changed.clips[0].frames[0].motionX = 3.0f;
+    ActionRuntime2D changedRuntime(changed);
+    CHECK_FALSE(changedRuntime.restore(runtime.state()));
+    changed.clips[0].frames[0].motionX = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(changed.valid());
+}
 TEST_SUITE_END

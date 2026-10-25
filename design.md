@@ -2397,6 +2397,14 @@ invulnerability and cancel flags once at construction. Saved state carries
 this fingerprint; restore rejects changed content without mutating runtime
 state. Reset retains the fingerprint. This is a content compatibility guard,
 not a serialized deterministic Session checksum.
+Each frame may also carry finite, bounded local movement per tick. A zero
+track preserves legacy fingerprints; nonzero motion enters the fingerprint.
+`previewMotion` advances a copy for the requested tick/input and returns the
+facing-reflected intent without publishing state. The owner then resolves
+movement with its physics authority and submits the actual path to `stepSwept`
+or `stepActionGroup2D`. The final step still owns action time and hit dedupe;
+motion intent cannot overwrite a collision-resolved pose. Version-1 JSON
+omits zero motion and accepts an optional two-number `motion` frame field.
 
 `ActionRuntime2D` takes one consecutive tick at a time. It advances frame
 boundaries before accepting that tick's input edge, so a newly cancelable

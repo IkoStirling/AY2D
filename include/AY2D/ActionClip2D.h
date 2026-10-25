@@ -24,6 +24,9 @@ struct ActionFrame2D {
     std::vector<ActionBox2D> hurtBoxes;
     bool invulnerable = false;
     bool cancelable = false;
+    /// Desired local-space displacement per tick. The game submits it to its
+    /// movement authority; collision may produce a different actual path.
+    float motionX = 0.0f, motionY = 0.0f;
 };
 
 /// Bounded authored clip. Frame durations, event edges and boxes share the
@@ -77,6 +80,9 @@ struct ActionStep2D {
     std::vector<ActionBox2D> worldHurtBoxes;
     std::vector<std::uint32_t> enterEvents;
     std::vector<ActionHit2D> hits;
+    /// Authored movement intent for this tick, with X reflected by facing.
+    /// This never writes a body or overrides a collision-resolved position.
+    float motionX = 0.0f, motionY = 0.0f;
 };
 
 /// Copyable authority state for explicit save/replay integration. Its content
@@ -120,6 +126,11 @@ public:
                                  float ownerX, float ownerY,
                                  const std::vector<ActionTarget2D>& targets,
                                  ActionStep2D& out);
+    /// Preview this tick's movement intent before physics without advancing
+    /// action state. Call step/stepSwept with the same tick and input after
+    /// resolving movement; failed preview leaves outputs unchanged.
+    [[nodiscard]] bool previewMotion(std::uint64_t tick, const ActionInput2D& input,
+                                     float& motionX, float& motionY) const;
     [[nodiscard]] const ActionState2D& state() const noexcept { return state_; }
     /// Rejects state from another clip library without changing this runtime.
     [[nodiscard]] bool restore(const ActionState2D& state);

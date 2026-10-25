@@ -42,6 +42,13 @@ bool loadActionClipDocument2D(const std::string& json, ActionLibrary2D& library,
                 frame.durationTicks = frameJson.at("ticks").get<std::uint32_t>();
                 frame.invulnerable = frameJson.value("invulnerable", false);
                 frame.cancelable = frameJson.value("cancelable", false);
+                if (frameJson.contains("motion")) {
+                    const auto& motion = frameJson.at("motion");
+                    if (!motion.is_array() || motion.size() != 2)
+                        throw std::runtime_error("motion must have two numbers");
+                    frame.motionX = motion.at(0).get<float>();
+                    frame.motionY = motion.at(1).get<float>();
+                }
                 frame.enterEvents = frameJson.value("events", std::vector<std::uint32_t>{});
                 for (const auto& box : frameJson.value("hitBoxes", Json::array())) {
                     frame.hitBoxes.push_back(parseBox(box));
@@ -79,6 +86,8 @@ bool saveActionClipDocument2D(const ActionLibrary2D& library, std::string& json,
                 {"hitBoxes", Json::array()}, {"hurtBoxes", Json::array()}};
             for (const auto& box : frame.hitBoxes) frameJson["hitBoxes"].push_back(boxJson(box));
             for (const auto& box : frame.hurtBoxes) frameJson["hurtBoxes"].push_back(boxJson(box));
+            if (frame.motionX != 0.0f || frame.motionY != 0.0f)
+                frameJson["motion"] = Json::array({frame.motionX, frame.motionY});
             clipJson["frames"].push_back(std::move(frameJson));
         }
         root["clips"].push_back(std::move(clipJson));
