@@ -55,7 +55,7 @@ TileCoord cell(const Json& value) {
 RoomTemplate2D parseTemplate(const Json& value) {
     knownKeys(value, {"id", "rows", "northCol", "eastRow", "southCol",
                       "westRow", "markers", "selectionWeight", "minInstances",
-                      "maxInstances"});
+                      "maxInstances", "startCell", "rewardCell", "exitCell"});
     RoomTemplate2D room;
     room.id = value.at("id").get<std::string>();
     const auto& rows = value.at("rows");
@@ -77,6 +77,9 @@ RoomTemplate2D parseTemplate(const Json& value) {
     room.eastRow = smallUnsigned(value.at("eastRow"));
     room.southCol = smallUnsigned(value.at("southCol"));
     room.westRow = smallUnsigned(value.at("westRow"));
+    if (value.contains("startCell")) room.startCell = cell(value.at("startCell"));
+    if (value.contains("rewardCell")) room.rewardCell = cell(value.at("rewardCell"));
+    if (value.contains("exitCell")) room.exitCell = cell(value.at("exitCell"));
     if (value.contains("selectionWeight"))
         room.selectionWeight = smallUnsigned(value.at("selectionWeight"));
     if (value.contains("minInstances"))
@@ -119,6 +122,12 @@ Json templateJson(const RoomTemplate2D& room) {
             {"id", marker.id}, {"kind", marker.kind},
             {"cell", Json::array({marker.cell.x, marker.cell.y})}});
     }
+    if (room.startCell)
+        result["startCell"] = Json::array({room.startCell->x, room.startCell->y});
+    if (room.rewardCell)
+        result["rewardCell"] = Json::array({room.rewardCell->x, room.rewardCell->y});
+    if (room.exitCell)
+        result["exitCell"] = Json::array({room.exitCell->x, room.exitCell->y});
     return result;
 }
 

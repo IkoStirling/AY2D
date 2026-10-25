@@ -18,12 +18,16 @@ RoomAssemblyConfig2D recipe() {
     for (std::uint32_t y = 1; y < 6; ++y)
         for (std::uint32_t x = 1; x < 6; ++x)
             room.cells[y * 7 + x] = 0;
+    room.startCell = TileCoord{2, 2};
+    room.rewardCell = TileCoord{4, 2};
+    room.exitCell = TileCoord{4, 4};
     RoomAssemblyConfig2D config;
     config.worldId = "cook-test";
     config.seed = 987654321;
     config.roomColumns = config.roomRows = 2;
     config.templates = {room};
     config.blockedConnections = {{0, 1}};
+    config.requiredConnections = {{1, 3}};
     return config;
 }
 } // namespace
@@ -43,6 +47,10 @@ TEST_CASE(CookedRecipeRoundTripsAndRejectsDamagedEnvelope) {
     CHECK(loaded.worldId == config.worldId);
     CHECK(loaded.seed == config.seed);
     CHECK(loaded.blockedConnections == config.blockedConnections);
+    CHECK(loaded.requiredConnections == config.requiredConnections);
+    CHECK(loaded.templates[0].startCell->x == 2);
+    CHECK(loaded.templates[0].rewardCell->x == 4);
+    CHECK(loaded.templates[0].exitCell->y == 4);
     CHECK(assembleRoomLevel2D(loaded).generationId
         == assembleRoomLevel2D(config).generationId);
 

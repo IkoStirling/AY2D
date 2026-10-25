@@ -31,6 +31,9 @@ RoomAssemblyConfig2D recipe() {
     result.templates[0].selectionWeight = 3;
     result.templates[1].selectionWeight = 1;
     result.templates[1].markers = {{"supply", "object/cache", {2, 2}}};
+    result.templates[0].startCell = TileCoord{2, 2};
+    result.templates[0].rewardCell = TileCoord{4, 2};
+    result.templates[0].exitCell = TileCoord{4, 4};
     result.fixedTemplates[0] = "cache";
     result.blockedConnections = {{0, 1}};
     result.requiredConnections = {{1, 3}};
@@ -68,6 +71,10 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK(loaded.templates[1].cells == original.templates[1].cells);
     CHECK_INT_EQ(1u, loaded.templates[1].markers.size());
     CHECK(loaded.templates[1].markers[0].kind == "object/cache");
+    CHECK(loaded.templates[0].startCell.has_value());
+    CHECK(loaded.templates[0].startCell->x == 2);
+    CHECK(loaded.templates[0].rewardCell->x == 4);
+    CHECK(loaded.templates[0].exitCell->y == 4);
     CHECK(loaded.fixedTemplates == original.fixedTemplates);
     CHECK(loaded.blockedConnections == original.blockedConnections);
     CHECK(loaded.requiredConnections == original.requiredConnections);

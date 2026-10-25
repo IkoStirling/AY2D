@@ -134,6 +134,19 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
             return false;
         }
     }
+    for (const auto* anchor : {&room.startCell, &room.rewardCell,
+                               &room.exitCell}) {
+        if (!anchor->has_value()) continue;
+        const auto p = **anchor;
+        if (p.x <= 0 || p.y <= 0
+            || p.x >= static_cast<std::int32_t>(room.width - 1)
+            || p.y >= static_cast<std::int32_t>(room.height - 1)
+            || !seen[index(room.width, static_cast<std::uint32_t>(p.x),
+                           static_cast<std::uint32_t>(p.y))]) {
+            error = "room role anchor must be on reachable interior floor";
+            return false;
+        }
+    }
     if (room.markers.size() > 32) {
         error = "room marker budget exceeded";
         return false;
@@ -157,6 +170,13 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
             error = "room marker must be on reachable interior floor";
             return false;
         }
+        for (const auto* anchor : {&room.startCell, &room.rewardCell,
+                                   &room.exitCell})
+            if (anchor->has_value() && marker.cell.x == (*anchor)->x
+                && marker.cell.y == (*anchor)->y) {
+                error = "room marker overlaps an authored role anchor";
+                return false;
+            }
     }
     return true;
 }
@@ -330,6 +350,16 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
                 hashWord(hash, static_cast<std::uint32_t>(marker.cell.y));
             }
         }
+        const auto hashAnchor = [&](const std::optional<TileCoord>& anchor,
+                                    std::uint8_t tag) {
+            if (!anchor) return;
+            hashByte(hash, tag);
+            hashWord(hash, static_cast<std::uint32_t>(anchor->x));
+            hashWord(hash, static_cast<std::uint32_t>(anchor->y));
+        };
+        hashAnchor(room.startCell, 0xf9);
+        hashAnchor(room.rewardCell, 0xf8);
+        hashAnchor(room.exitCell, 0xf7);
         if (room.selectionWeight != 1) {
             hashByte(hash, 0xfe);
             hashWord(hash, room.selectionWeight);
@@ -415,6 +445,8 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     }
     std::uint32_t freeRemaining = roomCount
         - static_cast<std::uint32_t>(config.fixedTemplates.size());
+    std::vector<std::array<TileCoord, 3>> roleAnchors;
+    roleAnchors.reserve(roomCount);
     for (std::uint32_t i = 0; i < roomCount; ++i) {
         const auto roll = nextRandom(random);
         auto selection = roll % totalWeight;
@@ -467,6 +499,11 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
             result.generationId + "/room/" + std::to_string(i),
             {static_cast<std::int32_t>(rx), static_cast<std::int32_t>(ry)},
             {static_cast<std::int32_t>(ox), static_cast<std::int32_t>(oy)}});
+        const TileCoord center{static_cast<std::int32_t>(roomWidth / 2),
+                               static_cast<std::int32_t>(roomHeight / 2)};
+        roleAnchors.push_back({authored.startCell.value_or(center),
+                               authored.rewardCell.value_or(center),
+                               authored.exitCell.value_or(center)});
         for (const auto& marker : authored.markers)
             result.markers.push_back({
                 result.rooms.back().persistentId + "/marker/" + marker.id,
@@ -579,13 +616,13 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
         if (at == 0) break;
     }
     std::reverse(path.begin(), path.end());
-    const auto roomCenter = [&](std::uint32_t i) -> TileCoord {
-        return {result.rooms[i].origin.x + static_cast<std::int32_t>(roomWidth / 2),
-                result.rooms[i].origin.y + static_cast<std::int32_t>(roomHeight / 2)};
+    const auto roomAnchor = [&](std::uint32_t i, std::size_t role) -> TileCoord {
+        return {result.rooms[i].origin.x + roleAnchors[i][role].x,
+                result.rooms[i].origin.y + roleAnchors[i][role].y};
     };
-    result.start = roomCenter(0);
-    result.exit = roomCenter(roomCount - 1);
-    result.reward = roomCenter(path[path.size() / 2]);
+    result.start = roomAnchor(0, 0);
+    result.exit = roomAnchor(roomCount - 1, 2);
+    result.reward = roomAnchor(path[path.size() / 2], 1);
     for (const auto& edge : result.connections) {
         if ((edge.first == roomCount - 1 && edge.second == static_cast<std::uint32_t>(parent.back()))
             || (edge.second == roomCount - 1 && edge.first == static_cast<std::uint32_t>(parent.back()))) {

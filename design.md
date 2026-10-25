@@ -2658,6 +2658,13 @@ remaining open seams with the room seed, joins components into one tree, then
 derives the gate path from that tree. Extra loops remain within the gate cut.
 An empty set retains the legacy DFS sequence and identity. Nonempty content
 enters the fingerprint, and schema-1 JSON and AYRM payloads preserve it.
+Each template may also author optional `startCell`, `rewardCell` and `exitCell`
+interior floor positions. The role selected for a generated room uses its
+corresponding cell in world coordinates; absent positions retain the center.
+The same flood fill used for connector validation checks their reachability,
+and authored role positions cannot overlap generic markers. Only present
+fields enter the content fingerprint. Schema-1 JSON omits unset positions,
+so legacy documents, layouts and generation identities remain unchanged.
 The optional AY2DRoomResources static target links the editor decoder to
 AYResource without making the CPU AY2D core depend on ResourceManager.
 The Host registers its loader on the owning thread before concurrent loads.

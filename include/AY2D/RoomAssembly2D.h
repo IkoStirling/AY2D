@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -34,6 +35,10 @@ struct RoomTemplate2D {
     std::uint32_t northCol = 0, eastRow = 0, southCol = 0, westRow = 0;
     /// Up to 32 uniquely named, reachable interior floor anchors.
     std::vector<RoomMarkerTemplate2D> markers;
+    /// Optional reachable interior floor cells for a generated start, reward
+    /// or exit when this template is selected for that role. Unset uses center.
+    /// Authored anchors enter the content identity and cannot host a marker.
+    std::optional<TileCoord> startCell, rewardCell, exitCell;
     /// Integer weight for unpinned seeded selection, 0..1000. Zero means the
     /// template can only appear through fixedTemplates. Default preserves the
     /// original uniform selection and generation identity.

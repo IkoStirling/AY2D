@@ -173,6 +173,34 @@ TEST_CASE(MaximumAuthoredRequiredTreeKeepsEverySeamAndExitGateValid) {
     CHECK_INT_EQ(255u, level.connections.size());
 }
 
+TEST_CASE(AuthoredRoleAnchorsPlaceStartRewardAndExitOnReachableCells) {
+    const auto baseline = config();
+    auto authored = baseline;
+    for (auto& room : authored.templates) {
+        room.startCell = TileCoord{2, 2};
+        room.rewardCell = TileCoord{4, 2};
+        room.exitCell = TileCoord{4, 4};
+    }
+    CHECK(validateRoomAssemblyConfig2D(authored));
+    const auto level = assembleRoomLevel2D(authored);
+    CHECK(!level.usedFallback);
+    CHECK(validateRoomLevel2D(level));
+    CHECK(level.start.x == 2 && level.start.y == 2);
+    CHECK(level.exit.x == 10 && level.exit.y == 10);
+    CHECK(level.reward.x % 6 == 4 && level.reward.y % 6 == 2);
+    CHECK(level.generationId != assembleRoomLevel2D(baseline).generationId);
+
+    auto invalid = authored;
+    invalid.templates[1].startCell = TileCoord{1, 1}; // A wall in cover.
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = authored;
+    invalid.templates[0].markers = {{"anchor", "object/cache", {2, 2}}};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = authored;
+    invalid.templates[0].exitCell = TileCoord{-1, 2};
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+}
+
 TEST_CASE(MaximumRoomGridKeepsTopologyIdentityAndMarkerPlansValid) {
     auto input = config();
     input.roomColumns = input.roomRows = 16;
