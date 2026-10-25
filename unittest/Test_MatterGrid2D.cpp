@@ -205,4 +205,66 @@ TEST_SUITE(MatterGrid2DSuite)
             == MatterError2D::InvalidTick);
     }
 
+    TEST_CASE(BoundaryLedgerMakesRetriesNoOpsAndRestoresWithGrids) {
+        MatterGrid2D first, second;
+        CHECK(first.initialize(1, 1) == MatterError2D::None);
+        CHECK(second.initialize(1, 1) == MatterError2D::None);
+        CHECK(first.setCell({0, 0}, {100, 0, 100, false})
+            == MatterError2D::None);
+        const std::array moves{
+            MatterBoundaryTransfer2D{{0, 0}, {0, 0}, true, 30, 0, 20}};
+        MatterBoundaryLedger2D ledger;
+        auto report = ledger.applyOnce("world/tick0/a-b", "a", "b",
+                                       first, second, moves);
+        CHECK(report.error == MatterError2D::None && !report.replayed);
+        CHECK(report.gasMoved == 30 && report.heatMoved == 20);
+        CHECK(ledger.receiptCount() == 1);
+        const auto firstSaved = first.snapshot(), secondSaved = second.snapshot();
+        const auto saved = ledger.snapshot();
+        report = ledger.applyOnce("world/tick0/a-b", "a", "b",
+                                  first, second, moves);
+        CHECK(report.error == MatterError2D::None && report.replayed);
+        CHECK(report.gasMoved == 0 && report.changedFirst == 0);
+        CHECK(first.snapshot().cells == firstSaved.cells);
+        CHECK(second.snapshot().cells == secondSaved.cells);
+        const std::array changed{
+            MatterBoundaryTransfer2D{{0, 0}, {0, 0}, true, 31, 0, 20}};
+        CHECK(ledger.applyOnce("world/tick0/a-b", "a", "b", first,
+                               second, changed).error == MatterError2D::Invalid);
+        CHECK(ledger.applyOnce("world/tick0/a-b", "b", "a", first,
+                               second, moves).error == MatterError2D::Invalid);
+        const std::array tooMuch{
+            MatterBoundaryTransfer2D{{0, 0}, {0, 0}, true, 71, 0, 0}};
+        CHECK(ledger.applyOnce("failed", "a", "b", first,
+                               second, tooMuch).error == MatterError2D::Capacity);
+        CHECK(ledger.receiptCount() == 1);
+
+        MatterGrid2D loadedFirst, loadedSecond;
+        CHECK(loadedFirst.restore(firstSaved) == MatterError2D::None);
+        CHECK(loadedSecond.restore(secondSaved) == MatterError2D::None);
+        MatterBoundaryLedger2D loadedLedger;
+        CHECK(loadedLedger.restore(saved));
+        CHECK(loadedLedger.applyOnce("world/tick0/a-b", "a", "b",
+                                     loadedFirst, loadedSecond, moves).replayed);
+        CHECK(loadedLedger.applyOnce("world/tick0/a-b", "a", "b",
+                                     loadedFirst, loadedFirst, moves).error
+              == MatterError2D::Invalid);
+        CHECK(loadedFirst.snapshot().cells == firstSaved.cells);
+        auto malformed = saved;
+        malformed.receipts.push_back(saved.receipts.front());
+        CHECK(!loadedLedger.restore(malformed));
+        malformed = saved;
+        malformed.receipts.front().transfers.front().gas
+            = MatterGrid2D::kMaxMass + 1;
+        CHECK(!loadedLedger.restore(malformed));
+        CHECK(loadedLedger.receiptCount() == 1);
+        CHECK(loadedFirst.step(1).error == MatterError2D::None);
+        CHECK(loadedSecond.step(1).error == MatterError2D::None);
+        CHECK(loadedLedger.applyOnce("world/tick0/a-b", "a", "b",
+                                     loadedFirst, loadedSecond, moves).error
+              == MatterError2D::InvalidTick);
+        loadedLedger.forgetBeforeTick(1);
+        CHECK(loadedLedger.receiptCount() == 0);
+    }
+
 TEST_SUITE_END
