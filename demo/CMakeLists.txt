@@ -26,6 +26,12 @@ target_link_libraries(AY2D_ActionArena PRIVATE AY2D)
 add_executable(AY2D_RoomWalk AY2DRoomWalk.cpp)
 target_link_libraries(AY2D_RoomWalk PRIVATE AY2D)
 
+add_executable(AY2D_FacilitySignals AY2DFacilitySignals.cpp)
+target_link_libraries(AY2D_FacilitySignals PRIVATE AY2D)
+if(BUILD_TESTING)
+    add_test(NAME AY2D_FacilitySignalsSmoke COMMAND AY2D_FacilitySignals)
+endif()
+
 set(AY_RESOURCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../AYResource")
 include("${AY_SHADER_ROOT}/cmake/AYBgfx.cmake")
 find_package(nlohmann_json CONFIG REQUIRED)
