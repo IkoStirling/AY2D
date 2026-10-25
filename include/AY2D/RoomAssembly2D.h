@@ -48,7 +48,7 @@ struct RoomAssemblyConfig2D {
     std::string worldId;
     std::uint32_t version = 1;
     std::uint64_t seed = 0;
-    /// 1..8 on each axis, with 3..64 total rooms.
+    /// 1..16 on each axis, with 3..256 total rooms.
     std::uint32_t roomColumns = 2, roomRows = 2;
     std::uint32_t floorTileId = 0, wallTileId = 1, gateTileId = 2;
     std::vector<RoomTemplate2D> templates;

@@ -61,7 +61,7 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
         error = "room selection weight exceeds 1000";
         return false;
     }
-    if (room.minInstances > 64 || room.maxInstances > 64
+    if (room.minInstances > 256 || room.maxInstances > 256
         || (room.maxInstances && room.minInstances > room.maxInstances)) {
         error = "invalid room occurrence bounds";
         return false;
@@ -156,8 +156,8 @@ bool validTemplate(const RoomTemplate2D& room, std::string& error) {
 
 bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
     if (!validWorldId(config.worldId) || config.version != 1
-        || config.roomColumns == 0 || config.roomColumns > 8
-        || config.roomRows == 0 || config.roomRows > 8
+        || config.roomColumns == 0 || config.roomColumns > 16
+        || config.roomRows == 0 || config.roomRows > 16
         || config.roomColumns * config.roomRows < 3
         || config.extraConnections > 32
         || config.templates.empty() || config.templates.size() > 16
@@ -549,12 +549,12 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         if (error) *error = reason;
         return false;
     };
-    if (level.version != 1 || level.width < 5 || level.width > 113
-        || level.height < 5 || level.height > 113
+    if (level.version != 1 || level.width < 5 || level.width > 225
+        || level.height < 5 || level.height > 225
         || level.cells.size() != static_cast<std::size_t>(level.width) * level.height
-        || level.rooms.size() < 3 || level.rooms.size() > 64
+        || level.rooms.size() < 3 || level.rooms.size() > 256
         || level.connections.size() + 1 < level.rooms.size()
-        || level.connections.size() > 112
+        || level.connections.size() > 480
         || level.generationId.empty() || level.startId.empty()
         || level.rewardId.empty() || level.gateId.empty() || level.exitId.empty()
         || level.floorTileId > 65535 || level.wallTileId > 65535
@@ -604,7 +604,7 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
     }
     const auto columns = static_cast<std::uint32_t>(maxGridX + 1);
     const auto rows = static_cast<std::uint32_t>(maxGridY + 1);
-    if (columns == 0 || columns > 8 || rows == 0 || rows > 8
+    if (columns == 0 || columns > 16 || rows == 0 || rows > 16
         || columns * rows != level.rooms.size()
         || (level.width - 1) % columns != 0
         || (level.height - 1) % rows != 0)

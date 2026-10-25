@@ -84,6 +84,58 @@ TEST_CASE(SeededLayoutRebuildsStableRoomsAndRewardGatePath) {
     CHECK(first.startId != first.exitId);
 }
 
+TEST_CASE(MaximumRoomGridKeepsTopologyIdentityAndMarkerPlansValid) {
+    auto input = config();
+    input.roomColumns = input.roomRows = 16;
+    input.seed = 8675309;
+    input.templates[0].minInstances = 96;
+    input.templates[0].maxInstances = 160;
+    input.templates[1].minInstances = 96;
+    input.templates[1].maxInstances = 160;
+    input.templates[0].markers = {{"point", "object/cache", {2, 2}}};
+    input.templates[1].markers = {{"point", "object/cache", {2, 2}}};
+    CHECK(validateRoomAssemblyConfig2D(input));
+    const auto level = assembleRoomLevel2D(input);
+    CHECK_FALSE(level.usedFallback);
+    CHECK(validateRoomLevel2D(level));
+    CHECK_INT_EQ(256u, level.rooms.size());
+    CHECK_INT_EQ(256u, level.markers.size());
+    CHECK_INT_EQ(97u, level.width);
+    CHECK_INT_EQ(97u, level.height);
+    CHECK(assembleRoomLevel2D(input).generationId == level.generationId);
+    RoomLevel2D restored;
+    CHECK(restoreRoomLevel2D(input, level.generationId, restored));
+    RoomMarkerState2D state{level.generationId, {}};
+    const std::array<std::uint32_t, 2> active{0, 255};
+    RoomMarkerActivationPlan2D plan;
+    CHECK(planRoomMarkerActivation2D(restored, state, active, {}, plan));
+    CHECK_INT_EQ(2u, plan.create.size());
+    auto invalid = input;
+    invalid.roomColumns = 17;
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    invalid = input;
+    invalid.templates[0].minInstances = 257;
+    CHECK_FALSE(validateRoomAssemblyConfig2D(invalid));
+    auto wide = input;
+    RoomTemplate2D large;
+    large.id = "large";
+    large.width = large.height = 15;
+    large.northCol = large.eastRow = large.southCol = large.westRow = 7;
+    large.cells.assign(225, 1);
+    for (std::uint32_t y = 1; y < 14; ++y)
+        for (std::uint32_t x = 1; x < 14; ++x)
+            large.cells[y * 15 + x] = 0;
+    large.minInstances = 256;
+    large.maxInstances = 256;
+    wide.templates = {large};
+    CHECK(validateRoomAssemblyConfig2D(wide));
+    const auto maximumCells = assembleRoomLevel2D(wide);
+    CHECK_FALSE(maximumCells.usedFallback);
+    CHECK(validateRoomLevel2D(maximumCells));
+    CHECK_INT_EQ(225u, maximumCells.width);
+    CHECK_INT_EQ(225u, maximumCells.height);
+}
+
 TEST_CASE(OptionalRoomLoopsKeepTheExitGateMandatory) {
     auto input = config();
     input.roomColumns = input.roomRows = 3;

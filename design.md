@@ -2604,7 +2604,7 @@ runtime edits belong to game state and require their own save records.
 `RoomAssembly2D` is an ordinary Tilemap content path. It intentionally does
 not reuse the fixed-point deterministic Level2D authoring format or alter its
 checkpoint/wire profile. The caller supplies version 1, a stable World ID,
-seed, 3–64 grid slots (up to 8 by 8) and 1–16 compatible room templates. Template boundaries
+seed, 3–256 grid slots (up to 16 by 16) and 1–16 compatible room templates. Template boundaries
 remain walls; their four connector approaches must be reachable from center.
 An existing authored Tilemap can be captured into this binary template when
 its floor/wall IDs and connector offsets are explicit; capture is transactional.
