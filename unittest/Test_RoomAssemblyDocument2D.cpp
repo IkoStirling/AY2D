@@ -33,10 +33,13 @@ RoomAssemblyConfig2D recipe() {
     result.templates[1].markers = {{"supply", "object/cache", {2, 2}}};
     result.templates[1].markers[0].properties = {
         {"prefab", "chest/oak"}, {"lootTable", "forest"}};
+    result.templates[0].markers = {{"bridge", "portal", {3, 2}}};
     result.templates[0].startCell = TileCoord{2, 2};
     result.templates[0].rewardCell = TileCoord{4, 2};
     result.templates[0].exitCell = TileCoord{4, 4};
     result.fixedTemplates[0] = "cache";
+    result.fixedTemplates[3] = "plain";
+    result.portalLinks = {{"shortcut", 0, 3, "supply", "bridge", false}};
     result.blockedConnections = {{0, 1}};
     result.requiredConnections = {{1, 3}};
     result.startRoom = 1;
@@ -82,6 +85,9 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK(loaded.templates[0].rewardCell->x == 4);
     CHECK(loaded.templates[0].exitCell->y == 4);
     CHECK(loaded.fixedTemplates == original.fixedTemplates);
+    CHECK_INT_EQ(1u, loaded.portalLinks.size());
+    CHECK(loaded.portalLinks[0].id == "shortcut");
+    CHECK(!loaded.portalLinks[0].bidirectional);
     CHECK(loaded.blockedConnections == original.blockedConnections);
     CHECK(loaded.requiredConnections == original.requiredConnections);
     CHECK(loaded.startRoom == original.startRoom);
@@ -92,6 +98,9 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK(!after.usedFallback);
     CHECK(before.generationId == after.generationId);
     CHECK(before.markers.size() == after.markers.size());
+    CHECK_INT_EQ(1u, before.portalLinks.size());
+    CHECK(before.portalLinks[0].persistentId
+        == after.portalLinks[0].persistentId);
     CHECK(before.markers[0].properties == after.markers[0].properties);
 }
 

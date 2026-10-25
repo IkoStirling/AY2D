@@ -54,6 +54,16 @@ struct RoomTemplate2D {
     std::uint32_t minInstances = 0, maxInstances = 0;
 };
 
+/// A logical transition between authored markers in pinned room slots. The
+/// game supplies transport and portal rendering; this recipe only binds stable
+/// endpoints. Crossing the generated gate cut is reported at assembly time.
+struct RoomPortalTemplate2D {
+    std::string id;
+    std::uint32_t fromRoom = 0, toRoom = 0;
+    std::string fromMarker, toMarker;
+    bool bidirectional = true;
+};
+
 struct RoomAssemblyConfig2D {
     std::string worldId;
     std::uint32_t version = 1;
@@ -69,6 +79,9 @@ struct RoomAssemblyConfig2D {
     /// Optional row-major room index -> authored template ID. Unlisted rooms
     /// remain seeded selections. The placements enter generation identity.
     std::map<std::uint32_t, std::string> fixedTemplates;
+    /// Up to 64 sorted unique IDs. Both endpoint slots must be pinned to
+    /// templates that contain the named marker, so every seed can resolve them.
+    std::vector<RoomPortalTemplate2D> portalLinks;
     /// Optional closed seams between adjacent row-major room slots.
     /// Each pair is (lower slot, higher slot); pairs are sorted and unique.
     /// The remaining room adjacency graph must stay connected. An empty
@@ -114,6 +127,17 @@ struct RoomMarker2D {
     std::map<std::string, std::string> properties;
 };
 
+struct RoomPortalLink2D {
+    std::string persistentId;
+    std::uint32_t fromRoom = 0, toRoom = 0;
+    std::string fromMarkerId, toMarkerId;
+    TileCoord fromCell{}, toCell{};
+    bool bidirectional = true;
+    /// A link crossing the locked gate's physical cut must stay unavailable
+    /// until the game opens that gate, or it would bypass progression.
+    bool requiresGateOpen = false;
+};
+
 /// Rebuild recipe identity is world/version/seed/content fingerprint.
 /// Generated marker IDs can be registered with the game-owned save ledger.
 /// Cells are 0=floor, 1=wall, 2=locked gate; gate is Solid until gameplay
@@ -129,6 +153,8 @@ struct RoomLevel2D {
     std::vector<RoomConnection2D> connections;
     /// Stable generated content anchors; no Entity or gameplay objects are made.
     std::vector<RoomMarker2D> markers;
+    /// Logical links never carve Tilemap cells or count as physical corridors.
+    std::vector<RoomPortalLink2D> portalLinks;
     TileCoord start{}, reward{}, gate{}, exit{};
     std::string startId, rewardId, gateId, exitId;
     bool usedFallback = false;

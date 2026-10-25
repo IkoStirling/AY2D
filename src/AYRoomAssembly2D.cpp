@@ -315,6 +315,41 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
             return false;
         }
     }
+    if (config.portalLinks.size() > 64) {
+        error = "too many room portal links";
+        return false;
+    }
+    std::string_view previousPortal;
+    for (const auto& link : config.portalLinks) {
+        if (!validMarkerId(link.id) || (!previousPortal.empty()
+                && link.id <= previousPortal)
+            || link.fromRoom >= slots || link.toRoom >= slots
+            || !validMarkerId(link.fromMarker)
+            || !validMarkerId(link.toMarker)) {
+            error = "invalid room portal link identity or slots";
+            return false;
+        }
+        previousPortal = link.id;
+        const auto endpointExists = [&](std::uint32_t slot,
+                                        const std::string& markerId) {
+            const auto pinned = config.fixedTemplates.find(slot);
+            if (pinned == config.fixedTemplates.end()) return false;
+            const auto room = std::find_if(config.templates.begin(),
+                config.templates.end(), [&](const RoomTemplate2D& candidate) {
+                    return candidate.id == pinned->second;
+                });
+            return room != config.templates.end()
+                && std::any_of(room->markers.begin(), room->markers.end(),
+                    [&](const RoomMarkerTemplate2D& marker) {
+                        return marker.id == markerId;
+                    });
+        };
+        if (!endpointExists(link.fromRoom, link.fromMarker)
+            || !endpointExists(link.toRoom, link.toMarker)) {
+            error = "room portal endpoints need pinned templates and markers";
+            return false;
+        }
+    }
     const auto roomCount = config.roomColumns * config.roomRows;
     std::vector<std::uint32_t> fixedCounts(config.templates.size(), 0);
     for (const auto& [slot, templateId] : config.fixedTemplates) {
@@ -439,6 +474,21 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
         hashByte(hash, 0xf6);
         hashWord(hash, startRoom);
         hashWord(hash, exitRoom);
+    }
+    if (!config.portalLinks.empty()) {
+        hashByte(hash, 0xf5);
+        hashWord(hash, config.portalLinks.size());
+        for (const auto& link : config.portalLinks) {
+            for (const auto* value : {&link.id, &link.fromMarker,
+                                      &link.toMarker}) {
+                hashWord(hash, value->size());
+                for (const auto c : *value)
+                    hashByte(hash, static_cast<std::uint8_t>(c));
+            }
+            hashWord(hash, link.fromRoom);
+            hashWord(hash, link.toRoom);
+            hashByte(hash, link.bidirectional ? 1 : 0);
+        }
     }
     return hash;
 }
@@ -734,6 +784,43 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
     result.rewardId = result.generationId + "/reward";
     result.gateId = result.generationId + "/gate";
     result.exitId = result.generationId + "/exit";
+    if (!config.portalLinks.empty()) {
+        std::vector<std::uint8_t> gateSide(roomCount, 0);
+        std::vector<std::uint32_t> frontier{exitRoom};
+        gateSide[exitRoom] = 1;
+        for (std::size_t head = 0; head < frontier.size(); ++head) {
+            const auto from = frontier[head];
+            for (const auto& edge : result.connections) {
+                if (edge.doorway.x == result.gate.x
+                    && edge.doorway.y == result.gate.y) continue;
+                const auto to = edge.first == from ? edge.second
+                    : edge.second == from ? edge.first : roomCount;
+                if (to < roomCount && !gateSide[to]) {
+                    gateSide[to] = 1;
+                    frontier.push_back(to);
+                }
+            }
+        }
+        for (const auto& link : config.portalLinks) {
+            const auto fromId = result.rooms[link.fromRoom].persistentId
+                + "/marker/" + link.fromMarker;
+            const auto toId = result.rooms[link.toRoom].persistentId
+                + "/marker/" + link.toMarker;
+            const auto locate = [&](const std::string& id) {
+                return std::find_if(result.markers.begin(), result.markers.end(),
+                    [&](const RoomMarker2D& marker) {
+                        return marker.persistentId == id;
+                    });
+            };
+            const auto from = locate(fromId), to = locate(toId);
+            if (from == result.markers.end() || to == result.markers.end())
+                return {};
+            result.portalLinks.push_back({result.generationId + "/portal/" + link.id,
+                link.fromRoom, link.toRoom, fromId, toId,
+                from->cell, to->cell, link.bidirectional,
+                gateSide[link.fromRoom] != gateSide[link.toRoom]});
+        }
+    }
     return result;
 }
 
@@ -962,6 +1049,41 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
                                   static_cast<std::uint32_t>(next.y));
             if (!withoutGate[at]) { withoutGate[at] = 1; closedFrontier.push(next); }
         }
+    }
+    if (level.portalLinks.size() > 64)
+        return fail("generated room portal budget exceeded");
+    std::string_view previousPortal;
+    for (const auto& link : level.portalLinks) {
+        const auto prefix = level.generationId + "/portal/";
+        if (!link.persistentId.starts_with(prefix)
+            || !validMarkerId(link.persistentId.substr(prefix.size()))
+            || (!previousPortal.empty() && link.persistentId <= previousPortal)
+            || link.fromRoom >= level.rooms.size()
+            || link.toRoom >= level.rooms.size())
+            return fail("invalid generated room portal identity");
+        previousPortal = link.persistentId;
+        const auto resolve = [&](const std::string& id) {
+            return std::find_if(level.markers.begin(), level.markers.end(),
+                [&](const RoomMarker2D& marker) {
+                    return marker.persistentId == id;
+                });
+        };
+        const auto from = resolve(link.fromMarkerId);
+        const auto to = resolve(link.toMarkerId);
+        if (from == level.markers.end() || to == level.markers.end()
+            || from->room != link.fromRoom || to->room != link.toRoom
+            || from->cell.x != link.fromCell.x
+            || from->cell.y != link.fromCell.y
+            || to->cell.x != link.toCell.x || to->cell.y != link.toCell.y)
+            return fail("room portal endpoints do not match markers");
+        const auto fromReached = withoutGate[index(level.width,
+            static_cast<std::uint32_t>(link.fromCell.x),
+            static_cast<std::uint32_t>(link.fromCell.y))] != 0;
+        const auto toReached = withoutGate[index(level.width,
+            static_cast<std::uint32_t>(link.toCell.x),
+            static_cast<std::uint32_t>(link.toCell.y))] != 0;
+        if (link.requiresGateOpen != (fromReached != toReached))
+            return fail("room portal gate requirement does not match layout");
     }
     if (error) error->clear();
     return true;

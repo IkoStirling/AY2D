@@ -382,6 +382,46 @@ TEST_CASE(AuthoredContentMarkersHaveStableReachableRoomIdentities) {
     CHECK(!validateRoomLevel2D(forged));
 }
 
+TEST_CASE(PinnedRoomPortalsExposeLogicalEndpointsAndGateRequirement) {
+    auto input = config();
+    input.templates[0].markers = {{"entry", "portal", {2, 2}},
+                                  {"mirror", "portal", {4, 2}}};
+    input.templates[1].markers = {{"exit", "portal", {2, 2}}};
+    input.fixedTemplates[0] = "plain";
+    input.fixedTemplates[3] = "cover";
+    input.portalLinks = {{"loop-a", 0, 3, "entry", "exit", true},
+                         {"self", 0, 0, "entry", "mirror", false}};
+    CHECK(validateRoomAssemblyConfig2D(input));
+    const auto level = assembleRoomLevel2D(input);
+    CHECK(!level.usedFallback);
+    CHECK(validateRoomLevel2D(level));
+    CHECK_INT_EQ(2u, level.portalLinks.size());
+    const auto& link = level.portalLinks[0];
+    CHECK(link.persistentId == level.generationId + "/portal/loop-a");
+    CHECK(link.fromMarkerId == level.rooms[0].persistentId + "/marker/entry");
+    CHECK(link.toMarkerId == level.rooms[3].persistentId + "/marker/exit");
+    CHECK(link.fromRoom == 0 && link.toRoom == 3);
+    CHECK(link.bidirectional);
+    CHECK(link.requiresGateOpen);
+    CHECK(!level.portalLinks[1].bidirectional);
+    CHECK(!level.portalLinks[1].requiresGateOpen);
+    auto forged = level;
+    forged.portalLinks[0].requiresGateOpen = false;
+    CHECK(!validateRoomLevel2D(forged));
+    forged = level;
+    forged.portalLinks[0].toCell.x++;
+    CHECK(!validateRoomLevel2D(forged));
+    auto invalid = input;
+    invalid.fixedTemplates.erase(3);
+    CHECK(!validateRoomAssemblyConfig2D(invalid));
+    invalid = input;
+    invalid.portalLinks[0].toMarker = "missing";
+    CHECK(!validateRoomAssemblyConfig2D(invalid));
+    invalid = input;
+    invalid.portalLinks.push_back(invalid.portalLinks[0]);
+    CHECK(!validateRoomAssemblyConfig2D(invalid));
+}
+
 TEST_CASE(RoomMarkersPlanActivationAndKeepRemovedAnchorsAcrossReload) {
     auto input = config();
     input.templates[0].markers = {{"content", "object/chest", {2, 2}}};

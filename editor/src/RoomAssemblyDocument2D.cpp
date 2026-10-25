@@ -150,7 +150,8 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
                          "roomColumns", "roomRows", "floorTileId", "wallTileId",
                          "gateTileId", "templates", "fixedTemplates",
                          "extraConnections", "blockedConnections",
-                         "requiredConnections", "startRoom", "exitRoom"});
+                         "requiredConnections", "startRoom", "exitRoom",
+                         "portalLinks"});
         if (smallUnsigned(root.at("schemaVersion")) != 1)
             throw std::runtime_error("unsupported schema version");
         RoomAssemblyConfig2D parsed;
@@ -183,6 +184,22 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
                 const auto templateId = item.at("templateId").get<std::string>();
                 if (!parsed.fixedTemplates.emplace(slot, templateId).second)
                     throw std::runtime_error("duplicate fixed room slot");
+            }
+        }
+        if (root.contains("portalLinks")) {
+            const auto& portals = root.at("portalLinks");
+            if (!portals.is_array() || portals.size() > 64)
+                throw std::runtime_error("invalid portalLinks array");
+            for (const auto& item : portals) {
+                knownKeys(item, {"id", "fromRoom", "fromMarker",
+                                 "toRoom", "toMarker", "bidirectional"});
+                parsed.portalLinks.push_back({
+                    item.at("id").get<std::string>(),
+                    smallUnsigned(item.at("fromRoom")),
+                    smallUnsigned(item.at("toRoom")),
+                    item.at("fromMarker").get<std::string>(),
+                    item.at("toMarker").get<std::string>(),
+                    item.value("bidirectional", true)});
             }
         }
         if (root.contains("blockedConnections")) {
@@ -238,6 +255,16 @@ bool saveRoomAssemblyDocument2D(const RoomAssemblyConfig2D& config,
         for (const auto& [slot, templateId] : config.fixedTemplates)
             root["fixedTemplates"].push_back({
                 {"room", slot}, {"templateId", templateId}});
+        if (!config.portalLinks.empty()) {
+            root["portalLinks"] = Json::array();
+            for (const auto& link : config.portalLinks) {
+                Json item = {{"id", link.id}, {"fromRoom", link.fromRoom},
+                    {"fromMarker", link.fromMarker}, {"toRoom", link.toRoom},
+                    {"toMarker", link.toMarker}};
+                if (!link.bidirectional) item["bidirectional"] = false;
+                root["portalLinks"].push_back(std::move(item));
+            }
+        }
         for (const auto& [a, b] : config.blockedConnections)
             root["blockedConnections"].push_back(Json::array({a, b}));
         for (const auto& [a, b] : config.requiredConnections)
