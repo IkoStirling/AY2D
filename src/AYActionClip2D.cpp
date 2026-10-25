@@ -53,6 +53,48 @@ bool sortedUnique(const std::vector<std::uint64_t>& ids) noexcept {
     return std::adjacent_find(ids.begin(), ids.end(), std::greater_equal<std::uint64_t>()) == ids.end();
 }
 
+bool validPath(const std::vector<ActionPathPoint2D>& path) noexcept {
+    if (path.size() < 2 || path.size() > 33
+        || path.front().t != 0.0f || path.back().t != 1.0f) return false;
+    float previous = -1.0f;
+    for (const auto& point : path) {
+        if (!std::isfinite(point.t) || point.t <= previous
+            || !std::isfinite(point.position.x)
+            || !std::isfinite(point.position.y)) return false;
+        previous = point.t;
+    }
+    return true;
+}
+
+ActionPosition2D positionAt(const std::vector<ActionPathPoint2D>& path,
+                            float time) noexcept {
+    if (time <= 0.0f) return path.front().position;
+    if (time >= 1.0f) return path.back().position;
+    const auto upper = std::upper_bound(path.begin(), path.end(), time,
+        [](float value, const ActionPathPoint2D& point) {
+            return value < point.t;
+        });
+    const auto& end = *upper;
+    const auto& start = *(upper - 1);
+    const double fraction = (static_cast<double>(time) - start.t)
+        / (static_cast<double>(end.t) - start.t);
+    return {static_cast<float>(start.position.x
+                + (static_cast<double>(end.position.x) - start.position.x)
+                    * fraction),
+            static_cast<float>(start.position.y
+                + (static_cast<double>(end.position.y) - start.position.y)
+                    * fraction)};
+}
+
+bool translatedBox(const ActionBox2D& box, double dx, double dy,
+                   ActionBox2D& out) noexcept {
+    out = {static_cast<float>(static_cast<double>(box.minX) + dx),
+           static_cast<float>(static_cast<double>(box.minY) + dy),
+           static_cast<float>(static_cast<double>(box.maxX) + dx),
+           static_cast<float>(static_cast<double>(box.maxY) + dy)};
+    return finiteBox(out);
+}
+
 bool validTargets(const std::vector<ActionTarget2D>& targets) noexcept {
     if (targets.size() > 4096) return false;
     std::uint64_t previousId = 0;
@@ -61,6 +103,8 @@ bool validTargets(const std::vector<ActionTarget2D>& targets) noexcept {
         previousId = target.id;
         if (target.movement && (!std::isfinite(target.movement->x)
             || !std::isfinite(target.movement->y))) return false;
+        if (!target.path.empty()
+            && (target.movement || !validPath(target.path))) return false;
         for (const auto& box : target.worldHurtBoxes) {
             if (!finiteBox(box)) return false;
             if (target.movement) {
@@ -337,42 +381,98 @@ bool ActionRuntime2D::stepSwept(std::uint64_t tick, const ActionInput2D& input,
                                 float ownerX, float ownerY,
                                 const std::vector<ActionTarget2D>& targets,
                                 ActionStep2D& out) {
-    if (!std::isfinite(previousOwnerX) || !std::isfinite(previousOwnerY)
-        || !validTargets(targets)) return false;
+    return stepPath(tick, input,
+        {{0.0f, {previousOwnerX, previousOwnerY}},
+         {1.0f, {ownerX, ownerY}}}, targets, out);
+}
+
+bool ActionRuntime2D::stepPath(std::uint64_t tick, const ActionInput2D& input,
+                               const std::vector<ActionPathPoint2D>& ownerPath,
+                               const std::vector<ActionTarget2D>& targets,
+                               ActionStep2D& out) {
+    if (!validPath(ownerPath) || !validTargets(targets)) return false;
     auto candidate = *this;
     ActionStep2D result;
-    if (!candidate.step(tick, input, ownerX, ownerY, {}, result)) return false;
+    const auto& final = ownerPath.back().position;
+    if (!candidate.step(tick, input, final.x, final.y, {}, result)) return false;
     if (result.active) {
-        const double dx = static_cast<double>(ownerX) - previousOwnerX;
-        const double dy = static_cast<double>(ownerY) - previousOwnerY;
         const auto& frame = library_->clips[candidate.state_.activeClip]
             .frames[candidate.state_.frame];
-        std::vector<ActionBox2D> previousBoxes;
-        previousBoxes.reserve(frame.hitBoxes.size());
-        for (const auto& box : frame.hitBoxes) {
-            const auto transformed = worldBox(box, previousOwnerX, previousOwnerY,
-                                              result.facingRight);
-            if (!finiteBox(transformed)) return false;
-            previousBoxes.push_back(transformed);
-        }
         for (const auto& target : targets) {
             if (!target.eligible || std::binary_search(candidate.state_.hitTargets.begin(),
                                                        candidate.state_.hitTargets.end(), target.id)) continue;
-            for (std::uint32_t hi = 0; hi < previousBoxes.size(); ++hi) {
+            std::vector<float> boundaries;
+            boundaries.reserve(ownerPath.size() + target.path.size());
+            for (const auto& point : ownerPath) boundaries.push_back(point.t);
+            for (const auto& point : target.path) boundaries.push_back(point.t);
+            std::sort(boundaries.begin(), boundaries.end());
+            boundaries.erase(std::unique(boundaries.begin(), boundaries.end()),
+                             boundaries.end());
+            struct Segment {
+                ActionPosition2D ownerStart;
+                double relativeX, relativeY;
+                double targetStartX, targetStartY;
+            };
+            std::vector<Segment> segments;
+            segments.reserve(boundaries.size() - 1);
+            for (std::size_t segment = 1; segment < boundaries.size(); ++segment) {
+                const auto startTime = boundaries[segment - 1];
+                const auto endTime = boundaries[segment];
+                const auto ownerStart = positionAt(ownerPath, startTime);
+                const auto ownerEnd = positionAt(ownerPath, endTime);
+                if (!std::isfinite(ownerStart.x) || !std::isfinite(ownerStart.y)
+                    || !std::isfinite(ownerEnd.x) || !std::isfinite(ownerEnd.y))
+                    return false;
+                double targetStartX = 0.0, targetStartY = 0.0;
+                double targetEndX = 0.0, targetEndY = 0.0;
+                if (!target.path.empty()) {
+                    const auto atStart = positionAt(target.path, startTime);
+                    const auto atEnd = positionAt(target.path, endTime);
+                    if (!std::isfinite(atStart.x) || !std::isfinite(atStart.y)
+                        || !std::isfinite(atEnd.x) || !std::isfinite(atEnd.y))
+                        return false;
+                    const auto& current = target.path.back().position;
+                    targetStartX = static_cast<double>(atStart.x) - current.x;
+                    targetStartY = static_cast<double>(atStart.y) - current.y;
+                    targetEndX = static_cast<double>(atEnd.x) - current.x;
+                    targetEndY = static_cast<double>(atEnd.y) - current.y;
+                } else if (target.movement) {
+                    targetStartX = static_cast<double>(target.movement->x)
+                        * (startTime - 1.0f);
+                    targetStartY = static_cast<double>(target.movement->y)
+                        * (startTime - 1.0f);
+                    targetEndX = static_cast<double>(target.movement->x)
+                        * (endTime - 1.0f);
+                    targetEndY = static_cast<double>(target.movement->y)
+                        * (endTime - 1.0f);
+                }
+                segments.push_back({ownerStart,
+                    static_cast<double>(ownerEnd.x) - ownerStart.x
+                        - (targetEndX - targetStartX),
+                    static_cast<double>(ownerEnd.y) - ownerStart.y
+                        - (targetEndY - targetStartY),
+                    targetStartX, targetStartY});
+            }
+            for (std::uint32_t hi = 0; hi < frame.hitBoxes.size(); ++hi) {
                 bool hit = false;
                 for (const auto& hurt : target.worldHurtBoxes) {
-                    const double targetDx = target.movement ? target.movement->x : 0.0;
-                    const double targetDy = target.movement ? target.movement->y : 0.0;
-                    const ActionBox2D previousHurt{
-                        static_cast<float>(static_cast<double>(hurt.minX) - targetDx),
-                        static_cast<float>(static_cast<double>(hurt.minY) - targetDy),
-                        static_cast<float>(static_cast<double>(hurt.maxX) - targetDx),
-                        static_cast<float>(static_cast<double>(hurt.maxY) - targetDy)};
-                    if (sweptOverlaps(previousBoxes[hi], dx - targetDx,
-                                      dy - targetDy, previousHurt)) {
-                        hit = true;
-                        break;
+                    for (const auto& segment : segments) {
+                        const auto source = worldBox(frame.hitBoxes[hi],
+                            segment.ownerStart.x, segment.ownerStart.y,
+                            result.facingRight);
+                        if (!finiteBox(source)) return false;
+                        ActionBox2D targetAtStart;
+                        if (!translatedBox(hurt, segment.targetStartX,
+                                           segment.targetStartY,
+                                           targetAtStart)) return false;
+                        if (sweptOverlaps(source, segment.relativeX,
+                                          segment.relativeY,
+                                          targetAtStart)) {
+                            hit = true;
+                            break;
+                        }
                     }
+                    if (hit) break;
                 }
                 if (hit) {
                     if (candidate.state_.hitTargets.size() >= 4096) return false;
@@ -403,6 +503,10 @@ bool stepActionGroup2D(std::uint64_t tick,
         if (actor.previousPosition
             && (!std::isfinite(actor.previousPosition->x)
                 || !std::isfinite(actor.previousPosition->y))) return false;
+        if (!actor.path.empty()
+            && (actor.previousPosition || !validPath(actor.path)
+                || actor.path.back().position.x != actor.x
+                || actor.path.back().position.y != actor.y)) return false;
         for (std::size_t j = 0; j < i; ++j)
             if (actors[j].runtime == actor.runtime) return false;
         previous = actor.id;
@@ -427,7 +531,7 @@ bool stepActionGroup2D(std::uint64_t tick,
             const bool eligible = preview[j].active && !preview[j].invulnerable
                 && (!canHit || canHit(actors[i].id, actors[j].id));
             std::optional<ActionPosition2D> movement;
-            if (actors[j].previousPosition) {
+            if (actors[j].path.empty() && actors[j].previousPosition) {
                 movement = ActionPosition2D{
                     static_cast<float>(static_cast<double>(actors[j].x)
                         - actors[j].previousPosition->x),
@@ -435,18 +539,25 @@ bool stepActionGroup2D(std::uint64_t tick,
                         - actors[j].previousPosition->y)};
             }
             targets.push_back({actors[j].id, preview[j].worldHurtBoxes,
-                               eligible, movement});
+                               eligible, movement, actors[j].path});
         }
         const auto& actor = actors[i];
         const bool movingTarget = std::any_of(targets.begin(), targets.end(),
-            [](const ActionTarget2D& target) { return target.movement.has_value(); });
-        const bool ok = actor.previousPosition || movingTarget
-            ? proposed[i].stepSwept(tick, actor.input,
-                actor.previousPosition ? actor.previousPosition->x : actor.x,
-                actor.previousPosition ? actor.previousPosition->y : actor.y,
-                actor.x, actor.y, targets, results[i])
-            : proposed[i].step(tick, actor.input, actor.x, actor.y,
-                               targets, results[i]);
+            [](const ActionTarget2D& target) {
+                return target.movement.has_value() || !target.path.empty();
+            });
+        const std::vector<ActionPathPoint2D> straight{
+            {0.0f, actor.previousPosition.value_or(
+                ActionPosition2D{actor.x, actor.y})},
+            {1.0f, {actor.x, actor.y}}};
+        const bool ok = !actor.path.empty()
+            ? proposed[i].stepPath(tick, actor.input, actor.path,
+                                   targets, results[i])
+            : actor.previousPosition || movingTarget
+                ? proposed[i].stepPath(tick, actor.input, straight,
+                                       targets, results[i])
+                : proposed[i].step(tick, actor.input, actor.x, actor.y,
+                                   targets, results[i]);
         if (!ok) return false;
     }
     for (std::size_t i = 0; i < actors.size(); ++i)

@@ -298,6 +298,94 @@ TEST_CASE(SweptHitRejectsInvalidPathWithoutPublishing) {
     CHECK(result.clip == "unchanged");
 }
 
+TEST_CASE(PiecewiseHitFollowsResolvedCornerAndMovingTarget) {
+    ActionFrame2D strike;
+    strike.durationTicks = 2;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"corner", {strike}, false}}};
+    const std::vector<ActionPathPoint2D> corner{
+        {0.0f, {0.0f, 0.0f}},
+        {0.5f, {8.0f, 0.0f}},
+        {1.0f, {8.0f, 8.0f}}};
+    ActionRuntime2D curved(clips), diagonal(clips);
+    ActionStep2D result;
+    const std::vector<ActionTarget2D> atCorner{
+        {7, {{4.0f, 0.0f, 5.0f, 1.0f}}, true}};
+    CHECK(curved.stepPath(0, {"corner", true}, corner, atCorner, result));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(7u, result.hits.front().target);
+    CHECK(result.worldHitBoxes.front().minX == 8.0f);
+    CHECK(diagonal.stepSwept(0, {"corner", true},
+          0.0f, 0.0f, 8.0f, 8.0f, atCorner, result));
+    CHECK(result.hits.empty());
+
+    ActionRuntime2D stationary(clips);
+    const std::vector<ActionTarget2D> turningTarget{
+        {9, {{4.0f, 4.0f, 5.0f, 5.0f}}, true, {},
+            {{0.0f, {-4.0f, 4.0f}},
+             {0.5f, {0.0f, 0.0f}},
+             {1.0f, {4.0f, 4.0f}}}}};
+    CHECK(stationary.stepPath(0, {"corner", true},
+          {{0.0f, {0.0f, 0.0f}}, {1.0f, {0.0f, 0.0f}}},
+          turningTarget, result));
+    CHECK_INT_EQ(1u, result.hits.size());
+    CHECK_INT_EQ(9u, result.hits.front().target);
+}
+
+TEST_CASE(PiecewisePathValidationPreservesActionAndGroupState) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    strike.hurtBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true}}};
+    ActionRuntime2D attacker(clips), defender(clips);
+    ActionStep2D result;
+    result.clip = "unchanged";
+    CHECK(!attacker.stepPath(0, {"strike", true},
+          {{0.0f, {0.0f, 0.0f}}, {0.5f, {1.0f, 0.0f}},
+           {0.5f, {2.0f, 0.0f}}, {1.0f, {3.0f, 0.0f}}}, {}, result));
+    CHECK_INT_EQ(0u, attacker.state().nextTick);
+    CHECK(result.clip == "unchanged");
+    std::vector<ActionActor2D> actors{
+        {1, &attacker, {"strike", true}, 3.0f, 0.0f, {},
+            {{0.0f, {0.0f, 0.0f}}, {1.0f, {3.0f, 0.0f}}}},
+        {2, &defender, {"strike", true}, 2.5f, 0.0f}};
+    std::vector<ActionStep2D> group;
+    CHECK(stepActionGroup2D(0, actors, group));
+    CHECK_INT_EQ(1u, group[0].hits.size());
+    const auto before = group;
+    actors[0].path.back().position.x = 4.0f;
+    CHECK(!stepActionGroup2D(1, actors, group));
+    CHECK_INT_EQ(1u, attacker.state().nextTick);
+    CHECK_INT_EQ(1u, defender.state().nextTick);
+    CHECK_INT_EQ(before[0].hits.size(), group[0].hits.size());
+}
+
+TEST_CASE(GroupUsesActualCornerPathInsteadOfDiagonalShortcut) {
+    ActionFrame2D strike;
+    strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionFrame2D idle;
+    idle.hurtBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};
+    ActionLibrary2D clips{{{"strike", {strike}, true},
+                           {"idle", {idle}, true}}};
+    ActionRuntime2D attacker(clips), target(clips);
+    std::vector<ActionActor2D> actors{
+        {1, &attacker, {"strike", true}, 8.0f, 8.0f, {},
+            {{0.0f, {0.0f, 0.0f}}, {0.5f, {8.0f, 0.0f}},
+             {1.0f, {8.0f, 8.0f}}}},
+        {2, &target, {"idle", true}, 4.0f, 0.0f}};
+    std::vector<ActionStep2D> result;
+    CHECK(stepActionGroup2D(0, actors, result));
+    CHECK_INT_EQ(1u, result[0].hits.size());
+    CHECK_INT_EQ(2u, result[0].hits.front().target);
+    ActionRuntime2D diagonal(clips), diagonalTarget(clips);
+    actors[0].runtime = &diagonal;
+    actors[1].runtime = &diagonalTarget;
+    actors[0].path.clear();
+    actors[0].previousPosition = {0.0f, 0.0f};
+    CHECK(stepActionGroup2D(0, actors, result));
+    CHECK(result[0].hits.empty());
+}
+
 TEST_CASE(GroupSweepsOnlyActorsWithPreviousPosition) {
     ActionFrame2D strike;
     strike.hitBoxes = {{0.0f, 0.0f, 1.0f, 1.0f}};

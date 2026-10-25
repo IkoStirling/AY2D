@@ -2480,8 +2480,9 @@ Each frame may also carry finite, bounded local movement per tick. A zero
 track preserves legacy fingerprints; nonzero motion enters the fingerprint.
 `previewMotion` advances a copy for the requested tick/input and returns the
 facing-reflected intent without publishing state. The owner then resolves
-movement with its physics authority and submits the actual path to `stepSwept`
-or `stepActionGroup2D`. The final step still owns action time and hit dedupe;
+movement with its physics authority and submits the actual straight path to
+`stepSwept`, a piecewise path to `stepPath`, or a multi-actor path to
+`stepActionGroup2D`. The final step still owns action time and hit dedupe;
 motion intent cannot overwrite a collision-resolved pose. Version-1 JSON
 omits zero motion and accepts an optional two-number `motion` frame field.
 
@@ -2512,10 +2513,13 @@ stationary), and target current hurt boxes translate back by its resolved
 current-minus-previous movement. The active frame, shape and facing are
 resolved at the current tick and held fixed across that translation.
 The sweep uses per-axis entry/exit intervals rather than the broad union of
-endpoint boxes, and preserves one hit per target per cycle. Geometry errors
-leave the staged group and public output unchanged. Curved paths, changing
-hurt-box shape/facing within the tick and obstacle occlusion remain outside
-this adapter.
+endpoint boxes, and preserves one hit per target per cycle. `stepPath` accepts
+2..33 time-stamped actual origins per actor/target. The runtime merges their
+independent breakpoints and tests linear relative motion on each subinterval;
+group stepping forwards each actor's path and rejects conflicting previous
+position input. Geometry errors leave the staged group and public output
+unchanged. Changing hurt-box shape/facing within the tick and obstacle
+occlusion remain outside this adapter.
 Only after all staged steps succeed does the group publish every runtime and
 output. This makes same-tick trades and dodges independent of actor iteration
 order, and invalid input leaves the whole group unchanged. The group does not

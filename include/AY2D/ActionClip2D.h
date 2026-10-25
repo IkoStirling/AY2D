@@ -49,6 +49,13 @@ inline constexpr std::uint32_t kInvalidActionClip2D = UINT32_MAX;
 
 struct ActionPosition2D { float x = 0.0f, y = 0.0f; };
 
+/// Collision-resolved origin at a normalized time within one fixed tick.
+/// A path has 2..33 points, starts at t=0, ends at t=1 and strictly advances.
+struct ActionPathPoint2D {
+    float t = 0.0f;
+    ActionPosition2D position;
+};
+
 struct ActionTarget2D {
     std::uint64_t id = 0;
     std::vector<ActionBox2D> worldHurtBoxes;
@@ -56,6 +63,9 @@ struct ActionTarget2D {
     /// Optional resolved current-minus-previous translation for this tick.
     /// A swept hit treats the current hurt-box shape/facing as fixed along it.
     std::optional<ActionPosition2D> movement;
+    /// Optional piecewise current-tick origin. The final point corresponds
+    /// to worldHurtBoxes. Do not also supply movement.
+    std::vector<ActionPathPoint2D> path;
 };
 
 /// A request is a one-tick edge. An empty name submits no new request.
@@ -132,6 +142,14 @@ public:
                                  float ownerX, float ownerY,
                                  const std::vector<ActionTarget2D>& targets,
                                  ActionStep2D& out);
+    /// Sweep current-frame boxes over collision-resolved piecewise paths.
+    /// Target paths may have different breakpoints; their positions are
+    /// interpolated at each union boundary. Fixed shape/facing applies for
+    /// this tick. Invalid geometry leaves state and out unchanged.
+    [[nodiscard]] bool stepPath(std::uint64_t tick, const ActionInput2D& input,
+                                const std::vector<ActionPathPoint2D>& ownerPath,
+                                const std::vector<ActionTarget2D>& targets,
+                                ActionStep2D& out);
     /// Preview this tick's movement intent before physics without advancing
     /// action state. Call step/stepSwept with the same tick and input after
     /// resolving movement; failed preview leaves outputs unchanged.
@@ -160,6 +178,9 @@ struct ActionActor2D {
     /// Optional previous origin for same-tick relative swept hits. Hurt boxes
     /// use this tick's current shape/facing along the linear translation.
     std::optional<ActionPosition2D> previousPosition;
+    /// Optional actual current-tick path; final origin must equal x/y.
+    /// Do not combine with previousPosition.
+    std::vector<ActionPathPoint2D> path;
 };
 
 /// Advance 1..64 actors against the hurt boxes and invulnerability windows
