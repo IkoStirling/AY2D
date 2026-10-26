@@ -47,6 +47,11 @@ replaces the live pose; tracking input may subsequently overwrite parameters.
 defaults, then interpolates each scalar with double intermediates to avoid
 overflow for large finite authored ranges. The caller owns the transition
 clock; invalid names or weights leave the previous live pose untouched.
+Preset selection owns a separate parameter baseline. Direct setParameters and
+tracking samples affect only live values; expired tracking channels return to
+the current baseline. resetParameters clears both baseline and live values to
+authored defaults. Applying or blending a preset replaces both complete vectors,
+so the Host should ingest current tracking after an expression switch.
 It rejects
 unknown keys, oversized documents, malformed bindings and
 absolute/traversal texture paths, then atomically loads the validated rig.

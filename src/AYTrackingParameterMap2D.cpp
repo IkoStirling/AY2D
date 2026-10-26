@@ -112,7 +112,7 @@ bool TrackingParameterMap2D::expire(std::uint64_t nowNs,
             nowNs - _lastAcceptedNs[i] < _timeoutNs) continue;
         const auto& binding = _bindings[i];
         defaults.push_back({binding.parameter,
-            rig.parameter(binding.parameter).defaultValue});
+            rig.parameterBaselineValue(binding.parameter)});
         nextAccepted[i] = 0;
     }
     if (defaults.empty()) return false;

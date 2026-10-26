@@ -38,7 +38,8 @@ public:
                    std::vector<TrackingBinding2D> bindings,
                    std::uint64_t timeoutNs);
     bool ingest(const TrackingFrame2D& frame, ParametricSpriteRig2D& rig);
-    /// Restore only bindings whose last accepted sample reached the timeout.
+    /// Restore only bindings whose last accepted sample reached the timeout
+    /// to the rig's current preset baseline (authored default without preset).
     /// Return true if at least one parameter was reset.
     bool expire(std::uint64_t nowNs, ParametricSpriteRig2D& rig);
     void reset() noexcept {

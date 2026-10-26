@@ -113,10 +113,12 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
     std::vector<float> values;
     values.reserve(parameters.size());
     for (const auto& p : parameters) values.push_back(p.defaultValue);
+    std::vector<float> baseline = values;
     _parameters = std::move(parameters);
     _layers = std::move(layers);
     _presets = std::move(presets);
     _parentIndices = std::move(parents);
+    _baselineValues = std::move(baseline);
     _values = std::move(values);
     return true;
 }
@@ -163,6 +165,8 @@ bool ParametricSpriteRig2D::blendPresets(const std::string& from,
                 (1.0 - double(weight)) * double(candidate[i]) +
                 double(weight) * double(_parameters[i].defaultValue));
     }
+    std::vector<float> baseline = candidate;
+    _baselineValues.swap(baseline);
     _values.swap(candidate);
     return true;
 }
@@ -185,7 +189,7 @@ bool ParametricSpriteRig2D::setParameters(
 
 void ParametricSpriteRig2D::resetParameters() noexcept {
     for (std::size_t i = 0; i < _values.size(); ++i)
-        _values[i] = _parameters[i].defaultValue;
+        _values[i] = _baselineValues[i] = _parameters[i].defaultValue;
 }
 
 bool ParametricSpriteRig2D::evaluate(

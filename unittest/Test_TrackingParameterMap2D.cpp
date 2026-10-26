@@ -79,4 +79,27 @@ TEST_CASE(rejects_bad_frame_without_advancing_clock_or_pose) {
     CHECK(other.load({{"different", 0, 0, 1}}, {layer}));
     CHECK_FALSE(mapping.ingest({13, {{"hand.grip", 1, 1}}}, other));
 }
+TEST_CASE(tracking_dropout_restores_current_expression_baseline) {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D layer;
+    layer.name="face"; layer.texturePath="face.png";
+    CHECK(rig.load({{"mouth",0,0,1}}, {layer},
+                   {{"smile",{{0,0.8f}}}}));
+    TrackingParameterMap2D mapping;
+    CHECK(mapping.configure(rig,{{"face.mouth",0,0,1,0,1,0,0}},100));
+    CHECK(rig.applyPreset("smile"));
+    CHECK(std::abs(rig.parameterBaselineValue(0)-0.8f)<0.0001f);
+    CHECK(mapping.ingest({1'000,{{"face.mouth",0.2f,1}}},rig));
+    CHECK(std::abs(rig.parameterValue(0)-0.2f)<0.0001f);
+    CHECK(mapping.expire(1'100,rig));
+    CHECK(std::abs(rig.parameterValue(0)-0.8f)<0.0001f);
+    CHECK(rig.blendPresets("","smile",0.5f));
+    CHECK(std::abs(rig.parameterBaselineValue(0)-0.4f)<0.0001f);
+    CHECK(mapping.ingest({1'200,{{"face.mouth",0.1f,1}}},rig));
+    CHECK(mapping.expire(1'300,rig));
+    CHECK(std::abs(rig.parameterValue(0)-0.4f)<0.0001f);
+    rig.resetParameters();
+    CHECK(std::abs(rig.parameterBaselineValue(0))<0.0001f);
+    CHECK(std::abs(rig.parameterValue(0))<0.0001f);
+}
 TEST_SUITE_END

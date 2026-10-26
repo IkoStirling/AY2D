@@ -74,7 +74,8 @@ public:
     bool load(std::vector<PuppetParameter2D> parameters,
               std::vector<PuppetLayer2D> layers,
               std::vector<PuppetPreset2D> presets = {});
-    /// Apply one batch atomically. Values outside the authored range clamp.
+    /// Apply one live override batch atomically. Values outside the authored
+    /// range clamp; the current preset baseline is not changed.
     bool setParameters(std::span<const PuppetParameterValue2D> values);
     /// Replace the full live pose with a named preset; unknown names preserve it.
     bool applyPreset(const std::string& name);
@@ -82,6 +83,7 @@ public:
     /// Weight must be finite in [0, 1]; failure preserves the live pose.
     bool blendPresets(const std::string& from, const std::string& to,
                       float weight);
+    /// Clear the preset baseline and live overrides to authored defaults.
     void resetParameters() noexcept;
     /// Evaluate into a candidate vector; invalid arithmetic preserves out.
     bool evaluate(std::vector<PuppetLayerPose2D>& out) const;
@@ -96,6 +98,10 @@ public:
     /// hierarchy; evaluated poses remain local to each authored parent.
     std::int32_t layerParentIndex(std::size_t i) const { return _parentIndices.at(i); }
     float parameterValue(std::size_t i) const { return _values.at(i); }
+    /// Baseline selected by reset/applyPreset/blendPresets, before live writes.
+    float parameterBaselineValue(std::size_t i) const {
+        return _baselineValues.at(i);
+    }
 
 private:
     std::vector<PuppetParameter2D> _parameters;
@@ -103,6 +109,7 @@ private:
     std::vector<PuppetPreset2D> _presets;
     std::vector<std::int32_t> _parentIndices;
     std::vector<float> _values;
+    std::vector<float> _baselineValues;
 };
 
 } // namespace ayt::ay2d
