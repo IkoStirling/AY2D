@@ -30,19 +30,26 @@ struct TrackingBinding2D {
 
 /// Maps ordered capture frames to one rig's authored parameter ranges.
 /// Owner-thread only. Missing or low-confidence channels retain their current
-/// value; expire() returns tracked parameters to defaults after a gap.
+/// value until that individual channel expires. An unrelated live channel does
+/// not keep a lost face/hand parameter latched indefinitely.
 class TrackingParameterMap2D {
 public:
     bool configure(const ParametricSpriteRig2D& rig,
                    std::vector<TrackingBinding2D> bindings,
                    std::uint64_t timeoutNs);
     bool ingest(const TrackingFrame2D& frame, ParametricSpriteRig2D& rig);
+    /// Restore only bindings whose last accepted sample reached the timeout.
+    /// Return true if at least one parameter was reset.
     bool expire(std::uint64_t nowNs, ParametricSpriteRig2D& rig);
-    void reset() noexcept { _lastTimestampNs = 0; }
+    void reset() noexcept {
+        _lastTimestampNs = 0;
+        for (auto& stamp : _lastAcceptedNs) stamp = 0;
+    }
     std::uint64_t lastTimestampNs() const noexcept { return _lastTimestampNs; }
 private:
     std::vector<TrackingBinding2D> _bindings;
     std::vector<std::string> _parameterNames;
+    std::vector<std::uint64_t> _lastAcceptedNs; // One stamp per binding.
     std::size_t _parameterCount = 0;
     std::uint64_t _timeoutNs = 0;
     std::uint64_t _lastTimestampNs = 0;

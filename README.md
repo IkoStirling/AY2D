@@ -23,6 +23,8 @@ token 含瓦片修订、物质 tick 与完整校验和，过期命令拒绝。�
 
 `TrackingParameterMap2D` 接受宿主捕获器提交的时间戳通道帧，可将面部、手部或身体通道映射到角色参数，并按置信度过滤、平滑和超时回默认姿态。可选 `AY2DEditorCore` 的 `ParametricSpriteDocument2D` 严格读写版本 1 JSON 作者文件，纹理路径限项目相对路径；直播运行时只依赖 CPU rig 和现有 Sprite 渲染路径。引擎当前不提供摄像头关键点推理或顶点网格变形。完整范围见 `AYDocs/PARAMETRIC-2D-AVATAR-FOUNDATION.md`。
 
+每个绑定独立记录最后一次合格采样；一个手部通道持续更新时，丢失的面部通道仍会按自己的超时恢复默认值。恢复后的首帧直接采用新样本，再按该通道的采样间隔平滑。
+
 独立桌面程序可只挂载 `frame-sequence/CMakeLists.txt` 并链接 header-only
 `AY2DFrameSequence`，使用 `AY2D/FrameTimeline2D.h`。`configure` 接收逐帧毫秒时长与
 循环标志，`sample` 按调用方微秒时钟返回帧、循环编号及结束标志；单次播放保持末帧，

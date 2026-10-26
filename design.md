@@ -15,7 +15,10 @@ handles, camera capture or persistence.
 `TrackingParameterMap2D` accepts monotonic timestamped, backend-neutral
 channels. The mapping checks rig parameter identity, channel uniqueness,
 finite values and confidence; optional exponential smoothing uses elapsed
-capture time, and `expire` returns mapped parameters to defaults after a gap.
+time since each binding's last accepted sample. `expire` resets only bindings
+whose own samples timed out, so a live hand channel cannot keep a lost face
+parameter latched. Rejected frames do not advance any binding clock; an
+expired binding's next accepted sample starts without a stale smoothing tail.
 The host remains responsible for camera permissions and landmark inference.
 
 The optional editor core reads and writes strict `AliyatPuppet2D` version-1

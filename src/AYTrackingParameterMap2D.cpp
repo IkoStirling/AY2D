@@ -43,6 +43,7 @@ bool TrackingParameterMap2D::configure(
     _parameterNames.reserve(_parameterCount);
     for (std::size_t i = 0; i < _parameterCount; ++i)
         _parameterNames.push_back(rig.parameter(i).name);
+    _lastAcceptedNs.assign(_bindings.size(), 0);
     _timeoutNs = timeoutNs;
     _lastTimestampNs = 0;
     return true;
@@ -65,30 +66,34 @@ bool TrackingParameterMap2D::ingest(const TrackingFrame2D& frame,
     }
     std::vector<PuppetParameterValue2D> changes;
     changes.reserve(_bindings.size());
-    const float deltaSeconds = _lastTimestampNs
-        ? static_cast<float>(frame.timestampNs - _lastTimestampNs) * 1.0e-9f
-        : 0.0f;
-    for (const auto& binding : _bindings) {
+    auto nextAccepted = _lastAcceptedNs;
+    for (std::size_t i = 0; i < _bindings.size(); ++i) {
+        const auto& binding = _bindings[i];
         const auto sample = std::find_if(frame.channels.begin(),
             frame.channels.end(), [&](const auto& channel) {
                 return channel.name == binding.source;
             });
         if (sample == frame.channels.end() ||
             sample->confidence < binding.minimumConfidence) continue;
+        const float deltaSeconds = _lastAcceptedNs[i]
+            ? static_cast<float>(frame.timestampNs - _lastAcceptedNs[i]) * 1.0e-9f
+            : 0.0f;
         const float input = std::clamp(sample->value,
             binding.inputMinimum, binding.inputMaximum);
         const float unit = (input - binding.inputMinimum) /
             (binding.inputMaximum - binding.inputMinimum);
         const float target = binding.outputMinimum + unit *
             (binding.outputMaximum - binding.outputMinimum);
-        const float alpha = !_lastTimestampNs || binding.smoothingSeconds == 0
+        const float alpha = !_lastAcceptedNs[i] || binding.smoothingSeconds == 0
             ? 1.0f
             : 1.0f - std::exp(-deltaSeconds / binding.smoothingSeconds);
         const float current = rig.parameterValue(binding.parameter);
         changes.push_back({binding.parameter,
             current + alpha * (target - current)});
+        nextAccepted[i] = frame.timestampNs;
     }
     if (!rig.setParameters(changes)) return false;
+    _lastAcceptedNs.swap(nextAccepted);
     _lastTimestampNs = frame.timestampNs;
     return true;
 }
@@ -96,17 +101,23 @@ bool TrackingParameterMap2D::ingest(const TrackingFrame2D& frame,
 bool TrackingParameterMap2D::expire(std::uint64_t nowNs,
                                     ParametricSpriteRig2D& rig) {
     if (_bindings.empty() || rig.parameterCount() != _parameterCount ||
-        !_lastTimestampNs || nowNs < _lastTimestampNs ||
-        nowNs - _lastTimestampNs < _timeoutNs) return false;
+        !_lastTimestampNs || nowNs < _lastTimestampNs) return false;
     for (std::size_t i = 0; i < _parameterCount; ++i)
         if (_parameterNames[i] != rig.parameter(i).name) return false;
     std::vector<PuppetParameterValue2D> defaults;
     defaults.reserve(_bindings.size());
-    for (const auto& binding : _bindings)
+    auto nextAccepted = _lastAcceptedNs;
+    for (std::size_t i = 0; i < _bindings.size(); ++i) {
+        if (!_lastAcceptedNs[i] ||
+            nowNs - _lastAcceptedNs[i] < _timeoutNs) continue;
+        const auto& binding = _bindings[i];
         defaults.push_back({binding.parameter,
             rig.parameter(binding.parameter).defaultValue});
+        nextAccepted[i] = 0;
+    }
+    if (defaults.empty()) return false;
     if (!rig.setParameters(defaults)) return false;
-    _lastTimestampNs = 0;
+    _lastAcceptedNs.swap(nextAccepted);
     return true;
 }
 

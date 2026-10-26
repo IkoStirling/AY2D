@@ -28,9 +28,32 @@ TEST_CASE(capture_mapping_confidence_smoothing_and_timeout) {
     CHECK(rig.parameterValue(0) < 0.37f && rig.parameterValue(0) > 0.36f);
     CHECK(mapping.ingest({1'150'000'000, {{"face.mouth", 100, 0.4f}}}, rig));
     CHECK(rig.parameterValue(0) < 0.37f && rig.parameterValue(0) > 0.36f);
-    CHECK_FALSE(mapping.expire(1'300'000'000, rig));
-    CHECK(mapping.expire(1'350'000'000, rig));
+    CHECK_FALSE(mapping.expire(1'299'000'000, rig));
+    CHECK(mapping.expire(1'300'000'000, rig));
     CHECK(std::abs(rig.parameterValue(0)) < 0.0001f);
+    CHECK_FALSE(mapping.expire(1'350'000'000, rig));
+}
+TEST_CASE(independent_channel_dropout_does_not_reset_live_tracking) {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D layer;
+    layer.name = "face"; layer.texturePath = "face.png";
+    CHECK(rig.load({{"mouth", 0, 0, 1}, {"brow", 0, 0, 1}}, {layer}));
+    TrackingParameterMap2D mapping;
+    CHECK(mapping.configure(rig, {
+        {"face.mouth", 0, 0, 1, 0, 1, 0.5f, 0},
+        {"face.brow", 1, 0, 1, 0, 1, 0.5f, 0}}, 200'000'000));
+    CHECK(mapping.ingest({1'000'000'000, {{"face.mouth", 1, 1}}}, rig));
+    CHECK(mapping.ingest({1'150'000'000, {{"face.brow", 0.8f, 1}}}, rig));
+    CHECK(mapping.expire(1'200'000'000, rig));
+    CHECK(std::abs(rig.parameterValue(0)) < 0.0001f);
+    CHECK(std::abs(rig.parameterValue(1) - 0.8f) < 0.0001f);
+    CHECK_FALSE(mapping.expire(1'250'000'000, rig));
+    CHECK(mapping.ingest({1'300'000'000,
+        {{"face.mouth", 0.6f, 1}, {"face.brow", 0.7f, 1}}}, rig));
+    CHECK(std::abs(rig.parameterValue(0) - 0.6f) < 0.0001f);
+    CHECK(mapping.expire(1'500'000'000, rig));
+    CHECK(std::abs(rig.parameterValue(0)) < 0.0001f);
+    CHECK(std::abs(rig.parameterValue(1)) < 0.0001f);
 }
 TEST_CASE(rejects_bad_frame_without_advancing_clock_or_pose) {
     auto rig = rigWithMouth();
