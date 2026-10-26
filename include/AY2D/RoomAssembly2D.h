@@ -242,6 +242,17 @@ struct RoomMarkerActivationPlan2D {
     std::uint32_t sourceRoom, bool gateOpen,
     std::vector<RoomPortalTransition2D>& out);
 
+/// Distance-filtered outgoing links for a view planner. Distance is measured
+/// in world units from the observer to each source marker cell center; zero
+/// includes an observer exactly at the center. This is a radial budget only:
+/// callers own occlusion, recursive views and their own rendering limits.
+/// Failure leaves out unchanged.
+[[nodiscard]] bool listNearbyRoomPortals2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& markerState,
+    std::uint32_t sourceRoom, bool gateOpen, RoomPortalPoint2D observer,
+    float cellWidth, float cellHeight, float maxRenderDistance,
+    std::vector<RoomPortalTransition2D>& out);
+
 /// Construct one rigid transform between portal marker cell centers. Cell
 /// dimensions are positive world units. The caller chooses a quarter-turn
 /// orientation for this traversal and uses the returned transform everywhere;

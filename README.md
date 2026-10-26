@@ -395,6 +395,7 @@ sim.submit(std::move(input));
 若标记可被移除，实际穿越使用 `resolveActiveRoomPortal2D` 并传入生成身份匹配的 `RoomMarkerState2D`；入口或出口标记已消耗时拒绝穿越。无状态版本仍可用于静态拓扑预览。
 `listActiveRoomPortals2D` 为指定房间列出相同方向、锁门与标记消耗约束下的所有可用出边，供导航、空间查询或视图规划复用。它只生成连接结果，不启动资源加载或递归渲染。
 `makeRoomPortalTransform2D` 可把已解析的入口/出口格中心变成同一个世界空间刚体变换。调用方给出格子世界尺寸和 0～3 次顺时针直角旋转；角色位置用 `mapRoomPortalPoint2D`，速度、视线等方向用 `mapRoomPortalVector2D`。反向穿越须使用逆旋转，且移动、查询和门内视图必须共享同一次解析得到的变换；何时触发传送仍由游戏判断。
+`listNearbyRoomPortals2D` 在同一活动入口集合上按观察点到源标记格中心的世界距离过滤，提供可选的门内视图距离上限。它不做遮挡判断，也不安排递归渲染。
 `RoomMarkerState2D` 记录已消耗标记的稳定 ID；读档先校验其生成身份和 ID。`planRoomMarkerActivation2D` 对当前活动房间与已发布对象求出按 ID 排序的创建、撤销和期望集合。游戏成功完成对象变更后才替换已发布集合；对象自身的状态仍交给世界状态账本。`removeRoomMarker2D` 令已领取物品或已清除对象在房间重新激活时不再出现。
 `saveRoomMarkerStateDocument2D` / `loadRoomMarkerStateDocument2D` 提供独立的版本 1 JSON 消耗记录，读写前与重建的关卡身份及标记 ID 核对；错误不会覆盖原状态或输出。它只保存消耗 ID，对象属性、生命和库存仍随游戏的世界存档保存。
 

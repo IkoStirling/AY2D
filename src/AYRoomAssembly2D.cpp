@@ -1349,6 +1349,38 @@ bool listActiveRoomPortals2D(const RoomLevel2D& level,
     return true;
 }
 
+bool listNearbyRoomPortals2D(const RoomLevel2D& level,
+                             const RoomMarkerState2D& markerState,
+                             std::uint32_t sourceRoom, bool gateOpen,
+                             RoomPortalPoint2D observer, float cellWidth,
+                             float cellHeight, float maxRenderDistance,
+                             std::vector<RoomPortalTransition2D>& out) {
+    if (!std::isfinite(observer.x) || !std::isfinite(observer.y)
+        || !std::isfinite(cellWidth) || !std::isfinite(cellHeight)
+        || cellWidth <= 0.0f || cellHeight <= 0.0f
+        || !std::isfinite(maxRenderDistance) || maxRenderDistance < 0.0f)
+        return false;
+    std::vector<RoomPortalTransition2D> active;
+    if (!listActiveRoomPortals2D(level, markerState, sourceRoom,
+                                  gateOpen, active)) return false;
+    std::vector<RoomPortalTransition2D> candidate;
+    candidate.reserve(active.size());
+    const double limitSquared = static_cast<double>(maxRenderDistance)
+        * maxRenderDistance;
+    for (auto& portal : active) {
+        const double centerX = (static_cast<double>(portal.sourceCell.x) + 0.5)
+            * cellWidth;
+        const double centerY = (static_cast<double>(portal.sourceCell.y) + 0.5)
+            * cellHeight;
+        const double dx = centerX - observer.x;
+        const double dy = centerY - observer.y;
+        if (dx * dx + dy * dy <= limitSquared)
+            candidate.push_back(std::move(portal));
+    }
+    out = std::move(candidate);
+    return true;
+}
+
 bool makeRoomPortalTransform2D(const RoomPortalTransition2D& transition,
                                float cellWidth, float cellHeight,
                                std::uint32_t clockwiseQuarterTurns,

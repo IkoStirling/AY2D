@@ -514,6 +514,38 @@ TEST_CASE(RoomPortalTransformKeepsOffsetAndDirectionAcrossBothEndpoints) {
     CHECK(restored.x == 7.0f && restored.y == 8.0f);
 }
 
+TEST_CASE(RoomPortalViewRangeFiltersOnlySourceAnchors) {
+    auto input = config();
+    input.templates[0].markers = {{"entry", "portal", {2, 2}},
+                                  {"mirror", "portal", {4, 2}}};
+    input.templates[1].markers = {{"exit", "portal", {2, 2}}};
+    input.fixedTemplates[0] = "plain";
+    input.fixedTemplates[3] = "cover";
+    input.portalLinks = {{"across", 0, 3, "entry", "exit", true},
+                         {"mirror", 0, 0, "mirror", "entry", false}};
+    const auto level = assembleRoomLevel2D(input);
+    CHECK_FALSE(level.usedFallback);
+    RoomMarkerState2D state{level.generationId, {}};
+    const auto& nearAnchor = level.portalLinks[0].fromCell;
+    const RoomPortalPoint2D observer{nearAnchor.x + 0.5f,
+                                      nearAnchor.y + 0.5f};
+    std::vector<RoomPortalTransition2D> views;
+    CHECK(listNearbyRoomPortals2D(level, state, 0, true, observer,
+        1.0f, 1.0f, 0.0f, views));
+    CHECK_INT_EQ(1u, views.size());
+    CHECK(views[0].portalId == level.portalLinks[0].persistentId);
+    CHECK(listNearbyRoomPortals2D(level, state, 0, true, observer,
+        1.0f, 1.0f, 2.0f, views));
+    CHECK_INT_EQ(2u, views.size());
+    CHECK(listNearbyRoomPortals2D(level, state, 0, false, observer,
+        1.0f, 1.0f, 2.0f, views));
+    CHECK_INT_EQ(1u, views.size());
+    CHECK(views[0].portalId == level.portalLinks[1].persistentId);
+    CHECK(!listNearbyRoomPortals2D(level, state, 0, true, observer,
+        1.0f, 1.0f, -1.0f, views));
+    CHECK_INT_EQ(1u, views.size());
+}
+
 TEST_CASE(RoomMarkersPlanActivationAndKeepRemovedAnchorsAcrossReload) {
     auto input = config();
     input.templates[0].markers = {{"content", "object/chest", {2, 2}}};
