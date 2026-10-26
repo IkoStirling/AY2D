@@ -59,7 +59,7 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
             const auto* cell=matter.cell(port.cell);
             std::uint32_t slot=0;
             while(slot<matter.speciesCount() && matter.speciesIdAt(slot)!=port.speciesId) ++slot;
-            if (!port.nodeId || !port.maxPerTick ||
+            if (!port.nodeId ||
                 port.maxPerTick>MatterGrid2D::kMaxMass ||
                 slot==matter.speciesCount() ||
                 port.channel>MatterFacilityChannel2D::Liquid ||

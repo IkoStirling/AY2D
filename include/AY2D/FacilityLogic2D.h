@@ -78,6 +78,8 @@ public:
     /// Validate schema, cells, ports and identities before replacing live state.
     [[nodiscard]] FacilityLogicError2D restore(
         const FacilityLogicSnapshot2D& state) noexcept;
+    /// Publish an already validated candidate without allocation or callbacks.
+    void swapState(FacilityLogicNetwork2D& other) noexcept;
     [[nodiscard]] std::uint64_t checksum() const noexcept;
     [[nodiscard]] std::uint64_t tick() const noexcept { return tick_; }
     [[nodiscard]] std::uint64_t topologyRevision() const noexcept {

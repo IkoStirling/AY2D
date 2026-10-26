@@ -215,6 +215,14 @@ FacilityLogicError2D FacilityLogicNetwork2D::restore(
     }
 }
 
+void FacilityLogicNetwork2D::swapState(FacilityLogicNetwork2D& other) noexcept {
+    std::swap(cols_, other.cols_);
+    std::swap(rows_, other.rows_);
+    std::swap(tick_, other.tick_);
+    std::swap(topologyRevision_, other.topologyRevision_);
+    nodes_.swap(other.nodes_);
+}
+
 std::uint64_t FacilityLogicNetwork2D::checksum() const noexcept {
     auto value = kOffset;
     hash64(value, cols_); hash64(value, rows_);

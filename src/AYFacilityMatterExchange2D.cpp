@@ -46,8 +46,7 @@ MatterFacilityResult2D exchangeMatterFacility2D(
             const auto& port = ports[i];
             const auto* node = facility.node(port.nodeId);
             const auto* cell = matter.cell(port.cell);
-            if (!port.nodeId || !port.maxPerTick
-                || port.maxPerTick > MatterGrid2D::kMaxMass
+            if (!port.nodeId || port.maxPerTick > MatterGrid2D::kMaxMass
                 || port.channel > MatterFacilityChannel2D::Liquid
                 || port.direction > MatterFacilityDirection2D::Outlet
                 || (i && port.nodeId == ports[i - 1].nodeId)
