@@ -6405,3 +6405,15 @@ boundaries; binary-search sampling is independent of display refresh frequency.
 A failed replacement leaves the previous table intact. The owner freezes elapsed
 time for pause and owns transition rules. This timeline does not emit events or
 change the authoritative action runtime. Focused evidence: FrameSequenceTests.
+
+## Room recipe project cooking and one-hop query (2026-10-26)
+
+The optional editor-side `RoomAssemblyConverter2D` audits the authored seed,
+encodes the checked AYRM envelope and preserves the asset-root-relative path
+with an `.rmb` suffix. ProjectBuild uses the v1 importer discriminator, checks
+source content again before execution, verifies the cached output identity and
+payload, and registers the cooked type for CookShip. The CPU runtime remains
+independent of the importer. `raycastRoomPortal2D` revalidates a prepared step
+against current gate/marker/residency/version state and executes exactly one
+target `ITileCollisionQuery` ray. It leaves output unchanged on rejection; the
+host owns further hops and rendering recursion.

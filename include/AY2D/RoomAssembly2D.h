@@ -1,6 +1,7 @@
 #pragma once
 
 #include <AY2D/TileCoord.h>
+#include <AY2D/TileCollision.h>
 #include <AY2D/TileRect.h>
 #include <AY2D/TileEditJournal2D.h>
 #include <AY2D/Tilemap.h>
@@ -185,6 +186,12 @@ struct RoomPortalView2D {
     RoomPortalPoint2D apertureMin{}, apertureMax{};
 };
 
+struct RoomPortalRaycast2D {
+    RoomPortalPose2D ray;
+    RaycastHit2D hit;
+    std::string portalId;
+};
+
 /// Rebuild recipe identity is world/version/seed/content fingerprint.
 /// Generated marker IDs can be registered with the game-owned save ledger.
 /// Cells are 0=floor, 1=wall, 2=locked gate; gate is Solid until gameplay
@@ -327,6 +334,18 @@ struct RoomMarkerActivationPlan2D {
     RoomPortalPoint2D cameraPosition, RoomPortalPoint2D cameraDirection,
     float cellWidth, float cellHeight, float maxRenderDistance,
     RoomPortalView2D& out);
+
+/// Revalidate an explicit single hop and run the ray against the caller's
+/// published destination collision surface. The same content version must
+/// describe that surface; false leaves out unchanged. The caller chooses
+/// whether to request another hop and owns cycle/recursion limits.
+[[nodiscard]] bool raycastRoomPortal2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& markerState,
+    bool gateOpen, bool destinationResident,
+    std::uint64_t destinationContentVersion, const RoomPortalStep2D& step,
+    const ITileCollisionQuery& destinationQuery, RoomPortalPoint2D origin,
+    RoomPortalPoint2D direction, float maxDistance, CollisionFlags mask,
+    RoomPortalRaycast2D& out);
 
 /// One explicit seed's generated content inspection. Template counts follow
 /// the order of RoomAssemblyConfig2D::templates.

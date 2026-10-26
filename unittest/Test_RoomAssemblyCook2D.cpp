@@ -1,7 +1,12 @@
 #include <AY2DEditor/RoomAssemblyCook2D.h>
+#include <AY2DEditor/RoomAssemblyConverter2D.h>
+#include <AY2DEditor/RoomAssemblyDocument2D.h>
 #include <AYTest.h>
 
+#include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -93,6 +98,50 @@ TEST_CASE(CookedRecipeRoundTripsAndRejectsDamagedEnvelope) {
     CHECK(!encodeRoomAssemblyCooked2D(invalid, unchanged, error));
     CHECK_INT_EQ(3u, unchanged.size());
     CHECK_INT_EQ(7u, unchanged.front());
+}
+
+TEST_CASE(ProjectImporterCooksOneAuditedRecipeWithStableIdentity) {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() /
+        ("ay-room-import-" + std::to_string(
+            std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto sourceRoot = root / "source";
+    const auto outputRoot = root / "output";
+    fs::create_directories(sourceRoot / "levels");
+    fs::create_directories(outputRoot);
+    const auto source = sourceRoot / "levels" / "test.ayrooms.json";
+    std::string document, error;
+    CHECK(saveRoomAssemblyDocument2D(recipe(), document, error));
+    {
+        std::ofstream output(source, std::ios::binary);
+        output.write(document.data(), static_cast<std::streamsize>(document.size()));
+    }
+    ayt::resource::RoomAssemblyConverter2D converter(source.string());
+    converter.setAssetRoot(sourceRoot.string());
+    converter.setOutputDir(outputRoot.string());
+    const auto result = converter.convert();
+    CHECK(result.importerContractTag == "room-assembly-cooked-v1");
+    CHECK(result.resources.size() == 1u);
+    CHECK(result.resources.front().path == "levels/test.rmb");
+    CHECK(result.resources.front().type == "RoomAssembly2D");
+    CHECK(fs::is_regular_file(outputRoot / "levels/test.rmb"));
+    std::ifstream cooked(outputRoot / "levels/test.rmb", std::ios::binary | std::ios::ate);
+    const auto length = cooked.tellg();
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
+    cooked.seekg(0);
+    cooked.read(reinterpret_cast<char*>(bytes.data()), length);
+    cooked.close();
+    RoomAssemblyConfig2D roundtrip;
+    CHECK(decodeRoomAssemblyCooked2D(bytes, roundtrip, error));
+    CHECK(assembleRoomLevel2D(roundtrip).generationId
+        == assembleRoomLevel2D(recipe()).generationId);
+    fs::remove(outputRoot / "levels/test.rmb");
+    fs::remove(outputRoot / "levels");
+    fs::remove(outputRoot);
+    fs::remove(source);
+    fs::remove(sourceRoot / "levels");
+    fs::remove(sourceRoot);
+    fs::remove(root);
 }
 
 TEST_SUITE_END

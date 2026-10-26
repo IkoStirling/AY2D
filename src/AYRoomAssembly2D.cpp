@@ -1561,6 +1561,30 @@ bool projectRoomPortalView2D(const RoomPortalStep2D& step,
     return true;
 }
 
+bool raycastRoomPortal2D(const RoomLevel2D& level,
+                         const RoomMarkerState2D& markerState,
+                         bool gateOpen, bool destinationResident,
+                         std::uint64_t destinationContentVersion,
+                         const RoomPortalStep2D& step,
+                         const ITileCollisionQuery& destinationQuery,
+                         RoomPortalPoint2D origin,
+                         RoomPortalPoint2D direction, float maxDistance,
+                         CollisionFlags mask, RoomPortalRaycast2D& out) {
+    if (!validateRoomPortalStep2D(level, markerState, gateOpen,
+            destinationResident, destinationContentVersion, step)
+        || !std::isfinite(maxDistance) || maxDistance < 0.0f
+        || (direction.x == 0.0f && direction.y == 0.0f)) return false;
+    RoomPortalRaycast2D candidate;
+    if (!projectRoomPortalPose2D(step, origin, direction, candidate.ray))
+        return false;
+    candidate.portalId = step.transition.portalId;
+    const Ray2D ray{{candidate.ray.position.x, candidate.ray.position.y},
+                    {candidate.ray.direction.x, candidate.ray.direction.y}, 0.0f};
+    candidate.hit = destinationQuery.raycast(ray, maxDistance, mask);
+    out = std::move(candidate);
+    return true;
+}
+
 bool applyRoomLevelToTilemap2D(const RoomLevel2D& level, Tilemap& map,
                                 std::uint32_t tileWidth, std::uint32_t tileHeight) {
     if (tileWidth == 0 || tileHeight == 0 || tileWidth > 4096

@@ -392,7 +392,9 @@ sim.submit(std::move(input));
 64 MiB 输出；先校验、审计和编码所有配方，随后写入同级临时目录并整体发布。
 目标目录或临时目录已存在、输入树含符号链接、任一配方无效时拒绝，原目标与
 报告不变。输入和目标在制作期间应保持静止。
-此工具尚未接入通用项目构建与 CookShip 的自动资产发现。
+启用 AYResource 作者工具时，ProjectBuild 还会自动识别 `.ayrooms.json`，先校验
+配方和选定种子，再按相对路径制作 `.rmb`，使用内容寻址缓存并登记为
+`RoomAssembly2D` 资源；CookShip 仅接受通过 AYRM 校验的最终 `.rmb`。
 
 模板可附加最多 32 个具名 `markers`，以类型和房间内可达地面格描述通用内容落点。生成结果为每个落点给出世界格坐标、房间索引及稳定 `persistentId`；游戏用它创建敌人、拾取物或交互对象，并自行决定规则和存档状态。模板标记必须有不同的 ID 与格子，且生成格不可占用起点、奖励或出口。修改标记会改变关卡内容身份。`AY2D_RoomWalk` 将未发现的标记显示为 M。
 每个标记可带最多 16 个通用字符串 `properties`，键沿用标记 ID 格式且最长 64 字节，值为最长 256 字节的可打印字符串。JSON 与 `.rmb` 完整往返，并随生成标记进入活动房间创建计划。引擎不解释键值；游戏可用它选择预制体、内容表或自有对象参数。非空属性改变生成身份，旧无属性配方保留原身份。
@@ -403,6 +405,11 @@ sim.submit(std::move(input));
 `portalLinks.clockwiseQuarterTurns` 可为每条链接编写 0～3 次顺时针直角旋转，默认 0 保持旧内容身份。反向穿越的解析结果自动携带逆旋转。`makeRoomPortalTransform2D` 将已解析入口/出口格中心和格子世界尺寸变成同一个世界空间刚体变换；角色位置用 `mapRoomPortalPoint2D`，速度、视线等方向用 `mapRoomPortalVector2D`。移动、查询和门内视图必须共享同一次解析得到的变换；何时触发传送仍由游戏判断。
 `listNearbyRoomPortals2D` 在同一活动入口集合上按观察点到源标记格中心的世界距离过滤，提供可选的门内视图距离上限。它不做遮挡判断，也不安排递归渲染。
 `prepareRoomPortalStep2D` 将活动连接、刚体变换、生成身份和宿主已发布的目标内容版本封装为一次单跳请求；`validateRoomPortalStep2D` 在使用前复核门状态、端点与目标版本。`projectRoomPortalPose2D` 将角色姿态或查询射线映射到目标房间，`projectRoomPortalView2D` 用同一请求生成对侧相机和源格矩形裁剪框，并且只对视图应用渲染距离限制。实际 Entity/物理绑定切换、射线继续查询和门内画面绘制仍由宿主在验证成功后提交；目标房间未驻留时无法准备请求。
+`raycastRoomPortal2D` 在消费前复核相同连接与目标版本，再对宿主提供的目标
+`ITileCollisionQuery` 执行一次射线查询；返回本跳的门 ID、映射射线和命中。
+`AYPhysics2DBridge::transferRoomPortalBody2D` 可在同一固定游戏 tick 把映射后的
+位置、速度和碰撞层作为单条 Box2D 命令入队。目标 Entity 归属和门内图像仍由
+宿主发布；渲染距离不限制穿越。
 `RoomMarkerState2D` 记录已消耗标记的稳定 ID；读档先校验其生成身份和 ID。`planRoomMarkerActivation2D` 对当前活动房间与已发布对象求出按 ID 排序的创建、撤销和期望集合。游戏成功完成对象变更后才替换已发布集合；对象自身的状态仍交给世界状态账本。`removeRoomMarker2D` 令已领取物品或已清除对象在房间重新激活时不再出现。
 `saveRoomMarkerStateDocument2D` / `loadRoomMarkerStateDocument2D` 提供独立的版本 1 JSON 消耗记录，读写前与重建的关卡身份及标记 ID 核对；错误不会覆盖原状态或输出。它只保存消耗 ID，对象属性、生命和库存仍随游戏的世界存档保存。
 

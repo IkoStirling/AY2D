@@ -593,6 +593,29 @@ TEST_CASE(RoomPortalStepSharesMovementQueryAndViewAuthority) {
     CHECK(view.camera.position.y == actor.position.y);
     CHECK(view.apertureMax.x - view.apertureMin.x == 2.0f);
     CHECK(view.apertureMax.y - view.apertureMin.y == 3.0f);
+    Tilemap published;
+    CHECK(applyRoomLevelToTilemap2D(level, published, 2, 3));
+    TilemapCollisionQueryAdapter destinationQuery(published);
+    RoomPortalRaycast2D queryResult;
+    CHECK(raycastRoomPortal2D(level, state, true, true, 7, step,
+        destinationQuery, source, {2.0f, 0.0f}, 20.0f,
+        CollisionFlags::Solid, queryResult));
+    CHECK(queryResult.portalId == link.persistentId);
+    CHECK(queryResult.ray.room == actor.room);
+    CHECK(queryResult.ray.position.x == actor.position.x);
+    CHECK(queryResult.ray.direction.y == actor.direction.y);
+    const auto directHit = destinationQuery.raycast(
+        {{actor.position.x, actor.position.y},
+         {actor.direction.x, actor.direction.y}, 0.0f},
+        20.0f, CollisionFlags::Solid);
+    CHECK(queryResult.hit.hit == directHit.hit);
+    if (directHit.hit) CHECK(queryResult.hit.cell.x == directHit.cell.x
+        && queryResult.hit.cell.y == directHit.cell.y);
+    const auto acceptedVersion = queryResult.ray.contentVersion;
+    CHECK(!raycastRoomPortal2D(level, state, true, true, 8, step,
+        destinationQuery, source, {2.0f, 0.0f}, 20.0f,
+        CollisionFlags::Solid, queryResult));
+    CHECK(queryResult.ray.contentVersion == acceptedVersion);
     CHECK(!projectRoomPortalView2D(step, {0.0f, 0.0f}, source,
         {2.0f, 0.0f}, 2.0f, 3.0f, 0.0f, view));
     CHECK(projectRoomPortalPose2D(step, source, {2.0f, 0.0f}, actor));
