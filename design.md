@@ -41,7 +41,16 @@ versions 1/2 have no variants. It rejects
 unknown keys, oversized documents, malformed bindings and
 absolute/traversal texture paths, then atomically loads the validated rig.
 Saving writes authored defaults rather than live tracking values. Asset
-dependency collection and packaging remain a project pipeline responsibility.
+Pak registration and full project publishing remain pipeline responsibilities.
+
+`packageParametricSprite2D` closes the local authoring dependency boundary for
+one puppet. It parses and canonicalizes the document, deduplicates base and
+threshold-variant texture references, rejects unsafe relative paths, linked
+source entries and missing/oversized files, then publishes into a previously
+absent output directory through a temporary sibling. Failure before rename
+leaves the output and report unchanged. The source and destination must remain
+quiescent; this is a relocatable tree, not a Pak format, import registry or
+GPU-ready image validation.
 
 ## 非相邻房间逻辑入口（2026-10-26）
 

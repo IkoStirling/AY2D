@@ -45,6 +45,7 @@ add_executable(${TEST_TARGET}
     Test_ParametricSpriteRig2D.cpp
     Test_TrackingParameterMap2D.cpp
     Test_ParametricSpriteDocument2D.cpp
+    Test_ParametricSpritePackage2D.cpp
     Test_ActionClip2D.cpp
     # Phase 1+ stubs �?these exercise the placeholder public headers
     # shipped in include/AY2D/*.h (design.md §0 Phase 0 exit: 4 placeholder

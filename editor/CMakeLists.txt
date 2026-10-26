@@ -6,6 +6,7 @@ find_package(ZLIB REQUIRED)
 
 add_library(${AY2D_EDITOR_CORE} STATIC
     src/ParametricSpriteDocument2D.cpp
+    src/ParametricSpritePackage2D.cpp
     src/ActionClipDocument2D.cpp
     src/RoomAssemblyDocument2D.cpp
     src/RoomAssemblyCook2D.cpp
