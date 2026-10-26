@@ -78,7 +78,8 @@ bool loadParametricSpriteDocument2D(const std::string& json,
         if (name(root.at("format")) != "AliyatPuppet2D" ||
             !root.at("version").is_number_integer() ||
             (root.at("version").get<int>() != 1 &&
-             root.at("version").get<int>() != 2))
+             root.at("version").get<int>() != 2 &&
+             root.at("version").get<int>() != 3))
             throw std::runtime_error("unsupported puppet format/version");
         const int version = root.at("version").get<int>();
         const auto& parameterJson = root.at("parameters");
@@ -100,14 +101,18 @@ bool loadParametricSpriteDocument2D(const std::string& json,
             if (version == 1)
                 knownKeys(item, {"name", "texture", "position", "rotation",
                     "scale", "opacity", "uv", "renderLayer", "bindings"});
-            else
+            else if (version == 2)
                 knownKeys(item, {"name", "texture", "position", "rotation",
                     "scale", "opacity", "uv", "renderLayer", "bindings",
                     "parent"});
+            else
+                knownKeys(item, {"name", "texture", "position", "rotation",
+                    "scale", "opacity", "uv", "renderLayer", "bindings",
+                    "parent", "variants"});
             PuppetLayer2D layer;
             layer.name = name(item.at("name"));
             layer.texturePath = name(item.at("texture"));
-            if (version == 2) layer.parentName = name(item.at("parent"));
+            if (version >= 2) layer.parentName = name(item.at("parent"));
             if (!relativeTexturePath(layer.texturePath))
                 throw std::runtime_error("texture path is not project-relative");
             const auto position = numbers(item.at("position"), 2);
@@ -141,6 +146,29 @@ bool loadParametricSpriteDocument2D(const std::string& json,
                     parseDelta(binding.at("minimum")),
                     parseDelta(binding.at("maximum"))});
             }
+            if (version == 3) {
+                const auto& variants = item.at("variants");
+                if (!variants.is_array() || variants.size() > 8)
+                    throw std::runtime_error("invalid variant count");
+                for (const auto& variant : variants) {
+                    knownKeys(variant, {"parameter", "threshold", "texture", "uv"});
+                    const auto parameterName = name(variant.at("parameter"));
+                    const auto found = std::find_if(parameters.begin(),
+                        parameters.end(), [&](const auto& p) {
+                            return p.name == parameterName;
+                        });
+                    if (found == parameters.end())
+                        throw std::runtime_error("unknown variant parameter");
+                    const auto texture = name(variant.at("texture"));
+                    if (!relativeTexturePath(texture))
+                        throw std::runtime_error("variant texture path is not project-relative");
+                    const auto variantUv = numbers(variant.at("uv"), 4);
+                    layer.variants.push_back({
+                        static_cast<std::uint16_t>(found - parameters.begin()),
+                        number(variant.at("threshold")), texture,
+                        variantUv[0], variantUv[1], variantUv[2], variantUv[3]});
+                }
+            }
             layers.push_back(std::move(layer));
         }
         if (!rig.load(std::move(parameters), std::move(layers)))
@@ -159,7 +187,7 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
     try {
         if (!rig.parameterCount() || !rig.layerCount())
             throw std::runtime_error("empty puppet rig");
-        Json root = {{"format", "AliyatPuppet2D"}, {"version", 2},
+        Json root = {{"format", "AliyatPuppet2D"}, {"version", 3},
                      {"parameters", Json::array()}, {"layers", Json::array()}};
         for (std::size_t i = 0; i < rig.parameterCount(); ++i) {
             const auto& p = rig.parameter(i);
@@ -177,6 +205,16 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
                     {"parameter", rig.parameter(binding.parameter).name},
                     {"minimum", encodeDelta(binding.atMinimum)},
                     {"maximum", encodeDelta(binding.atMaximum)}});
+            Json variants = Json::array();
+            for (const auto& variant : layer.variants) {
+                if (!relativeTexturePath(variant.texturePath))
+                    throw std::runtime_error("variant texture path is not project-relative");
+                variants.push_back({
+                    {"parameter", rig.parameter(variant.parameter).name},
+                    {"threshold", variant.threshold},
+                    {"texture", variant.texturePath},
+                    {"uv", {variant.u0, variant.v0, variant.u1, variant.v1}}});
+            }
             root["layers"].push_back({
                 {"name", layer.name}, {"texture", layer.texturePath},
                 {"position", {layer.x, layer.y}},
@@ -186,7 +224,8 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
                 {"uv", {layer.u0, layer.v0, layer.u1, layer.v1}},
                 {"renderLayer", layer.renderLayer},
                 {"parent", layer.parentName},
-                {"bindings", std::move(bindings)}});
+                {"bindings", std::move(bindings)},
+                {"variants", std::move(variants)}});
         }
         auto candidate = root.dump(2);
         if (candidate.size() > kMaximumDocumentBytes)

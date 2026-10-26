@@ -52,9 +52,9 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK(rig.layer(0).texturePath == "avatar/mouth.png");
     invalid = json;
-    const auto version = invalid.find("\"version\": 2");
+    const auto version = invalid.find("\"version\": 3");
     CHECK(version != std::string::npos);
-    invalid.replace(version, 12, "\"version\": 3");
+    invalid.replace(version, 12, "\"version\": 4");
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK_INT_EQ(rig.parameterCount(), 1);
     invalid = json;
@@ -64,7 +64,7 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK(rig.layer(0).texturePath == "avatar/mouth.png");
 }
-TEST_CASE(version_two_parent_roundtrip_and_version_one_compatibility) {
+TEST_CASE(version_three_parent_roundtrip_and_older_compatibility) {
     auto rig = sampleRig();
     PuppetLayer2D head;
     head.name = "head";
@@ -77,10 +77,14 @@ TEST_CASE(version_two_parent_roundtrip_and_version_one_compatibility) {
     std::string json, error;
     CHECK(editor::saveParametricSpriteDocument2D(rig, json, error));
     auto parsed = nlohmann::json::parse(json);
-    CHECK_INT_EQ(parsed.at("version").get<int>(), 2);
+    CHECK_INT_EQ(parsed.at("version").get<int>(), 3);
     CHECK(parsed.at("layers")[0].at("parent") == "head");
     ParametricSpriteRig2D restored;
     CHECK(editor::loadParametricSpriteDocument2D(json, restored, error));
+    CHECK_INT_EQ(restored.layerParentIndex(0), 1);
+    parsed["version"] = 2;
+    for (auto& layer : parsed["layers"]) layer.erase("variants");
+    CHECK(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
     CHECK_INT_EQ(restored.layerParentIndex(0), 1);
     parsed["version"] = 1;
     for (auto& layer : parsed["layers"]) layer.erase("parent");
@@ -89,5 +93,27 @@ TEST_CASE(version_two_parent_roundtrip_and_version_one_compatibility) {
     parsed["layers"][0]["parent"] = "head";
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
     CHECK_INT_EQ(restored.layerParentIndex(0), -1);
+}
+TEST_CASE(texture_variants_roundtrip_and_reject_unsafe_path) {
+    auto rig = sampleRig();
+    auto mouth = rig.layer(0);
+    mouth.variants.push_back({0, 0.5f, "avatar/mouth-open.png",
+                              0.1f, 0.2f, 0.8f, 0.9f});
+    CHECK(rig.load({{"mouthOpen", 0, 0, 1}}, {mouth}));
+    std::string json, error;
+    CHECK(editor::saveParametricSpriteDocument2D(rig, json, error));
+    ParametricSpriteRig2D restored;
+    CHECK(editor::loadParametricSpriteDocument2D(json, restored, error));
+    CHECK_INT_EQ(restored.layer(0).variants.size(), 1);
+    CHECK(restored.setParameters(
+        std::vector<PuppetParameterValue2D>{{0, 0.5f}}));
+    std::vector<PuppetLayerPose2D> pose;
+    CHECK(restored.evaluate(pose));
+    CHECK_INT_EQ(pose[0].variantIndex, 0);
+    auto invalid = nlohmann::json::parse(json);
+    invalid["layers"][0]["variants"][0]["texture"] = "../private.png";
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(
+        invalid.dump(), restored, error));
+    CHECK_INT_EQ(restored.layer(0).variants.size(), 1);
 }
 TEST_SUITE_END

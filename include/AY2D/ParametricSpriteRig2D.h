@@ -27,6 +27,15 @@ struct PuppetLayerBinding2D {
     PuppetLayerDelta2D atMaximum{};
 };
 
+/// Discrete texture/atlas replacement when one parameter reaches a threshold.
+/// Matching entries are evaluated in authored order; the last match wins.
+struct PuppetLayerVariant2D {
+    std::uint16_t parameter = 0;
+    float threshold = 0.0f;
+    std::string texturePath;
+    float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+};
+
 /// One textured quad. Layers are authored in stable back-to-front order.
 struct PuppetLayer2D {
     std::string name;
@@ -38,6 +47,7 @@ struct PuppetLayer2D {
     std::vector<PuppetLayerBinding2D> bindings;
     /// Optional authored parent layer; independent of back-to-front draw order.
     std::string parentName;
+    std::vector<PuppetLayerVariant2D> variants;
 };
 
 struct PuppetParameterValue2D { std::uint16_t parameter = 0; float value = 0.0f; };
@@ -45,6 +55,7 @@ struct PuppetParameterValue2D { std::uint16_t parameter = 0; float value = 0.0f;
 struct PuppetLayerPose2D {
     float x = 0.0f, y = 0.0f, rotation = 0.0f;
     float scaleX = 1.0f, scaleY = 1.0f, opacity = 1.0f;
+    std::int16_t variantIndex = -1;
 };
 
 /// CPU parameter evaluator for a bounded layered Sprite avatar.

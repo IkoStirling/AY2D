@@ -95,4 +95,24 @@ TEST_CASE(parent_graph_accepts_draw_order_independence_and_rejects_cycles) {
     CHECK_FALSE(rig.load({{"turn", -1, 0, 1}}, {hand, torso, head}));
     CHECK_INT_EQ(rig.layerParentIndex(0), 1);
 }
+TEST_CASE(texture_variant_threshold_and_priority_are_stable) {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D face;
+    face.name = "face"; face.texturePath = "neutral.png";
+    face.variants.push_back({0, 0.3f, "smile.png"});
+    face.variants.push_back({1, 0.8f, "blink.png"});
+    CHECK(rig.load({{"smile", 0, 0, 1}, {"blink", 0, 0, 1}}, {face}));
+    std::vector<PuppetLayerPose2D> pose;
+    CHECK(rig.evaluate(pose));
+    CHECK_INT_EQ(pose[0].variantIndex, -1);
+    CHECK(rig.setParameters(std::vector<PuppetParameterValue2D>{{0, 0.3f}}));
+    CHECK(rig.evaluate(pose));
+    CHECK_INT_EQ(pose[0].variantIndex, 0);
+    CHECK(rig.setParameters(std::vector<PuppetParameterValue2D>{{1, 0.8f}}));
+    CHECK(rig.evaluate(pose));
+    CHECK_INT_EQ(pose[0].variantIndex, 1);
+    face.variants[1].threshold = 2;
+    CHECK_FALSE(rig.load({{"smile", 0, 0, 1}, {"blink", 0, 0, 1}}, {face}));
+    CHECK_INT_EQ(rig.layer(0).variants.size(), 2);
+}
 TEST_SUITE_END

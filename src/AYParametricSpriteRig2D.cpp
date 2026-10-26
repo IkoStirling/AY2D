@@ -38,6 +38,7 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
         if (!validName(layer.name) || !layerNames.insert(layer.name).second ||
             layer.texturePath.empty() || layer.texturePath.size() > 1024 ||
             layer.renderLayer > 31 || layer.bindings.size() > 32 ||
+            layer.variants.size() > 8 ||
             !std::isfinite(layer.x) || !std::isfinite(layer.y) ||
             !std::isfinite(layer.rotation) || !std::isfinite(layer.scaleX) ||
             !std::isfinite(layer.scaleY) || !std::isfinite(layer.opacity) ||
@@ -65,6 +66,18 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
                                        binding.atMaximum.scaleY});
         }
         if (minimumScaleX <= 0 || minimumScaleY <= 0) return false;
+        for (const auto& variant : layer.variants) {
+            if (variant.parameter >= parameters.size() ||
+                !std::isfinite(variant.threshold) ||
+                variant.threshold < parameters[variant.parameter].minimum ||
+                variant.threshold > parameters[variant.parameter].maximum ||
+                variant.texturePath.empty() || variant.texturePath.size() > 1024 ||
+                !std::isfinite(variant.u0) || !std::isfinite(variant.v0) ||
+                !std::isfinite(variant.u1) || !std::isfinite(variant.v1) ||
+                variant.u0 < 0 || variant.u1 > 1 || variant.u0 >= variant.u1 ||
+                variant.v0 < 0 || variant.v1 > 1 || variant.v0 >= variant.v1)
+                return false;
+        }
     }
     std::vector<std::int32_t> parents(layers.size(), -1);
     for (std::size_t i = 0; i < layers.size(); ++i) {
@@ -143,6 +156,11 @@ bool ParametricSpriteRig2D::evaluate(
             !std::isfinite(pose.scaleY) || !std::isfinite(pose.opacity) ||
             pose.scaleX <= 0 || pose.scaleY <= 0) return false;
         pose.opacity = std::clamp(pose.opacity, 0.0f, 1.0f);
+        for (std::size_t i = 0; i < layer.variants.size(); ++i) {
+            const auto& variant = layer.variants[i];
+            if (_values[variant.parameter] >= variant.threshold)
+                pose.variantIndex = static_cast<std::int16_t>(i);
+        }
         candidate.push_back(pose);
     }
     out.swap(candidate);

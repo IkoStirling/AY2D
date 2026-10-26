@@ -27,9 +27,17 @@ parameter latched. Rejected frames do not advance any binding clock; an
 expired binding's next accepted sample starts without a stale smoothing tail.
 The host remains responsible for camera permissions and landmark inference.
 
-The optional editor core reads strict `AliyatPuppet2D` version-1/2 JSON and
-writes version 2 with a required per-layer parent name (empty for root).
-Version 1 has no parent field and loads every layer as a root. It rejects
+Each layer may hold at most eight thresholded texture/UV variants. A variant
+selects when its parameter is at or above its authored threshold; the last
+matching variant in file order wins, and no match selects the base texture.
+Validation checks parameter indices, finite in-range thresholds, texture path
+size and UV. Pose evaluation publishes only the selected variant index; the
+presenter resolves texture and UV from the immutable authored layer.
+
+The optional editor core reads strict `AliyatPuppet2D` version-1/2/3 JSON and
+writes version 3 with a required per-layer parent name (empty for root) and
+variant list. Version 1 has no parent field and loads every layer as a root;
+versions 1/2 have no variants. It rejects
 unknown keys, oversized documents, malformed bindings and
 absolute/traversal texture paths, then atomically loads the validated rig.
 Saving writes authored defaults rather than live tracking values. Asset
