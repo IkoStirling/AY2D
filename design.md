@@ -67,6 +67,8 @@ absent output directory through a temporary sibling. Failure before rename
 leaves the output and report unchanged. The source and destination must remain
 quiescent; this is a relocatable tree, not a Pak format, import registry or
 GPU-ready texture import or conversion.
+The `AY2D_PuppetPack` console target exposes the same validated directory
+publication boundary to content authors without requiring an editor Host.
 
 ## 非相邻房间逻辑入口（2026-10-26）
 

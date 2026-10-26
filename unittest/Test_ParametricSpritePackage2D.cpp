@@ -3,6 +3,7 @@
 #include <AYTest.h>
 
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -54,7 +55,8 @@ std::string document() {
     face.variants.push_back({0,0.5f,"textures/blink.png"});
     PuppetLayer2D hair;
     hair.name="hair"; hair.texturePath="textures/base.png";
-    CHECK(rig.load({{"blink",0,0,1}},{face,hair}));
+    CHECK(rig.load({{"blink",0,0,1}},{face,hair},
+                   {{"blink",{{0,1}}}}));
     std::string json,error;
     CHECK(editor::saveParametricSpriteDocument2D(rig,json,error));
     return json;
@@ -84,6 +86,9 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
         read(output/"avatars/face.json"),restored,error));
     CHECK_INT_EQ(restored.layer(0).variants.size(),1);
     CHECK_INT_EQ(restored.layerCount(),2);
+    CHECK_INT_EQ(restored.presetCount(),1);
+    CHECK(restored.applyPreset("blink"));
+    CHECK(std::abs(restored.parameterValue(0)-1.0f)<0.0001f);
 }
 TEST_CASE(missing_texture_or_existing_output_never_publishes_partial_package) {
     TempTree tree;

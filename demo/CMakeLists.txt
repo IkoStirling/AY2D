@@ -32,6 +32,9 @@ target_link_libraries(AY2D_RoomCook PRIVATE AY2DEditorCore AYAssetFormat)
 add_executable(AY2D_RoomCookTree AY2DRoomCookTree.cpp)
 target_link_libraries(AY2D_RoomCookTree PRIVATE AY2DEditorCore AYAssetFormat)
 
+add_executable(AY2D_PuppetPack AY2DPuppetPack.cpp)
+target_link_libraries(AY2D_PuppetPack PRIVATE AY2DEditorCore)
+
 add_executable(AY2D_FacilitySignals AY2DFacilitySignals.cpp)
 target_link_libraries(AY2D_FacilitySignals PRIVATE AY2D)
 if(BUILD_TESTING)
