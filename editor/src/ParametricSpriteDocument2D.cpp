@@ -74,14 +74,17 @@ bool loadParametricSpriteDocument2D(const std::string& json,
         if (json.size() > kMaximumDocumentBytes)
             throw std::runtime_error("document exceeds 4 MiB");
         const Json root = Json::parse(json);
-        knownKeys(root, {"format", "version", "parameters", "layers"});
+        knownKeys(root, {"format", "version", "parameters", "layers", "presets"});
         if (name(root.at("format")) != "AliyatPuppet2D" ||
             !root.at("version").is_number_integer() ||
             (root.at("version").get<int>() != 1 &&
              root.at("version").get<int>() != 2 &&
-             root.at("version").get<int>() != 3))
+             root.at("version").get<int>() != 3 &&
+             root.at("version").get<int>() != 4))
             throw std::runtime_error("unsupported puppet format/version");
         const int version = root.at("version").get<int>();
+        if (version < 4 && root.contains("presets"))
+            throw std::runtime_error("presets require puppet version 4");
         const auto& parameterJson = root.at("parameters");
         const auto& layerJson = root.at("layers");
         if (!parameterJson.is_array() || !layerJson.is_array() ||
@@ -146,7 +149,7 @@ bool loadParametricSpriteDocument2D(const std::string& json,
                     parseDelta(binding.at("minimum")),
                     parseDelta(binding.at("maximum"))});
             }
-            if (version == 3) {
+            if (version >= 3) {
                 const auto& variants = item.at("variants");
                 if (!variants.is_array() || variants.size() > 8)
                     throw std::runtime_error("invalid variant count");
@@ -171,7 +174,35 @@ bool loadParametricSpriteDocument2D(const std::string& json,
             }
             layers.push_back(std::move(layer));
         }
-        if (!rig.load(std::move(parameters), std::move(layers)))
+        std::vector<PuppetPreset2D> presets;
+        if (version == 4) {
+            const auto& authored = root.at("presets");
+            if (!authored.is_array() || authored.size() > 64)
+                throw std::runtime_error("invalid preset count");
+            for (const auto& item : authored) {
+                knownKeys(item, {"name", "values"});
+                PuppetPreset2D preset;
+                preset.name = name(item.at("name"));
+                const auto& values = item.at("values");
+                if (!values.is_object() || values.empty() ||
+                    values.size() > parameters.size())
+                    throw std::runtime_error("invalid preset values");
+                for (auto it = values.begin(); it != values.end(); ++it) {
+                    const auto found = std::find_if(parameters.begin(),
+                        parameters.end(), [&](const auto& p) {
+                            return p.name == it.key();
+                        });
+                    if (found == parameters.end())
+                        throw std::runtime_error("unknown preset parameter");
+                    preset.values.push_back({
+                        static_cast<std::uint16_t>(found - parameters.begin()),
+                        number(it.value())});
+                }
+                presets.push_back(std::move(preset));
+            }
+        }
+        if (!rig.load(std::move(parameters), std::move(layers),
+                      std::move(presets)))
             throw std::runtime_error("invalid puppet rig");
         error.clear();
         return true;
@@ -187,8 +218,9 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
     try {
         if (!rig.parameterCount() || !rig.layerCount())
             throw std::runtime_error("empty puppet rig");
-        Json root = {{"format", "AliyatPuppet2D"}, {"version", 3},
-                     {"parameters", Json::array()}, {"layers", Json::array()}};
+        Json root = {{"format", "AliyatPuppet2D"}, {"version", 4},
+                     {"parameters", Json::array()}, {"layers", Json::array()},
+                     {"presets", Json::array()}};
         for (std::size_t i = 0; i < rig.parameterCount(); ++i) {
             const auto& p = rig.parameter(i);
             root["parameters"].push_back({{"name", p.name},
@@ -226,6 +258,14 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
                 {"parent", layer.parentName},
                 {"bindings", std::move(bindings)},
                 {"variants", std::move(variants)}});
+        }
+        for (std::size_t i = 0; i < rig.presetCount(); ++i) {
+            const auto& preset = rig.preset(i);
+            Json values = Json::object();
+            for (const auto& value : preset.values)
+                values[rig.parameter(value.parameter).name] = value.value;
+            root["presets"].push_back({{"name", preset.name},
+                                         {"values", std::move(values)}});
         }
         auto candidate = root.dump(2);
         if (candidate.size() > kMaximumDocumentBytes)

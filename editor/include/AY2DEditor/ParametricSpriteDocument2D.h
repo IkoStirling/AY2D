@@ -5,8 +5,8 @@
 
 namespace ayt::ay2d::editor {
 
-/// Strict version-1/2/3 authoring JSON; saves version 3 with layer parents and
-/// parameter-selected texture variants.
+/// Strict version-1/2/3/4 authoring JSON; saves version 4 with layer parents,
+/// parameter-selected texture variants and named partial parameter presets.
 /// Texture paths are project-relative.
 /// Parsing validates a complete candidate and preserves the previous rig on
 /// error. The current runtime parameter values are not serialized.

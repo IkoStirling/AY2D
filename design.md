@@ -6,6 +6,8 @@ The CPU-only `ParametricSpriteRig2D` owns validated, bounded authored scalar
 parameters and texture layers. Each layer has a stable back-to-front index,
 atlas UV, render layer and at most 32 parameter bindings. Each binding supplies
 independent minimum and maximum deltas around the parameter default. Evaluation
+computes normalized range distance with double intermediates so opposite finite
+float endpoints do not overflow before pose accumulation. Evaluation
 interpolates each side linearly and accumulates local position, Z rotation,
 scale and opacity. Validation rejects a scale that can collapse for any
 combination of bound extrema. Parameter batches are atomic; evaluation only
@@ -34,10 +36,18 @@ Validation checks parameter indices, finite in-range thresholds, texture path
 size and UV. Pose evaluation publishes only the selected variant index; the
 presenter resolves texture and UV from the immutable authored layer.
 
-The optional editor core reads strict `AliyatPuppet2D` version-1/2/3 JSON and
-writes version 3 with a required per-layer parent name (empty for root) and
-variant list. Version 1 has no parent field and loads every layer as a root;
-versions 1/2 have no variants. It rejects
+The optional editor core reads strict `AliyatPuppet2D` version-1/2/3/4 JSON and
+writes version 4 with a required per-layer parent name (empty for root),
+variant list and named parameter presets. Version 1 has no parent field and loads
+every layer as a root; versions 1/2 have no variants, and versions 1/2/3 have
+no presets. A preset contains a sparse map of parameter names to in-range
+values. Applying one resets omitted parameters to defaults and atomically
+replaces the live pose; tracking input may subsequently overwrite parameters.
+`blendPresets` samples complete endpoint poses with omitted values filled from
+defaults, then interpolates each scalar with double intermediates to avoid
+overflow for large finite authored ranges. The caller owns the transition
+clock; invalid names or weights leave the previous live pose untouched.
+It rejects
 unknown keys, oversized documents, malformed bindings and
 absolute/traversal texture paths, then atomically loads the validated rig.
 Saving writes authored defaults rather than live tracking values. Asset

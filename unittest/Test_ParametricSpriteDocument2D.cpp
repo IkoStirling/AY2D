@@ -52,9 +52,9 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK(rig.layer(0).texturePath == "avatar/mouth.png");
     invalid = json;
-    const auto version = invalid.find("\"version\": 3");
+    const auto version = invalid.find("\"version\": 4");
     CHECK(version != std::string::npos);
-    invalid.replace(version, 12, "\"version\": 4");
+    invalid.replace(version, 12, "\"version\": 5");
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK_INT_EQ(rig.parameterCount(), 1);
     invalid = json;
@@ -64,7 +64,7 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK(rig.layer(0).texturePath == "avatar/mouth.png");
 }
-TEST_CASE(version_three_parent_roundtrip_and_older_compatibility) {
+TEST_CASE(version_four_parent_roundtrip_and_older_compatibility) {
     auto rig = sampleRig();
     PuppetLayer2D head;
     head.name = "head";
@@ -77,10 +77,14 @@ TEST_CASE(version_three_parent_roundtrip_and_older_compatibility) {
     std::string json, error;
     CHECK(editor::saveParametricSpriteDocument2D(rig, json, error));
     auto parsed = nlohmann::json::parse(json);
-    CHECK_INT_EQ(parsed.at("version").get<int>(), 3);
+    CHECK_INT_EQ(parsed.at("version").get<int>(), 4);
     CHECK(parsed.at("layers")[0].at("parent") == "head");
     ParametricSpriteRig2D restored;
     CHECK(editor::loadParametricSpriteDocument2D(json, restored, error));
+    CHECK_INT_EQ(restored.layerParentIndex(0), 1);
+    parsed["version"] = 3;
+    parsed.erase("presets");
+    CHECK(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
     CHECK_INT_EQ(restored.layerParentIndex(0), 1);
     parsed["version"] = 2;
     for (auto& layer : parsed["layers"]) layer.erase("variants");
@@ -93,6 +97,40 @@ TEST_CASE(version_three_parent_roundtrip_and_older_compatibility) {
     parsed["layers"][0]["parent"] = "head";
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
     CHECK_INT_EQ(restored.layerParentIndex(0), -1);
+}
+TEST_CASE(named_presets_roundtrip_restore_defaults_and_reject_invalid_atomically) {
+    auto rig = sampleRig();
+    CHECK(rig.load({{"mouthOpen", 0, 0, 1}, {"gaze", -1, 0.25f, 1}},
+                   {rig.layer(0)}, {{"smile", {{0, 0.8f}}},
+                                     {"surprised", {{0, 1}, {1, -1}}}}));
+    std::string json, error;
+    CHECK(editor::saveParametricSpriteDocument2D(rig, json, error));
+    auto parsed = nlohmann::json::parse(json);
+    CHECK_INT_EQ(parsed.at("version").get<int>(), 4);
+    CHECK_INT_EQ(parsed.at("presets").size(), 2);
+    ParametricSpriteRig2D restored;
+    CHECK(editor::loadParametricSpriteDocument2D(json, restored, error));
+    CHECK_INT_EQ(restored.presetCount(), 2);
+    CHECK(restored.applyPreset("surprised"));
+    CHECK(std::abs(restored.parameterValue(0) - 1.0f) < 0.0001f);
+    CHECK(std::abs(restored.parameterValue(1) + 1.0f) < 0.0001f);
+    CHECK(restored.applyPreset("smile"));
+    CHECK(std::abs(restored.parameterValue(0) - 0.8f) < 0.0001f);
+    CHECK(std::abs(restored.parameterValue(1) - 0.25f) < 0.0001f);
+    CHECK_FALSE(restored.applyPreset("missing"));
+    CHECK(std::abs(restored.parameterValue(0) - 0.8f) < 0.0001f);
+    parsed["presets"][0]["values"]["unknown"] = 0.3f;
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
+    CHECK_INT_EQ(restored.presetCount(), 2);
+    CHECK(std::abs(restored.parameterValue(0) - 0.8f) < 0.0001f);
+    parsed = nlohmann::json::parse(json);
+    parsed["presets"][0]["values"]["mouthOpen"] = 3;
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
+    CHECK_INT_EQ(restored.presetCount(), 2);
+    parsed = nlohmann::json::parse(json);
+    parsed["presets"][1]["name"] = "smile";
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
+    CHECK_INT_EQ(restored.presetCount(), 2);
 }
 TEST_CASE(texture_variants_roundtrip_and_reject_unsafe_path) {
     auto rig = sampleRig();

@@ -115,4 +115,54 @@ TEST_CASE(texture_variant_threshold_and_priority_are_stable) {
     CHECK_FALSE(rig.load({{"smile", 0, 0, 1}, {"blink", 0, 0, 1}}, {face}));
     CHECK_INT_EQ(rig.layer(0).variants.size(), 2);
 }
+TEST_CASE(preset_load_rejects_duplicate_or_out_of_range_without_replacing_rig) {
+    auto rig = makeRig();
+    auto face = rig.layer(0);
+    CHECK_FALSE(rig.load({{"mouth", 0, 0.5f, 1}}, {face},
+        {{"smile", {{0, 0.8f}, {0, 0.9f}}}}));
+    CHECK_INT_EQ(rig.parameterCount(), 2);
+    CHECK_FALSE(rig.load({{"mouth", 0, 0.5f, 1}}, {face},
+        {{"smile", {{0, 2.0f}}}}));
+    CHECK_INT_EQ(rig.presetCount(), 0);
+    CHECK_FALSE(rig.applyPreset("smile"));
+}
+TEST_CASE(preset_blend_uses_complete_poses_and_rejects_invalid_weight) {
+    auto rig = makeRig();
+    CHECK(rig.load({{"mouth", 0, 0.5f, 1}, {"turn", -1, 0, 1}},
+                   {rig.layer(0), rig.layer(1)},
+                   {{"smile", {{0, 1}}}, {"look", {{1, -1}}}}));
+    CHECK(rig.blendPresets("smile", "look", 0.25f));
+    CHECK(std::abs(rig.parameterValue(0) - 0.875f) < 0.0001f);
+    CHECK(std::abs(rig.parameterValue(1) + 0.25f) < 0.0001f);
+    CHECK(rig.blendPresets("", "smile", 0.5f));
+    CHECK(std::abs(rig.parameterValue(0) - 0.75f) < 0.0001f);
+    CHECK(std::abs(rig.parameterValue(1)) < 0.0001f);
+    CHECK_FALSE(rig.blendPresets("missing", "look", 0.5f));
+    CHECK_FALSE(rig.blendPresets("smile", "look",
+        std::numeric_limits<float>::quiet_NaN()));
+    CHECK_FALSE(rig.blendPresets("smile", "look", 1.1f));
+    CHECK(std::abs(rig.parameterValue(0) - 0.75f) < 0.0001f);
+    CHECK(rig.blendPresets("look", "", 1.0f));
+    CHECK(std::abs(rig.parameterValue(1)) < 0.0001f);
+}
+TEST_CASE(extreme_finite_parameter_range_keeps_correct_endpoint_pose) {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D layer;
+    layer.name = "face";
+    layer.texturePath = "face.png";
+    PuppetLayerBinding2D binding;
+    binding.parameter = 0;
+    binding.atMinimum.x = -8.0f;
+    binding.atMaximum.x = 8.0f;
+    layer.bindings.push_back(binding);
+    const auto limit = std::numeric_limits<float>::max();
+    CHECK(rig.load({{"wide", -limit, limit * 0.5f, limit}}, {layer}));
+    std::vector<PuppetLayerPose2D> pose;
+    CHECK(rig.setParameters(std::vector<PuppetParameterValue2D>{{0, -limit}}));
+    CHECK(rig.evaluate(pose));
+    CHECK(std::abs(pose[0].x + 8.0f) < 0.0001f);
+    CHECK(rig.setParameters(std::vector<PuppetParameterValue2D>{{0, limit}}));
+    CHECK(rig.evaluate(pose));
+    CHECK(std::abs(pose[0].x - 8.0f) < 0.0001f);
+}
 TEST_SUITE_END

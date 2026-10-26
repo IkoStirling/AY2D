@@ -52,6 +52,12 @@ struct PuppetLayer2D {
 
 struct PuppetParameterValue2D { std::uint16_t parameter = 0; float value = 0.0f; };
 
+/// Named authored pose. Unlisted parameters return to their authored defaults.
+struct PuppetPreset2D {
+    std::string name;
+    std::vector<PuppetParameterValue2D> values;
+};
+
 struct PuppetLayerPose2D {
     float x = 0.0f, y = 0.0f, rotation = 0.0f;
     float scaleX = 1.0f, scaleY = 1.0f, opacity = 1.0f;
@@ -66,17 +72,26 @@ class ParametricSpriteRig2D {
 public:
     /// Atomic authoring load. A rejection preserves the previous rig and pose.
     bool load(std::vector<PuppetParameter2D> parameters,
-              std::vector<PuppetLayer2D> layers);
+              std::vector<PuppetLayer2D> layers,
+              std::vector<PuppetPreset2D> presets = {});
     /// Apply one batch atomically. Values outside the authored range clamp.
     bool setParameters(std::span<const PuppetParameterValue2D> values);
+    /// Replace the full live pose with a named preset; unknown names preserve it.
+    bool applyPreset(const std::string& name);
+    /// Blend two complete authored poses. Empty name denotes all defaults.
+    /// Weight must be finite in [0, 1]; failure preserves the live pose.
+    bool blendPresets(const std::string& from, const std::string& to,
+                      float weight);
     void resetParameters() noexcept;
     /// Evaluate into a candidate vector; invalid arithmetic preserves out.
     bool evaluate(std::vector<PuppetLayerPose2D>& out) const;
 
     std::size_t parameterCount() const noexcept { return _parameters.size(); }
     std::size_t layerCount() const noexcept { return _layers.size(); }
+    std::size_t presetCount() const noexcept { return _presets.size(); }
     const PuppetParameter2D& parameter(std::size_t i) const { return _parameters.at(i); }
     const PuppetLayer2D& layer(std::size_t i) const { return _layers.at(i); }
+    const PuppetPreset2D& preset(std::size_t i) const { return _presets.at(i); }
     /// -1 means attach to the avatar root. Host creates the matching Entity
     /// hierarchy; evaluated poses remain local to each authored parent.
     std::int32_t layerParentIndex(std::size_t i) const { return _parentIndices.at(i); }
@@ -85,6 +100,7 @@ public:
 private:
     std::vector<PuppetParameter2D> _parameters;
     std::vector<PuppetLayer2D> _layers;
+    std::vector<PuppetPreset2D> _presets;
     std::vector<std::int32_t> _parentIndices;
     std::vector<float> _values;
 };

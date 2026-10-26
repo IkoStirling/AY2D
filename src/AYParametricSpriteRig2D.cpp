@@ -23,9 +23,10 @@ bool validName(const std::string& name) noexcept {
 }
 
 bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
-                                  std::vector<PuppetLayer2D> layers) {
+                                  std::vector<PuppetLayer2D> layers,
+                                  std::vector<PuppetPreset2D> presets) {
     if (parameters.empty() || parameters.size() > 64 ||
-        layers.empty() || layers.size() > 256) return false;
+        layers.empty() || layers.size() > 256 || presets.size() > 64) return false;
     std::set<std::string> parameterNames, layerNames;
     for (const auto& p : parameters) {
         if (!validName(p.name) || !parameterNames.insert(p.name).second ||
@@ -33,6 +34,19 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
             !std::isfinite(p.maximum) || p.minimum >= p.maximum ||
             p.defaultValue < p.minimum || p.defaultValue > p.maximum)
             return false;
+    }
+    std::set<std::string> presetNames;
+    for (const auto& preset : presets) {
+        if (!validName(preset.name) || !presetNames.insert(preset.name).second ||
+            preset.values.empty() || preset.values.size() > parameters.size()) return false;
+        std::set<std::uint16_t> seen;
+        for (const auto& value : preset.values) {
+            if (value.parameter >= parameters.size() ||
+                !seen.insert(value.parameter).second ||
+                !std::isfinite(value.value) ||
+                value.value < parameters[value.parameter].minimum ||
+                value.value > parameters[value.parameter].maximum) return false;
+        }
     }
     for (const auto& layer : layers) {
         if (!validName(layer.name) || !layerNames.insert(layer.name).second ||
@@ -101,8 +115,55 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
     for (const auto& p : parameters) values.push_back(p.defaultValue);
     _parameters = std::move(parameters);
     _layers = std::move(layers);
+    _presets = std::move(presets);
     _parentIndices = std::move(parents);
     _values = std::move(values);
+    return true;
+}
+
+bool ParametricSpriteRig2D::applyPreset(const std::string& name) {
+    if (name.empty()) return false;
+    return blendPresets("", name, 1.0f);
+}
+
+bool ParametricSpriteRig2D::blendPresets(const std::string& from,
+                                         const std::string& to,
+                                         float weight) {
+    if (!std::isfinite(weight) || weight < 0.0f || weight > 1.0f ||
+        _parameters.empty()) return false;
+    const auto find = [&](const std::string& name) -> const PuppetPreset2D* {
+        if (name.empty()) return nullptr;
+        const auto found = std::find_if(_presets.begin(), _presets.end(),
+            [&](const PuppetPreset2D& preset) { return preset.name == name; });
+        return found == _presets.end() ? nullptr : &*found;
+    };
+    const auto* first = find(from);
+    const auto* second = find(to);
+    if ((!from.empty() && !first) || (!to.empty() && !second)) return false;
+    std::vector<float> candidate;
+    candidate.reserve(_parameters.size());
+    for (const auto& parameter : _parameters)
+        candidate.push_back(parameter.defaultValue);
+    if (first) for (const auto& value : first->values)
+        candidate[value.parameter] = value.value;
+    if (second) {
+        std::vector<float> target;
+        target.reserve(_parameters.size());
+        for (const auto& parameter : _parameters)
+            target.push_back(parameter.defaultValue);
+        for (const auto& value : second->values)
+            target[value.parameter] = value.value;
+        for (std::size_t i = 0; i < candidate.size(); ++i)
+            candidate[i] = static_cast<float>(
+                (1.0 - double(weight)) * double(candidate[i]) +
+                double(weight) * double(target[i]));
+    } else if (weight > 0.0f) {
+        for (std::size_t i = 0; i < candidate.size(); ++i)
+            candidate[i] = static_cast<float>(
+                (1.0 - double(weight)) * double(candidate[i]) +
+                double(weight) * double(_parameters[i].defaultValue));
+    }
+    _values.swap(candidate);
     return true;
 }
 
@@ -139,10 +200,14 @@ bool ParametricSpriteRig2D::evaluate(
             const auto& p = _parameters[binding.parameter];
             const float value = _values[binding.parameter];
             const bool positive = value >= p.defaultValue;
-            const float distance = positive ? p.maximum - p.defaultValue
-                                            : p.defaultValue - p.minimum;
-            const float factor = distance > 0
-                ? std::abs(value - p.defaultValue) / distance : 0.0f;
+            // The endpoints are finite floats, but their difference need not
+            // fit in float (e.g. -FLT_MAX to +FLT_MAX).
+            const double distance = positive
+                ? double(p.maximum) - double(p.defaultValue)
+                : double(p.defaultValue) - double(p.minimum);
+            const float factor = distance > 0.0
+                ? static_cast<float>(std::abs(double(value) -
+                      double(p.defaultValue)) / distance) : 0.0f;
             const auto& delta = positive ? binding.atMaximum : binding.atMinimum;
             pose.x += factor * delta.x;
             pose.y += factor * delta.y;
