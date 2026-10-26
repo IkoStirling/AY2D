@@ -52,6 +52,9 @@ tracking samples affect only live values; expired tracking channels return to
 the current baseline. resetParameters clears both baseline and live values to
 authored defaults. Applying or blending a preset replaces both complete vectors,
 so the Host should ingest current tracking after an expression switch.
+The tracking mapper computes output-range interpolation and smoothing with
+double intermediates; finite float endpoints on opposite sides of zero do not
+overflow before the final validated float write.
 It rejects
 unknown keys, oversized documents, malformed bindings and
 absolute/traversal texture paths, then atomically loads the validated rig.

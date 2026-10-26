@@ -82,14 +82,15 @@ bool TrackingParameterMap2D::ingest(const TrackingFrame2D& frame,
             binding.inputMinimum, binding.inputMaximum);
         const float unit = (input - binding.inputMinimum) /
             (binding.inputMaximum - binding.inputMinimum);
-        const float target = binding.outputMinimum + unit *
-            (binding.outputMaximum - binding.outputMinimum);
+        const double target = double(binding.outputMinimum) + double(unit) *
+            (double(binding.outputMaximum) - double(binding.outputMinimum));
         const float alpha = !_lastAcceptedNs[i] || binding.smoothingSeconds == 0
             ? 1.0f
             : 1.0f - std::exp(-deltaSeconds / binding.smoothingSeconds);
-        const float current = rig.parameterValue(binding.parameter);
+        const double current = rig.parameterValue(binding.parameter);
         changes.push_back({binding.parameter,
-            current + alpha * (target - current)});
+            static_cast<float>(current + double(alpha) *
+                (target - current))});
         nextAccepted[i] = frame.timestampNs;
     }
     if (!rig.setParameters(changes)) return false;

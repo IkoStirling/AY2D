@@ -102,4 +102,17 @@ TEST_CASE(tracking_dropout_restores_current_expression_baseline) {
     CHECK(std::abs(rig.parameterBaselineValue(0))<0.0001f);
     CHECK(std::abs(rig.parameterValue(0))<0.0001f);
 }
+TEST_CASE(extreme_finite_output_range_maps_without_intermediate_overflow) {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D layer;
+    layer.name="face"; layer.texturePath="face.png";
+    const auto limit=std::numeric_limits<float>::max();
+    CHECK(rig.load({{"wide",-limit,0,limit}},{layer}));
+    TrackingParameterMap2D mapping;
+    CHECK(mapping.configure(rig,{{"wide",0,0,1,-limit,limit,0,0}},100));
+    CHECK(mapping.ingest({1'000,{{"wide",0.75f,1}}},rig));
+    CHECK(std::abs(double(rig.parameterValue(0))/double(limit)-0.5)<1e-6);
+    CHECK(mapping.ingest({1'010,{{"wide",0,1}}},rig));
+    CHECK(rig.parameterValue(0)==-limit);
+}
 TEST_SUITE_END
