@@ -1,5 +1,6 @@
 #include <AY2DEditor/ParametricSpriteDocument2D.h>
 #include <AYTest.h>
+#include <nlohmann/json.hpp>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -51,9 +52,9 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK(rig.layer(0).texturePath == "avatar/mouth.png");
     invalid = json;
-    const auto version = invalid.find("\"version\": 1");
+    const auto version = invalid.find("\"version\": 2");
     CHECK(version != std::string::npos);
-    invalid.replace(version, 12, "\"version\": 2");
+    invalid.replace(version, 12, "\"version\": 3");
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK_INT_EQ(rig.parameterCount(), 1);
     invalid = json;
@@ -62,5 +63,31 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     invalid.insert(format, "\"surprise\": true,\n  ");
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK(rig.layer(0).texturePath == "avatar/mouth.png");
+}
+TEST_CASE(version_two_parent_roundtrip_and_version_one_compatibility) {
+    auto rig = sampleRig();
+    PuppetLayer2D head;
+    head.name = "head";
+    head.texturePath = "avatar/head.png";
+    PuppetLayer2D mouth = rig.layer(0);
+    mouth.parentName = "head";
+    CHECK(rig.load({{"mouthOpen", 0, 0, 1}}, {mouth, head}));
+    CHECK_INT_EQ(rig.layerParentIndex(0), 1);
+    CHECK_INT_EQ(rig.layerParentIndex(1), -1);
+    std::string json, error;
+    CHECK(editor::saveParametricSpriteDocument2D(rig, json, error));
+    auto parsed = nlohmann::json::parse(json);
+    CHECK_INT_EQ(parsed.at("version").get<int>(), 2);
+    CHECK(parsed.at("layers")[0].at("parent") == "head");
+    ParametricSpriteRig2D restored;
+    CHECK(editor::loadParametricSpriteDocument2D(json, restored, error));
+    CHECK_INT_EQ(restored.layerParentIndex(0), 1);
+    parsed["version"] = 1;
+    for (auto& layer : parsed["layers"]) layer.erase("parent");
+    CHECK(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
+    CHECK_INT_EQ(restored.layerParentIndex(0), -1);
+    parsed["layers"][0]["parent"] = "head";
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(parsed.dump(), restored, error));
+    CHECK_INT_EQ(restored.layerParentIndex(0), -1);
 }
 TEST_SUITE_END

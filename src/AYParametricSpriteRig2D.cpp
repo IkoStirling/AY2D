@@ -66,11 +66,29 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
         }
         if (minimumScaleX <= 0 || minimumScaleY <= 0) return false;
     }
+    std::vector<std::int32_t> parents(layers.size(), -1);
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+        if (layers[i].parentName.empty()) continue;
+        const auto found = std::find_if(layers.begin(), layers.end(),
+            [&](const auto& candidate) {
+                return candidate.name == layers[i].parentName;
+            });
+        if (found == layers.end() || found == layers.begin() + i) return false;
+        parents[i] = static_cast<std::int32_t>(found - layers.begin());
+    }
+    for (std::size_t i = 0; i < parents.size(); ++i) {
+        auto cursor = static_cast<std::int32_t>(i);
+        for (std::size_t depth = 0; cursor >= 0; ++depth) {
+            if (depth >= parents.size()) return false;
+            cursor = parents[static_cast<std::size_t>(cursor)];
+        }
+    }
     std::vector<float> values;
     values.reserve(parameters.size());
     for (const auto& p : parameters) values.push_back(p.defaultValue);
     _parameters = std::move(parameters);
     _layers = std::move(layers);
+    _parentIndices = std::move(parents);
     _values = std::move(values);
     return true;
 }

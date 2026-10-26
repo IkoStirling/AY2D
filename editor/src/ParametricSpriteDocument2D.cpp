@@ -77,8 +77,10 @@ bool loadParametricSpriteDocument2D(const std::string& json,
         knownKeys(root, {"format", "version", "parameters", "layers"});
         if (name(root.at("format")) != "AliyatPuppet2D" ||
             !root.at("version").is_number_integer() ||
-            root.at("version").get<int>() != 1)
+            (root.at("version").get<int>() != 1 &&
+             root.at("version").get<int>() != 2))
             throw std::runtime_error("unsupported puppet format/version");
+        const int version = root.at("version").get<int>();
         const auto& parameterJson = root.at("parameters");
         const auto& layerJson = root.at("layers");
         if (!parameterJson.is_array() || !layerJson.is_array() ||
@@ -95,11 +97,17 @@ bool loadParametricSpriteDocument2D(const std::string& json,
                 number(item.at("maximum"))});
         }
         for (const auto& item : layerJson) {
-            knownKeys(item, {"name", "texture", "position", "rotation",
-                "scale", "opacity", "uv", "renderLayer", "bindings"});
+            if (version == 1)
+                knownKeys(item, {"name", "texture", "position", "rotation",
+                    "scale", "opacity", "uv", "renderLayer", "bindings"});
+            else
+                knownKeys(item, {"name", "texture", "position", "rotation",
+                    "scale", "opacity", "uv", "renderLayer", "bindings",
+                    "parent"});
             PuppetLayer2D layer;
             layer.name = name(item.at("name"));
             layer.texturePath = name(item.at("texture"));
+            if (version == 2) layer.parentName = name(item.at("parent"));
             if (!relativeTexturePath(layer.texturePath))
                 throw std::runtime_error("texture path is not project-relative");
             const auto position = numbers(item.at("position"), 2);
@@ -151,7 +159,7 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
     try {
         if (!rig.parameterCount() || !rig.layerCount())
             throw std::runtime_error("empty puppet rig");
-        Json root = {{"format", "AliyatPuppet2D"}, {"version", 1},
+        Json root = {{"format", "AliyatPuppet2D"}, {"version", 2},
                      {"parameters", Json::array()}, {"layers", Json::array()}};
         for (std::size_t i = 0; i < rig.parameterCount(); ++i) {
             const auto& p = rig.parameter(i);
@@ -177,6 +185,7 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
                 {"opacity", layer.opacity},
                 {"uv", {layer.u0, layer.v0, layer.u1, layer.v1}},
                 {"renderLayer", layer.renderLayer},
+                {"parent", layer.parentName},
                 {"bindings", std::move(bindings)}});
         }
         auto candidate = root.dump(2);

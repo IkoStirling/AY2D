@@ -36,6 +36,8 @@ struct PuppetLayer2D {
     float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
     std::uint8_t renderLayer = 0;
     std::vector<PuppetLayerBinding2D> bindings;
+    /// Optional authored parent layer; independent of back-to-front draw order.
+    std::string parentName;
 };
 
 struct PuppetParameterValue2D { std::uint16_t parameter = 0; float value = 0.0f; };
@@ -64,11 +66,15 @@ public:
     std::size_t layerCount() const noexcept { return _layers.size(); }
     const PuppetParameter2D& parameter(std::size_t i) const { return _parameters.at(i); }
     const PuppetLayer2D& layer(std::size_t i) const { return _layers.at(i); }
+    /// -1 means attach to the avatar root. Host creates the matching Entity
+    /// hierarchy; evaluated poses remain local to each authored parent.
+    std::int32_t layerParentIndex(std::size_t i) const { return _parentIndices.at(i); }
     float parameterValue(std::size_t i) const { return _values.at(i); }
 
 private:
     std::vector<PuppetParameter2D> _parameters;
     std::vector<PuppetLayer2D> _layers;
+    std::vector<std::int32_t> _parentIndices;
     std::vector<float> _values;
 };
 

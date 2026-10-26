@@ -75,4 +75,24 @@ TEST_CASE(invalid_authoring_and_updates_are_atomic) {
     CHECK(rig.layerCount() == 2);
     CHECK(std::abs(rig.parameterValue(0) - 0.5f) < 0.0001f);
 }
+TEST_CASE(parent_graph_accepts_draw_order_independence_and_rejects_cycles) {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D hand, torso, head;
+    hand.name = "hand"; hand.texturePath = "hand.png";
+    hand.parentName = "torso";
+    torso.name = "torso"; torso.texturePath = "torso.png";
+    torso.parentName = "head";
+    head.name = "head"; head.texturePath = "head.png";
+    CHECK(rig.load({{"turn", -1, 0, 1}}, {hand, torso, head}));
+    CHECK_INT_EQ(rig.layerParentIndex(0), 1);
+    CHECK_INT_EQ(rig.layerParentIndex(1), 2);
+    CHECK_INT_EQ(rig.layerParentIndex(2), -1);
+    head.parentName = "hand";
+    CHECK_FALSE(rig.load({{"turn", -1, 0, 1}}, {hand, torso, head}));
+    CHECK_INT_EQ(rig.layerParentIndex(2), -1);
+    hand.parentName = "missing";
+    head.parentName.clear();
+    CHECK_FALSE(rig.load({{"turn", -1, 0, 1}}, {hand, torso, head}));
+    CHECK_INT_EQ(rig.layerParentIndex(0), 1);
+}
 TEST_SUITE_END

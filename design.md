@@ -11,6 +11,12 @@ scale and opacity. Validation rejects a scale that can collapse for any
 combination of bound extrema. Parameter batches are atomic; evaluation only
 replaces output after every layer succeeds. AY2D does not own Entity, Renderer
 handles, camera capture or persistence.
+Layer parent names are resolved only after all layer names validate. A parent
+may occur anywhere in draw order; unknown/self/cyclic graphs reject the whole
+new rig, preserving the prior parameters and poses. `layerParentIndex` exposes
+the resolved parent for the host's `KeepLocal` Spatial Entity hierarchy. The
+evaluator still returns local poses in stable draw order, so moving a parent
+propagates through World transforms without double-applying the pose.
 
 `TrackingParameterMap2D` accepts monotonic timestamped, backend-neutral
 channels. The mapping checks rig parameter identity, channel uniqueness,
@@ -21,8 +27,10 @@ parameter latched. Rejected frames do not advance any binding clock; an
 expired binding's next accepted sample starts without a stale smoothing tail.
 The host remains responsible for camera permissions and landmark inference.
 
-The optional editor core reads and writes strict `AliyatPuppet2D` version-1
-JSON. It rejects unknown keys, oversized documents, malformed bindings and
+The optional editor core reads strict `AliyatPuppet2D` version-1/2 JSON and
+writes version 2 with a required per-layer parent name (empty for root).
+Version 1 has no parent field and loads every layer as a root. It rejects
+unknown keys, oversized documents, malformed bindings and
 absolute/traversal texture paths, then atomically loads the validated rig.
 Saving writes authored defaults rather than live tracking values. Asset
 dependency collection and packaging remain a project pipeline responsibility.

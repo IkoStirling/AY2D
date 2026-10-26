@@ -5,7 +5,8 @@
 
 namespace ayt::ay2d::editor {
 
-/// Strict version-1 authoring JSON. Texture paths are project-relative.
+/// Strict version-1/2 authoring JSON; saves version 2 with layer parents.
+/// Texture paths are project-relative.
 /// Parsing validates a complete candidate and preserves the previous rig on
 /// error. The current runtime parameter values are not serialized.
 bool loadParametricSpriteDocument2D(const std::string& json,
