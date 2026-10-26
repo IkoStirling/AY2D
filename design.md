@@ -6444,3 +6444,17 @@ independent of the importer. `raycastRoomPortal2D` revalidates a prepared step
 against current gate/marker/residency/version state and executes exactly one
 target `ITileCollisionQuery` ray. It leaves output unchanged on rejection; the
 host owns further hops and rendering recursion.
+## 多物质格子求解边界（2026-10-27）
+
+`MatterMixture2D` 独立于现有单物质 `MatterGrid2D`，不更改其 schema 1
+快照、边界账本或设施事务。多物质快照以升序非零 ID 固定 1..4 种物质；
+每格气/液各自总量不超过 1,000,000，热容 1..1,000,000，热能绝对值
+不超过 10^12。温度是整数 `heat / heatCapacity`，并非真实物理单位。
+求解从旧格子产生逐种通量提案，按稳定行优先邻边顺序受供给与接收容量
+限制；先传热/搬运，再按 ID 顺序做可选相变，最后核对逐种总质量及热能加
+气体潜热能，整批成功后才交换格子与 tick。固体导热但不搬运物质。
+
+跨区传输只接受相同 tick、完全相同物质 ID 表的两个独立网格；最多 256 条
+显式有向转移在私有快照中累积验证，再把两个预备网格同时无分配交换。
+源汇、连接、压力、区域驻留、存档序列化与重复请求收据由宿主提供。
+这不是旧 `MatterBoundaryLedger2D` 的互通格式。

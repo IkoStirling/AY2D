@@ -32,6 +32,8 @@ add_executable(${TEST_TARGET}
     Test_TileEditJournal2D.cpp
     Test_TileMatterTransaction2D.cpp
     Test_MatterGrid2D.cpp
+    Test_MatterMixture2D.cpp
+    Test_MixtureBoundaryTransfer2D.cpp
     Test_FacilityNetwork2D.cpp
     Test_FacilityLogic2D.cpp
     Test_FacilityMatterExchange2D.cpp

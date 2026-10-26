@@ -1,0 +1,91 @@
+#include "AY2D/MatterMixture2D.h"
+#include "AYTest.h"
+
+#include <array>
+
+using namespace ayt::ay2d;
+
+TEST_SUITE(MatterMixture2D)
+
+TEST_CASE(two_substances_move_independently_and_conserve_heat) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,2> ids{10,20};
+    CHECK(grid.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D left,right;
+    left.gas={80,0,0,0}; left.liquid={40,0,0,0};
+    left.heat=100; left.heatCapacity=2;
+    right.gas={0,80,0,0}; right.liquid={0,40,0,0};
+    CHECK(grid.setCell({0,0},left)==MatterError2D::None);
+    CHECK(grid.setCell({1,0},right)==MatterError2D::None);
+    const auto step=grid.step(1,{0,1});
+    CHECK(step.error==MatterError2D::None);
+    CHECK(step.gasMoved[0]==10 && step.gasMoved[1]==10);
+    CHECK(step.liquidMoved[0]==5 && step.liquidMoved[1]==5);
+    CHECK(step.heatMoved==6);
+    CHECK(grid.cell({0,0})->gas[0]==70);
+    CHECK(grid.cell({0,0})->gas[1]==10);
+    CHECK(grid.cell({1,0})->gas[0]==10);
+    CHECK(grid.cell({1,0})->gas[1]==70);
+    CHECK(grid.cell({0,0})->heat==94);
+    CHECK(grid.cell({1,0})->heat==6);
+    CHECK(step.changedCells==2 && step.dirtyChunks.size()==1);
+}
+
+TEST_CASE(phase_change_uses_heat_capacity_and_preserves_each_species_mass) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,2> ids{1,2};
+    CHECK(grid.initialize(1,1,ids)==MatterError2D::None);
+    MixtureCell2D cell;
+    cell.liquid={10,4,0,0}; cell.heat=100; cell.heatCapacity=2;
+    CHECK(grid.setCell({0,0},cell)==MatterError2D::None);
+    const std::array<MixturePhaseRule2D,2> rules{{
+        {1,10,20,5,20}, {2,0,100,3,20}}};
+    const auto result=grid.step(1,{0,1},rules);
+    CHECK(result.error==MatterError2D::None);
+    CHECK(result.evaporated[0]==10 && result.evaporated[1]==0);
+    CHECK(grid.cell({0,0})->gas[0]==10);
+    CHECK(grid.cell({0,0})->liquid[0]==0);
+    CHECK(grid.cell({0,0})->liquid[1]==4);
+    CHECK(grid.cell({0,0})->heat==50);
+    CHECK(grid.cell({0,0})->heat + 5*grid.cell({0,0})->gas[0] == 100);
+    cell=*grid.cell({0,0}); cell.heat=0;
+    CHECK(grid.setCell({0,0},cell)==MatterError2D::None);
+    const auto cooled=grid.step(2,{0,1},rules);
+    CHECK(cooled.error==MatterError2D::None);
+    CHECK(cooled.condensed[0]==4);
+    CHECK(grid.cell({0,0})->gas[0]==6);
+    CHECK(grid.cell({0,0})->liquid[0]==4);
+    CHECK(grid.cell({0,0})->heat==20);
+}
+
+TEST_CASE(invalid_rules_capacity_and_snapshots_are_transactional) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,2> ids{3,7};
+    CHECK(grid.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D cell; cell.gas={900000,100000,0,0}; cell.heat=80;
+    CHECK(grid.setCell({0,0},cell)==MatterError2D::None);
+    cell.gas={0,0,0,0}; cell.solid=true; cell.heat=0; cell.heatCapacity=4;
+    CHECK(grid.setCell({1,0},cell)==MatterError2D::None);
+    const auto before=grid.checksum();
+    const std::array<MixturePhaseRule2D,2> wrong{{{7,0,10,5,2},{3,0,10,5,2}}};
+    CHECK(grid.step(1,{0,1},wrong).error==MatterError2D::Invalid);
+    CHECK(grid.step(2,{0,1}).error==MatterError2D::InvalidTick);
+    CHECK(grid.checksum()==before && grid.tick()==0);
+    const auto moved=grid.step(1,{0,1});
+    CHECK(moved.error==MatterError2D::None);
+    CHECK(grid.cell({0,0})->gas[0]==900000);
+    CHECK(grid.cell({1,0})->gas[0]==0);
+    CHECK(moved.heatMoved==10);
+    auto saved=grid.snapshot();
+    MatterMixture2D restored;
+    CHECK(restored.restore(saved)==MatterError2D::None);
+    CHECK(restored.checksum()==grid.checksum());
+    saved.cells[0].gas[2]=1;
+    CHECK(restored.restore(saved)==MatterError2D::Invalid);
+    CHECK(restored.checksum()==grid.checksum());
+    MixtureCell2D invalid; invalid.gas={900000,200000,0,0};
+    CHECK(restored.setCell({0,0},invalid)==MatterError2D::Invalid);
+    CHECK(restored.checksum()==grid.checksum());
+}
+
+TEST_SUITE_END

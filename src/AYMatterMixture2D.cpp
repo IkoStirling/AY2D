@@ -1,0 +1,268 @@
+#include "AY2D/MatterMixture2D.h"
+
+#include <algorithm>
+#include <limits>
+#include <new>
+
+namespace ayt::ay2d {
+namespace {
+constexpr auto maxMass = MatterGrid2D::kMaxMass;
+constexpr auto maxHeat = MatterGrid2D::kMaxHeat;
+
+std::uint64_t total(const std::array<std::uint32_t, kMaximumMatterSpecies2D>& values) noexcept {
+    std::uint64_t result = 0;
+    for (auto value : values) result += value;
+    return result;
+}
+void addSaturating(std::uint64_t& target, std::uint64_t value) noexcept {
+    target = value > std::numeric_limits<std::uint64_t>::max() - target
+        ? std::numeric_limits<std::uint64_t>::max() : target + value;
+}
+bool lessChunk(ChunkCoord a, ChunkCoord b) noexcept {
+    return a.y == b.y ? a.x < b.x : a.y < b.y;
+}
+bool equalChunk(ChunkCoord a, ChunkCoord b) noexcept {
+    return a.x == b.x && a.y == b.y;
+}
+}
+
+bool MatterMixture2D::inRange(TileCoord coord) const noexcept {
+    return coord.x >= 0 && coord.y >= 0 &&
+        std::uint32_t(coord.x) < _cols && std::uint32_t(coord.y) < _rows;
+}
+bool MatterMixture2D::validCell(const MixtureCell2D& cell) const noexcept {
+    if (!cell.heatCapacity || cell.heatCapacity > kMaxHeatCapacity ||
+        cell.heat < -maxHeat || cell.heat > maxHeat ||
+        total(cell.gas) > maxMass || total(cell.liquid) > maxMass ||
+        (cell.solid && (total(cell.gas) || total(cell.liquid)))) return false;
+    for (std::uint32_t s = _speciesCount; s < kMaxSpecies; ++s)
+        if (cell.gas[s] || cell.liquid[s]) return false;
+    return true;
+}
+MatterError2D MatterMixture2D::initialize(std::uint32_t cols, std::uint32_t rows,
+                                           std::span<const std::uint32_t> speciesIds) noexcept {
+    if (!cols || !rows || cols > MatterGrid2D::kMaxDimension ||
+        rows > MatterGrid2D::kMaxDimension || speciesIds.empty() ||
+        speciesIds.size() > kMaxSpecies) return MatterError2D::Invalid;
+    for (std::size_t i = 0; i < speciesIds.size(); ++i)
+        if (!speciesIds[i] || (i && speciesIds[i] <= speciesIds[i-1]))
+            return MatterError2D::Invalid;
+    try {
+        std::vector<MixtureCell2D> cells(std::size_t(cols) * rows);
+        _cells.swap(cells);
+        _cols = cols; _rows = rows; _tick = 0;
+        _speciesCount = std::uint32_t(speciesIds.size());
+        _speciesIds = {};
+        std::copy(speciesIds.begin(),speciesIds.end(),_speciesIds.begin());
+        return MatterError2D::None;
+    } catch (const std::bad_alloc&) { return MatterError2D::Capacity; }
+}
+MatterError2D MatterMixture2D::setCell(TileCoord coord, MixtureCell2D value) noexcept {
+    if (!inRange(coord) || !validCell(value)) return MatterError2D::Invalid;
+    _cells[std::size_t(coord.y) * _cols + coord.x] = value;
+    return MatterError2D::None;
+}
+const MixtureCell2D* MatterMixture2D::cell(TileCoord coord) const noexcept {
+    return inRange(coord) ? &_cells[std::size_t(coord.y) * _cols + coord.x] : nullptr;
+}
+
+MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
+                                    std::span<const MixturePhaseRule2D> rules) noexcept {
+    const auto fail = [&](MatterError2D error) {
+        MixtureStep2D rejected; rejected.error = error; rejected.tick = _tick;
+        return rejected;
+    };
+    if (!_cols || (gravity.x == 0 && gravity.y == 0) ||
+        (gravity.x != 0 && gravity.y != 0) ||
+        gravity.x < -1 || gravity.x > 1 || gravity.y < -1 || gravity.y > 1 ||
+        (!rules.empty() && rules.size() != _speciesCount))
+        return fail(MatterError2D::Invalid);
+    if (_tick == std::numeric_limits<std::uint64_t>::max() || nextTick != _tick + 1)
+        return fail(MatterError2D::InvalidTick);
+    for (std::size_t s = 0; s < rules.size(); ++s) {
+        const auto& rule = rules[s];
+        if (rule.speciesId != _speciesIds[s] ||
+            rule.condenseBelow >= rule.evaporateAbove ||
+            rule.condenseBelow < -1'000'000 || rule.evaporateAbove > 1'000'000 ||
+            !rule.latentEnergy || rule.latentEnergy > maxMass ||
+            !rule.maxUnitsPerCell || rule.maxUnitsPerCell > maxMass)
+            return fail(MatterError2D::Invalid);
+    }
+    try {
+        const auto count = _cells.size();
+        auto candidate = _cells;
+        std::vector<std::array<std::uint32_t, kMaximumMatterSpecies2D>> gasRemaining(count),
+            liquidRemaining(count);
+        std::vector<std::uint32_t> gasTotal(count), liquidTotal(count);
+        std::vector<std::int64_t> heatDelta(count,0);
+        for (std::size_t i = 0; i < count; ++i) {
+            gasRemaining[i] = _cells[i].gas;
+            liquidRemaining[i] = _cells[i].liquid;
+            gasTotal[i] = std::uint32_t(total(_cells[i].gas));
+            liquidTotal[i] = std::uint32_t(total(_cells[i].liquid));
+        }
+        MixtureStep2D report; report.tick = _tick;
+        auto move = [&](std::size_t a, std::size_t b, std::size_t species,
+                        std::int64_t signedUnits, bool gas) {
+            if (!signedUnits) return;
+            const auto source = signedUnits > 0 ? a : b;
+            const auto destination = signedUnits > 0 ? b : a;
+            auto& remaining = gas ? gasRemaining : liquidRemaining;
+            auto& totals = gas ? gasTotal : liquidTotal;
+            auto& sourceMass = gas ? candidate[source].gas : candidate[source].liquid;
+            auto& destinationMass = gas ? candidate[destination].gas : candidate[destination].liquid;
+            const auto units = std::uint32_t(std::min({
+                std::uint64_t(signedUnits > 0 ? signedUnits : -signedUnits),
+                std::uint64_t(remaining[source][species]),
+                std::uint64_t(maxMass - totals[destination])}));
+            remaining[source][species] -= units;
+            sourceMass[species] -= units;
+            destinationMass[species] += units;
+            totals[source] -= units; totals[destination] += units;
+            (gas ? report.gasMoved : report.liquidMoved)[species] += units;
+        };
+        auto pair = [&](std::size_t a, std::size_t b, int dx, int dy) {
+            const auto& left = _cells[a]; const auto& right = _cells[b];
+            const auto temperatureDifference = left.heat / left.heatCapacity
+                - right.heat / right.heatCapacity;
+            const auto heatFlux = temperatureDifference / 8 *
+                std::int64_t(std::min(left.heatCapacity,right.heatCapacity));
+            heatDelta[a] -= heatFlux; heatDelta[b] += heatFlux;
+            addSaturating(report.heatMoved,
+                std::uint64_t(heatFlux < 0 ? -heatFlux : heatFlux));
+            if (left.solid || right.solid) return;
+            for (std::uint32_t s = 0; s < _speciesCount; ++s) {
+                const auto gasFlux = (std::int64_t(left.gas[s]) - right.gas[s]) / 8;
+                move(a,b,s,gasFlux,true);
+                std::int64_t liquidFlux = 0;
+                if (dx == gravity.x && dy == gravity.y)
+                    liquidFlux = left.liquid[s] / 4;
+                else if (dx == -gravity.x && dy == -gravity.y)
+                    liquidFlux = -std::int64_t(right.liquid[s] / 4);
+                else liquidFlux = (std::int64_t(left.liquid[s]) - right.liquid[s]) / 8;
+                move(a,b,s,liquidFlux,false);
+            }
+        };
+        for (std::uint32_t y = 0; y < _rows; ++y)
+            for (std::uint32_t x = 0; x < _cols; ++x) {
+                const auto index = std::size_t(y) * _cols + x;
+                if (x + 1 < _cols) pair(index,index + 1,1,0);
+                if (y + 1 < _rows) pair(index,index + _cols,0,1);
+            }
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto heat = _cells[i].heat + heatDelta[i];
+            if (heat < -maxHeat || heat > maxHeat)
+                return fail(MatterError2D::Conservation);
+            candidate[i].heat = heat;
+        }
+        for (std::size_t i = 0; i < count && !rules.empty(); ++i) {
+            auto& cell = candidate[i];
+            if (cell.solid) continue;
+            for (std::uint32_t s = 0; s < _speciesCount; ++s) {
+                const auto& rule = rules[s];
+                const auto thresholdHot = rule.evaporateAbove * cell.heatCapacity;
+                const auto thresholdCold = rule.condenseBelow * cell.heatCapacity;
+                if (cell.heat > thresholdHot && cell.liquid[s]) {
+                    const auto units = std::uint32_t(std::min({
+                        std::uint64_t(cell.liquid[s]), std::uint64_t(maxMass - gasTotal[i]),
+                        std::uint64_t(rule.maxUnitsPerCell),
+                        std::uint64_t((cell.heat - thresholdHot) / rule.latentEnergy),
+                        std::uint64_t((cell.heat + maxHeat) / rule.latentEnergy)}));
+                    cell.liquid[s] -= units; cell.gas[s] += units;
+                    liquidTotal[i] -= units; gasTotal[i] += units;
+                    cell.heat -= std::int64_t(units) * rule.latentEnergy;
+                    report.evaporated[s] += units;
+                } else if (cell.heat < thresholdCold && cell.gas[s]) {
+                    const auto units = std::uint32_t(std::min({
+                        std::uint64_t(cell.gas[s]), std::uint64_t(maxMass - liquidTotal[i]),
+                        std::uint64_t(rule.maxUnitsPerCell),
+                        std::uint64_t((thresholdCold - cell.heat) / rule.latentEnergy),
+                        std::uint64_t((maxHeat - cell.heat) / rule.latentEnergy)}));
+                    cell.gas[s] -= units; cell.liquid[s] += units;
+                    gasTotal[i] -= units; liquidTotal[i] += units;
+                    cell.heat += std::int64_t(units) * rule.latentEnergy;
+                    report.condensed[s] += units;
+                }
+            }
+        }
+        std::array<std::uint64_t, kMaximumMatterSpecies2D> beforeMass{}, afterMass{};
+        std::int64_t beforeEnergy = 0, afterEnergy = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            beforeEnergy += _cells[i].heat; afterEnergy += candidate[i].heat;
+            if (!validCell(candidate[i])) return fail(MatterError2D::Conservation);
+            for (std::uint32_t s = 0; s < _speciesCount; ++s) {
+                beforeMass[s] += std::uint64_t(_cells[i].gas[s]) + _cells[i].liquid[s];
+                afterMass[s] += std::uint64_t(candidate[i].gas[s]) + candidate[i].liquid[s];
+                if (!rules.empty()) {
+                    beforeEnergy += std::int64_t(_cells[i].gas[s]) * rules[s].latentEnergy;
+                    afterEnergy += std::int64_t(candidate[i].gas[s]) * rules[s].latentEnergy;
+                }
+            }
+            if (candidate[i] == _cells[i]) continue;
+            ++report.changedCells;
+            const auto x = std::uint32_t(i % _cols), y = std::uint32_t(i / _cols);
+            report.dirtyChunks.push_back({std::int32_t(x / MatterGrid2D::kDirtyChunkWidth),
+                std::int32_t(y / MatterGrid2D::kDirtyChunkWidth)});
+        }
+        if (beforeMass != afterMass || beforeEnergy != afterEnergy)
+            return fail(MatterError2D::Conservation);
+        std::sort(report.dirtyChunks.begin(),report.dirtyChunks.end(),lessChunk);
+        report.dirtyChunks.erase(std::unique(report.dirtyChunks.begin(),
+            report.dirtyChunks.end(),equalChunk),report.dirtyChunks.end());
+        _cells.swap(candidate); _tick = nextTick; report.tick = nextTick;
+        return report;
+    } catch (const std::bad_alloc&) { return fail(MatterError2D::Capacity); }
+}
+
+MixtureSnapshot2D MatterMixture2D::snapshot() const {
+    return {1,_cols,_rows,_speciesCount,_speciesIds,_tick,_cells};
+}
+MatterError2D MatterMixture2D::restore(const MixtureSnapshot2D& state) noexcept {
+    if (state.schema != 1 || !state.cols || !state.rows ||
+        state.cols > MatterGrid2D::kMaxDimension ||
+        state.rows > MatterGrid2D::kMaxDimension || !state.speciesCount ||
+        state.speciesCount > kMaxSpecies ||
+        state.cells.size() != std::size_t(state.cols) * state.rows)
+        return MatterError2D::Invalid;
+    for (std::uint32_t s = 0; s < kMaxSpecies; ++s)
+        if (s < state.speciesCount ?
+            (!state.speciesIds[s] || (s && state.speciesIds[s] <= state.speciesIds[s-1])) :
+            state.speciesIds[s] != 0) return MatterError2D::Invalid;
+    MatterMixture2D staged;
+    staged._speciesCount = state.speciesCount;
+    for (const auto& cell : state.cells)
+        if (!staged.validCell(cell)) return MatterError2D::Invalid;
+    try {
+        staged._cells = state.cells;
+        staged._cols = state.cols; staged._rows = state.rows;
+        staged._speciesIds = state.speciesIds; staged._tick = state.tick;
+        *this = std::move(staged);
+        return MatterError2D::None;
+    } catch (const std::bad_alloc&) { return MatterError2D::Capacity; }
+}
+void MatterMixture2D::swapState(MatterMixture2D& other) noexcept {
+    using std::swap;
+    swap(_cols,other._cols); swap(_rows,other._rows);
+    swap(_speciesCount,other._speciesCount);
+    swap(_speciesIds,other._speciesIds); swap(_tick,other._tick);
+    _cells.swap(other._cells);
+}
+std::uint64_t MatterMixture2D::checksum() const noexcept {
+    std::uint64_t hash = 14695981039346656037ull;
+    const auto append = [&](std::uint64_t value) {
+        for (unsigned i = 0; i < 8; ++i) {
+            hash ^= std::uint8_t(value >> (8 * i));
+            hash *= 1099511628211ull;
+        }
+    };
+    append(_cols); append(_rows); append(_speciesCount); append(_tick);
+    for (auto id : _speciesIds) append(id);
+    for (const auto& cell : _cells) {
+        for (auto value : cell.gas) append(value);
+        for (auto value : cell.liquid) append(value);
+        append(std::uint64_t(cell.heat)); append(cell.heatCapacity); append(cell.solid ? 1 : 0);
+    }
+    return hash;
+}
+
+} // namespace ayt::ay2d
