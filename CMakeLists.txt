@@ -26,6 +26,7 @@ set(SRC_FILES
     src/AYTileMixtureTransaction2D.cpp # atomic terrain and multi-species publication
     src/AYMatterGrid2D.cpp             # conservative finite matter field
     src/AYMatterMixture2D.cpp          # bounded multi-substance gas/liquid/heat field
+    src/AYMixtureSnapshotCodec2D.cpp   # compact versioned mixture save bytes
     src/AYMixtureBoundaryTransfer2D.cpp # atomic multi-substance region transfer
     src/AYMatterBoundaryTransfer2D.cpp # atomic directed cross-region transfer
     src/AYFacilityNetwork2D.cpp        # bounded facility resource bus

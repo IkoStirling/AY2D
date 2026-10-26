@@ -6481,6 +6481,16 @@ FacilityNetwork2D 上准备候选。端点按物质 ID 找槽位，设施资源 
 验证后才同时交换两个状态。不同物质能在同一步走各自管道；作者需提供端点、
 管路和可选每单位带热。没有压强/流速求解或自动物性推导。
 
+`MixtureSnapshotCodec2D` writes schema-1 snapshot values to a bounded,
+little-endian `AYM2`/version-1 record. Consecutive default cells are RLE runs;
+literal runs retain every gas/liquid/heat/capacity/solid integer. The trailing
+FNV-1a checksum detects corruption, not adversarial forgery. Decoder checks
+checksum and canonical run alternation before restoring into a private
+`MatterMixture2D`; failure leaves the caller's output untouched. The record is
+limited to 64 MiB and does not package a FacilityNetwork2D snapshot, write a
+file, or coordinate an atomic multi-owner save. The game stores both snapshots
+at one quiescent tick and owns file durability.
+
 `MatterMixture2D` 独立于现有单物质 `MatterGrid2D`，不更改其 schema 1
 快照、边界账本或设施事务。多物质快照以升序非零 ID 固定 1..4 种物质；
 每格气/液各自总量不超过 1,000,000，热容 1..1,000,000，热能绝对值
