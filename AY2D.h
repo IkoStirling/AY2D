@@ -12,6 +12,8 @@
 #include "AY2D/ChunkRequestHandle.h"
 #include "AY2D/OrthographicCamera.h"
 #include "AY2D/Sprite.h"
+#include "AY2D/ParametricSpriteRig2D.h"
+#include "AY2D/TrackingParameterMap2D.h"
 #include "AY2D/WorldAabb.h"
 #include "AY2D/SpriteDrawCmd.h"
 #include "AY2D/TileAnimation.h"

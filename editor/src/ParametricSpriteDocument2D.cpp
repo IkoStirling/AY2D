@@ -1,0 +1,194 @@
+#include <AY2DEditor/ParametricSpriteDocument2D.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cstdint>
+#include <initializer_list>
+#include <stdexcept>
+#include <string_view>
+
+namespace ayt::ay2d::editor {
+namespace {
+using Json = nlohmann::json;
+constexpr std::size_t kMaximumDocumentBytes = 4 * 1024 * 1024;
+
+void knownKeys(const Json& object,
+               std::initializer_list<std::string_view> keys) {
+    if (!object.is_object()) throw std::runtime_error("expected object");
+    for (auto it = object.begin(); it != object.end(); ++it)
+        if (std::find(keys.begin(), keys.end(), it.key()) == keys.end())
+            throw std::runtime_error("unknown field: " + it.key());
+}
+float number(const Json& value) {
+    if (!value.is_number()) throw std::runtime_error("expected number");
+    return value.get<float>();
+}
+std::string name(const Json& value) {
+    if (!value.is_string()) throw std::runtime_error("expected string");
+    return value.get<std::string>();
+}
+std::vector<float> numbers(const Json& value, std::size_t count) {
+    if (!value.is_array() || value.size() != count)
+        throw std::runtime_error("invalid numeric vector");
+    std::vector<float> result;
+    result.reserve(count);
+    for (const auto& component : value) result.push_back(number(component));
+    return result;
+}
+bool relativeTexturePath(const std::string& path) {
+    if (path.empty() || path.size() > 1024 || path[0] == '/' ||
+        path[0] == '\\' || path.find(':') != std::string::npos ||
+        path.find('\\') != std::string::npos) return false;
+    std::size_t begin = 0;
+    while (begin < path.size()) {
+        const auto end = path.find('/', begin);
+        const auto segment = path.substr(begin, end - begin);
+        if (segment.empty() || segment == "." || segment == "..") return false;
+        if (end == std::string::npos) break;
+        begin = end + 1;
+    }
+    return path.back() != '/';
+}
+PuppetLayerDelta2D parseDelta(const Json& value) {
+    knownKeys(value, {"x", "y", "rotation", "scaleX", "scaleY", "opacity"});
+    PuppetLayerDelta2D delta;
+    delta.x = number(value.at("x"));
+    delta.y = number(value.at("y"));
+    delta.rotation = number(value.at("rotation"));
+    delta.scaleX = number(value.at("scaleX"));
+    delta.scaleY = number(value.at("scaleY"));
+    delta.opacity = number(value.at("opacity"));
+    return delta;
+}
+Json encodeDelta(const PuppetLayerDelta2D& value) {
+    return {{"x", value.x}, {"y", value.y},
+        {"rotation", value.rotation}, {"scaleX", value.scaleX},
+        {"scaleY", value.scaleY}, {"opacity", value.opacity}};
+}
+}
+
+bool loadParametricSpriteDocument2D(const std::string& json,
+                                    ParametricSpriteRig2D& rig,
+                                    std::string& error) {
+    try {
+        if (json.size() > kMaximumDocumentBytes)
+            throw std::runtime_error("document exceeds 4 MiB");
+        const Json root = Json::parse(json);
+        knownKeys(root, {"format", "version", "parameters", "layers"});
+        if (name(root.at("format")) != "AliyatPuppet2D" ||
+            !root.at("version").is_number_integer() ||
+            root.at("version").get<int>() != 1)
+            throw std::runtime_error("unsupported puppet format/version");
+        const auto& parameterJson = root.at("parameters");
+        const auto& layerJson = root.at("layers");
+        if (!parameterJson.is_array() || !layerJson.is_array() ||
+            parameterJson.size() > 64 || layerJson.size() > 256)
+            throw std::runtime_error("invalid parameter/layer count");
+        std::vector<PuppetParameter2D> parameters;
+        std::vector<PuppetLayer2D> layers;
+        parameters.reserve(parameterJson.size());
+        layers.reserve(layerJson.size());
+        for (const auto& item : parameterJson) {
+            knownKeys(item, {"name", "minimum", "default", "maximum"});
+            parameters.push_back({name(item.at("name")),
+                number(item.at("minimum")), number(item.at("default")),
+                number(item.at("maximum"))});
+        }
+        for (const auto& item : layerJson) {
+            knownKeys(item, {"name", "texture", "position", "rotation",
+                "scale", "opacity", "uv", "renderLayer", "bindings"});
+            PuppetLayer2D layer;
+            layer.name = name(item.at("name"));
+            layer.texturePath = name(item.at("texture"));
+            if (!relativeTexturePath(layer.texturePath))
+                throw std::runtime_error("texture path is not project-relative");
+            const auto position = numbers(item.at("position"), 2);
+            const auto scale = numbers(item.at("scale"), 2);
+            const auto uv = numbers(item.at("uv"), 4);
+            layer.x = position[0]; layer.y = position[1];
+            layer.rotation = number(item.at("rotation"));
+            layer.scaleX = scale[0]; layer.scaleY = scale[1];
+            layer.opacity = number(item.at("opacity"));
+            layer.u0 = uv[0]; layer.v0 = uv[1];
+            layer.u1 = uv[2]; layer.v1 = uv[3];
+            const auto& renderLayer = item.at("renderLayer");
+            if (!renderLayer.is_number_integer() ||
+                renderLayer.get<int>() < 0 || renderLayer.get<int>() > 31)
+                throw std::runtime_error("invalid render layer");
+            layer.renderLayer = static_cast<std::uint8_t>(renderLayer.get<int>());
+            const auto& bindings = item.at("bindings");
+            if (!bindings.is_array() || bindings.size() > 32)
+                throw std::runtime_error("invalid binding count");
+            for (const auto& binding : bindings) {
+                knownKeys(binding, {"parameter", "minimum", "maximum"});
+                const auto parameterName = name(binding.at("parameter"));
+                const auto found = std::find_if(parameters.begin(),
+                    parameters.end(), [&](const auto& p) {
+                        return p.name == parameterName;
+                    });
+                if (found == parameters.end())
+                    throw std::runtime_error("unknown parameter binding");
+                layer.bindings.push_back({
+                    static_cast<std::uint16_t>(found - parameters.begin()),
+                    parseDelta(binding.at("minimum")),
+                    parseDelta(binding.at("maximum"))});
+            }
+            layers.push_back(std::move(layer));
+        }
+        if (!rig.load(std::move(parameters), std::move(layers)))
+            throw std::runtime_error("invalid puppet rig");
+        error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        error = exception.what();
+        return false;
+    }
+}
+
+bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
+                                    std::string& json,
+                                    std::string& error) {
+    try {
+        if (!rig.parameterCount() || !rig.layerCount())
+            throw std::runtime_error("empty puppet rig");
+        Json root = {{"format", "AliyatPuppet2D"}, {"version", 1},
+                     {"parameters", Json::array()}, {"layers", Json::array()}};
+        for (std::size_t i = 0; i < rig.parameterCount(); ++i) {
+            const auto& p = rig.parameter(i);
+            root["parameters"].push_back({{"name", p.name},
+                {"minimum", p.minimum}, {"default", p.defaultValue},
+                {"maximum", p.maximum}});
+        }
+        for (std::size_t i = 0; i < rig.layerCount(); ++i) {
+            const auto& layer = rig.layer(i);
+            if (!relativeTexturePath(layer.texturePath))
+                throw std::runtime_error("texture path is not project-relative");
+            Json bindings = Json::array();
+            for (const auto& binding : layer.bindings)
+                bindings.push_back({
+                    {"parameter", rig.parameter(binding.parameter).name},
+                    {"minimum", encodeDelta(binding.atMinimum)},
+                    {"maximum", encodeDelta(binding.atMaximum)}});
+            root["layers"].push_back({
+                {"name", layer.name}, {"texture", layer.texturePath},
+                {"position", {layer.x, layer.y}},
+                {"rotation", layer.rotation},
+                {"scale", {layer.scaleX, layer.scaleY}},
+                {"opacity", layer.opacity},
+                {"uv", {layer.u0, layer.v0, layer.u1, layer.v1}},
+                {"renderLayer", layer.renderLayer},
+                {"bindings", std::move(bindings)}});
+        }
+        auto candidate = root.dump(2);
+        if (candidate.size() > kMaximumDocumentBytes)
+            throw std::runtime_error("document exceeds 4 MiB");
+        json.swap(candidate);
+        error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        error = exception.what();
+        return false;
+    }
+}
+
+} // namespace ayt::ay2d::editor

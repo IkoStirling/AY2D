@@ -1,0 +1,75 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ayt::ay2d {
+
+/// One authored scalar control. Its default must lie inside [minimum, maximum].
+struct PuppetParameter2D {
+    std::string name;
+    float minimum = -1.0f;
+    float defaultValue = 0.0f;
+    float maximum = 1.0f;
+};
+
+/// Linear contribution at either end of a parameter's authored range.
+struct PuppetLayerDelta2D {
+    float x = 0.0f, y = 0.0f, rotation = 0.0f;
+    float scaleX = 0.0f, scaleY = 0.0f, opacity = 0.0f;
+};
+
+struct PuppetLayerBinding2D {
+    std::uint16_t parameter = 0;
+    PuppetLayerDelta2D atMinimum{};
+    PuppetLayerDelta2D atMaximum{};
+};
+
+/// One textured quad. Layers are authored in stable back-to-front order.
+struct PuppetLayer2D {
+    std::string name;
+    std::string texturePath;
+    float x = 0.0f, y = 0.0f, rotation = 0.0f;
+    float scaleX = 1.0f, scaleY = 1.0f, opacity = 1.0f;
+    float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+    std::uint8_t renderLayer = 0;
+    std::vector<PuppetLayerBinding2D> bindings;
+};
+
+struct PuppetParameterValue2D { std::uint16_t parameter = 0; float value = 0.0f; };
+
+struct PuppetLayerPose2D {
+    float x = 0.0f, y = 0.0f, rotation = 0.0f;
+    float scaleX = 1.0f, scaleY = 1.0f, opacity = 1.0f;
+};
+
+/// CPU parameter evaluator for a bounded layered Sprite avatar.
+/// Owner-thread only. Host creates one Sprite Entity per layer and applies the
+/// evaluated local pose before SpriteRenderSystem builds the presentation scene.
+/// This is rigid layered deformation; per-vertex mesh warping is not provided.
+class ParametricSpriteRig2D {
+public:
+    /// Atomic authoring load. A rejection preserves the previous rig and pose.
+    bool load(std::vector<PuppetParameter2D> parameters,
+              std::vector<PuppetLayer2D> layers);
+    /// Apply one batch atomically. Values outside the authored range clamp.
+    bool setParameters(std::span<const PuppetParameterValue2D> values);
+    void resetParameters() noexcept;
+    /// Evaluate into a candidate vector; invalid arithmetic preserves out.
+    bool evaluate(std::vector<PuppetLayerPose2D>& out) const;
+
+    std::size_t parameterCount() const noexcept { return _parameters.size(); }
+    std::size_t layerCount() const noexcept { return _layers.size(); }
+    const PuppetParameter2D& parameter(std::size_t i) const { return _parameters.at(i); }
+    const PuppetLayer2D& layer(std::size_t i) const { return _layers.at(i); }
+    float parameterValue(std::size_t i) const { return _values.at(i); }
+
+private:
+    std::vector<PuppetParameter2D> _parameters;
+    std::vector<PuppetLayer2D> _layers;
+    std::vector<float> _values;
+};
+
+} // namespace ayt::ay2d

@@ -1,0 +1,134 @@
+#include <AY2D/ParametricSpriteRig2D.h>
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <utility>
+
+namespace ayt::ay2d {
+namespace {
+bool finiteDelta(const PuppetLayerDelta2D& d) noexcept {
+    return std::isfinite(d.x) && std::isfinite(d.y) &&
+        std::isfinite(d.rotation) && std::isfinite(d.scaleX) &&
+        std::isfinite(d.scaleY) && std::isfinite(d.opacity) &&
+        std::abs(d.x) <= 1.0e6f && std::abs(d.y) <= 1.0e6f &&
+        std::abs(d.rotation) <= 1.0e6f &&
+        std::abs(d.scaleX) <= 1.0e6f &&
+        std::abs(d.scaleY) <= 1.0e6f &&
+        std::abs(d.opacity) <= 1.0e6f;
+}
+bool validName(const std::string& name) noexcept {
+    return !name.empty() && name.size() <= 128;
+}
+}
+
+bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
+                                  std::vector<PuppetLayer2D> layers) {
+    if (parameters.empty() || parameters.size() > 64 ||
+        layers.empty() || layers.size() > 256) return false;
+    std::set<std::string> parameterNames, layerNames;
+    for (const auto& p : parameters) {
+        if (!validName(p.name) || !parameterNames.insert(p.name).second ||
+            !std::isfinite(p.minimum) || !std::isfinite(p.defaultValue) ||
+            !std::isfinite(p.maximum) || p.minimum >= p.maximum ||
+            p.defaultValue < p.minimum || p.defaultValue > p.maximum)
+            return false;
+    }
+    for (const auto& layer : layers) {
+        if (!validName(layer.name) || !layerNames.insert(layer.name).second ||
+            layer.texturePath.empty() || layer.texturePath.size() > 1024 ||
+            layer.renderLayer > 31 || layer.bindings.size() > 32 ||
+            !std::isfinite(layer.x) || !std::isfinite(layer.y) ||
+            !std::isfinite(layer.rotation) || !std::isfinite(layer.scaleX) ||
+            !std::isfinite(layer.scaleY) || !std::isfinite(layer.opacity) ||
+            std::abs(layer.x) > 1.0e6f || std::abs(layer.y) > 1.0e6f ||
+            std::abs(layer.rotation) > 1.0e6f ||
+            layer.scaleX > 1.0e6f || layer.scaleY > 1.0e6f ||
+            layer.scaleX <= 0 || layer.scaleY <= 0 ||
+            layer.opacity < 0 || layer.opacity > 1 ||
+            !std::isfinite(layer.u0) || !std::isfinite(layer.v0) ||
+            !std::isfinite(layer.u1) || !std::isfinite(layer.v1) ||
+            layer.u0 < 0 || layer.u1 > 1 || layer.u0 >= layer.u1 ||
+            layer.v0 < 0 || layer.v1 > 1 || layer.v0 >= layer.v1)
+            return false;
+        std::set<std::uint16_t> bindingIds;
+        double minimumScaleX = layer.scaleX;
+        double minimumScaleY = layer.scaleY;
+        for (const auto& binding : layer.bindings) {
+            if (binding.parameter >= parameters.size() ||
+                !bindingIds.insert(binding.parameter).second ||
+                !finiteDelta(binding.atMinimum) ||
+                !finiteDelta(binding.atMaximum)) return false;
+            minimumScaleX += std::min({0.0f, binding.atMinimum.scaleX,
+                                       binding.atMaximum.scaleX});
+            minimumScaleY += std::min({0.0f, binding.atMinimum.scaleY,
+                                       binding.atMaximum.scaleY});
+        }
+        if (minimumScaleX <= 0 || minimumScaleY <= 0) return false;
+    }
+    std::vector<float> values;
+    values.reserve(parameters.size());
+    for (const auto& p : parameters) values.push_back(p.defaultValue);
+    _parameters = std::move(parameters);
+    _layers = std::move(layers);
+    _values = std::move(values);
+    return true;
+}
+
+bool ParametricSpriteRig2D::setParameters(
+    std::span<const PuppetParameterValue2D> values) {
+    std::vector<float> candidate = _values;
+    std::set<std::uint16_t> seen;
+    for (const auto& change : values) {
+        if (change.parameter >= candidate.size() ||
+            !std::isfinite(change.value) ||
+            !seen.insert(change.parameter).second) return false;
+        const auto& parameter = _parameters[change.parameter];
+        candidate[change.parameter] = std::clamp(change.value,
+            parameter.minimum, parameter.maximum);
+    }
+    _values.swap(candidate);
+    return true;
+}
+
+void ParametricSpriteRig2D::resetParameters() noexcept {
+    for (std::size_t i = 0; i < _values.size(); ++i)
+        _values[i] = _parameters[i].defaultValue;
+}
+
+bool ParametricSpriteRig2D::evaluate(
+    std::vector<PuppetLayerPose2D>& out) const {
+    if (_parameters.empty() || _layers.empty()) return false;
+    std::vector<PuppetLayerPose2D> candidate;
+    candidate.reserve(_layers.size());
+    for (const auto& layer : _layers) {
+        PuppetLayerPose2D pose{layer.x, layer.y, layer.rotation,
+                               layer.scaleX, layer.scaleY, layer.opacity};
+        for (const auto& binding : layer.bindings) {
+            const auto& p = _parameters[binding.parameter];
+            const float value = _values[binding.parameter];
+            const bool positive = value >= p.defaultValue;
+            const float distance = positive ? p.maximum - p.defaultValue
+                                            : p.defaultValue - p.minimum;
+            const float factor = distance > 0
+                ? std::abs(value - p.defaultValue) / distance : 0.0f;
+            const auto& delta = positive ? binding.atMaximum : binding.atMinimum;
+            pose.x += factor * delta.x;
+            pose.y += factor * delta.y;
+            pose.rotation += factor * delta.rotation;
+            pose.scaleX += factor * delta.scaleX;
+            pose.scaleY += factor * delta.scaleY;
+            pose.opacity += factor * delta.opacity;
+        }
+        if (!std::isfinite(pose.x) || !std::isfinite(pose.y) ||
+            !std::isfinite(pose.rotation) || !std::isfinite(pose.scaleX) ||
+            !std::isfinite(pose.scaleY) || !std::isfinite(pose.opacity) ||
+            pose.scaleX <= 0 || pose.scaleY <= 0) return false;
+        pose.opacity = std::clamp(pose.opacity, 0.0f, 1.0f);
+        candidate.push_back(pose);
+    }
+    out.swap(candidate);
+    return true;
+}
+
+} // namespace ayt::ay2d

@@ -1,5 +1,11 @@
 # AY2D
 
+## 参数化 2D 角色基础
+
+`ParametricSpriteRig2D` 以有界参数和纹理层为输入，按参数范围两端的位移、旋转、缩放和透明度增量求出各层姿态。配置最多 64 个参数、256 层，每层最多 32 个参数绑定；重复名称、无效 UV、非有限数值和可能使层缩放坍塌的配置会被拒绝。批量参数更新要么全部生效，要么保持原姿态。宿主将各层绑定到 Sprite Entity，逐帧将求值结果交给 `presentParametricSpriteLayer2D`。
+
+`TrackingParameterMap2D` 接受宿主捕获器提交的时间戳通道帧，可将面部、手部或身体通道映射到角色参数，并按置信度过滤、平滑和超时回默认姿态。可选 `AY2DEditorCore` 的 `ParametricSpriteDocument2D` 严格读写版本 1 JSON 作者文件，纹理路径限项目相对路径；直播运行时只依赖 CPU rig 和现有 Sprite 渲染路径。引擎当前不提供摄像头关键点推理或顶点网格变形。完整范围见 `AYDocs/PARAMETRIC-2D-AVATAR-FOUNDATION.md`。
+
 独立桌面程序可只挂载 `frame-sequence/CMakeLists.txt` 并链接 header-only
 `AY2DFrameSequence`，使用 `AY2D/FrameTimeline2D.h`。`configure` 接收逐帧毫秒时长与
 循环标志，`sample` 按调用方微秒时钟返回帧、循环编号及结束标志；单次播放保持末帧，

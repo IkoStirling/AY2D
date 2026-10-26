@@ -1,0 +1,78 @@
+#include <AY2D/ParametricSpriteRig2D.h>
+#include <AYTest.h>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+using namespace ayt::ay2d;
+
+namespace {
+ParametricSpriteRig2D makeRig() {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D face;
+    face.name = "face";
+    face.texturePath = "face.png";
+    face.renderLayer = 3;
+    PuppetLayerBinding2D mouth;
+    mouth.parameter = 0;
+    mouth.atMinimum.scaleY = -0.2f;
+    mouth.atMaximum.scaleY = 0.8f;
+    mouth.atMaximum.opacity = -0.4f;
+    face.bindings.push_back(mouth);
+    PuppetLayer2D hand;
+    hand.name = "hand";
+    hand.texturePath = "hand.png";
+    PuppetLayerBinding2D turn;
+    turn.parameter = 1;
+    turn.atMinimum.x = -4;
+    turn.atMaximum.x = 4;
+    hand.bindings.push_back(turn);
+    CHECK(rig.load({{"mouth", 0, 0.5f, 1}, {"turn", -1, 0, 1}},
+                   {face, hand}));
+    return rig;
+}
+}
+
+TEST_SUITE(ParametricSpriteRig2DTests)
+TEST_CASE(positive_negative_and_batch_pose) {
+    auto rig = makeRig();
+    std::vector<PuppetLayerPose2D> poses;
+    CHECK(rig.evaluate(poses));
+    CHECK(poses.size() == 2);
+    CHECK(std::abs(poses[0].scaleY - 1.0f) < 0.0001f);
+    const PuppetParameterValue2D changes[]{{0, 1}, {1, -1}};
+    CHECK(rig.setParameters(changes));
+    CHECK(rig.evaluate(poses));
+    CHECK(std::abs(poses[0].scaleY - 1.8f) < 0.0001f);
+    CHECK(std::abs(poses[0].opacity - 0.6f) < 0.0001f);
+    CHECK(std::abs(poses[1].x + 4.0f) < 0.0001f);
+    CHECK(rig.setParameters(std::vector<PuppetParameterValue2D>{{0, -5}, {1, 5}}));
+    CHECK(rig.evaluate(poses));
+    CHECK(std::abs(poses[0].scaleY - 0.8f) < 0.0001f);
+    CHECK(std::abs(poses[1].x - 4.0f) < 0.0001f);
+    rig.resetParameters();
+    CHECK(rig.evaluate(poses));
+    CHECK(std::abs(poses[0].scaleY - 1.0f) < 0.0001f);
+}
+TEST_CASE(invalid_authoring_and_updates_are_atomic) {
+    auto rig = makeRig();
+    PuppetLayer2D bad;
+    bad.name = "face";
+    bad.texturePath = "bad.png";
+    bad.bindings.push_back({9, {}, {}});
+    CHECK_FALSE(rig.load({{"mouth", 0, 0, 1}}, {bad}));
+    CHECK(rig.layerCount() == 2);
+    const PuppetParameterValue2D badBatch[]{{0, 1},
+        {1, std::numeric_limits<float>::quiet_NaN()}};
+    CHECK_FALSE(rig.setParameters(badBatch));
+    CHECK(std::abs(rig.parameterValue(0) - 0.5f) < 0.0001f);
+    const PuppetParameterValue2D duplicate[]{{0, 0}, {0, 1}};
+    CHECK_FALSE(rig.setParameters(duplicate));
+    CHECK(std::abs(rig.parameterValue(0) - 0.5f) < 0.0001f);
+    PuppetLayer2D collapse = rig.layer(0);
+    collapse.bindings[0].atMaximum.scaleY = -2;
+    CHECK_FALSE(rig.load({{"mouth", 0, 0.5f, 1}}, {collapse}));
+    CHECK(rig.layerCount() == 2);
+    CHECK(std::abs(rig.parameterValue(0) - 0.5f) < 0.0001f);
+}
+TEST_SUITE_END

@@ -1,5 +1,29 @@
 # AY2D — Design
 
+## Parametric layered sprite avatar (2026-10-26)
+
+The CPU-only `ParametricSpriteRig2D` owns validated, bounded authored scalar
+parameters and texture layers. Each layer has a stable back-to-front index,
+atlas UV, render layer and at most 32 parameter bindings. Each binding supplies
+independent minimum and maximum deltas around the parameter default. Evaluation
+interpolates each side linearly and accumulates local position, Z rotation,
+scale and opacity. Validation rejects a scale that can collapse for any
+combination of bound extrema. Parameter batches are atomic; evaluation only
+replaces output after every layer succeeds. AY2D does not own Entity, Renderer
+handles, camera capture or persistence.
+
+`TrackingParameterMap2D` accepts monotonic timestamped, backend-neutral
+channels. The mapping checks rig parameter identity, channel uniqueness,
+finite values and confidence; optional exponential smoothing uses elapsed
+capture time, and `expire` returns mapped parameters to defaults after a gap.
+The host remains responsible for camera permissions and landmark inference.
+
+The optional editor core reads and writes strict `AliyatPuppet2D` version-1
+JSON. It rejects unknown keys, oversized documents, malformed bindings and
+absolute/traversal texture paths, then atomically loads the validated rig.
+Saving writes authored defaults rather than live tracking values. Asset
+dependency collection and packaging remain a project pipeline responsibility.
+
 ## 非相邻房间逻辑入口（2026-10-26）
 
 `portalLinks` 引用两个已固定模板房间的具名标记，使所有种子都能解析端点。配置校验限制 64 条、唯一有序 ID 和有效标记，生成后产生稳定入口 ID、两端世界格与方向。链接不参加物理房间树、Tilemap 凿门或奖励门路径选择。生成器按锁门关闭后的房间图分区标记 `requiresGateOpen`，关卡校验从实际瓦片可达性重算，防止伪造可绕门的链接。游戏必须按该标记控制传送权限，并负责视图递归、实体移动及空间查询；基础结果仅提供一致的链接数据。
