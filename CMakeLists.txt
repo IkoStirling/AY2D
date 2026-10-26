@@ -31,6 +31,7 @@ set(SRC_FILES
     src/AYFacilityTransport2D.cpp      # directed capacity-limited network flow
     src/AYFacilityLogic2D.cpp          # delayed cardinal automation signals
     src/AYFacilityMatterExchange2D.cpp # atomic matter pump and conduit step
+    src/AYMixtureFacilityExchange2D.cpp # atomic multi-substance conduit step
     src/AYParametricSpriteRig2D.cpp  # bounded layered 2D avatar pose evaluator
     src/AYTrackingParameterMap2D.cpp # backend-neutral capture-channel mapping
     src/AYTilemap.cpp                    # loadChunkFromSource + chunk-width-mismatch guard

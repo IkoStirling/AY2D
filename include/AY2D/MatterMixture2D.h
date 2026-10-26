@@ -69,6 +69,10 @@ public:
     [[nodiscard]] std::uint32_t cols() const noexcept { return _cols; }
     [[nodiscard]] std::uint32_t rows() const noexcept { return _rows; }
     [[nodiscard]] std::uint32_t speciesCount() const noexcept { return _speciesCount; }
+    /// Stable authored ID at one species slot; zero denotes an invalid slot.
+    [[nodiscard]] std::uint32_t speciesIdAt(std::uint32_t slot) const noexcept {
+        return slot < _speciesCount ? _speciesIds[slot] : 0;
+    }
 private:
     std::uint32_t _cols = 0, _rows = 0, _speciesCount = 0;
     std::array<std::uint32_t, kMaximumMatterSpecies2D> _speciesIds{};

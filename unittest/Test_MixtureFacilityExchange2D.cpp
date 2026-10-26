@@ -1,0 +1,118 @@
+#include "AY2D/MixtureFacilityExchange2D.h"
+#include "AYTest.h"
+#include <array>
+
+using namespace ayt::ay2d;
+namespace {
+FacilityNode2D conduit(std::uint64_t id,std::int32_t x,
+                       std::uint32_t resource,std::uint8_t ports) {
+    FacilityNode2D node;
+    node.id=id; node.cell={x,0}; node.resource=resource; node.ports=ports;
+    return node;
+}
+std::array<MixtureFacilityPort2D,4> ports(std::uint32_t firstOutlet=20) {
+    return {{{10,{0,0},11,MatterFacilityChannel2D::Gas,
+                 MatterFacilityDirection2D::Intake,20},
+             {20,{1,0},11,MatterFacilityChannel2D::Gas,
+                 MatterFacilityDirection2D::Outlet,firstOutlet},
+             {30,{2,0},22,MatterFacilityChannel2D::Liquid,
+                 MatterFacilityDirection2D::Intake,10},
+             {40,{3,0},22,MatterFacilityChannel2D::Liquid,
+                 MatterFacilityDirection2D::Outlet,10}}};
+}
+void setup(MatterMixture2D& matter,FacilityNetwork2D& facility) {
+    const std::array<std::uint32_t,2> species{11,22};
+    CHECK(matter.initialize(4,1,species)==MatterError2D::None);
+    CHECK(facility.initialize(4,1)==FacilityError2D::None);
+    MixtureCell2D gas; gas.gas[0]=100; gas.heat=200;
+    MixtureCell2D liquid; liquid.liquid[1]=80; liquid.heat=100;
+    CHECK(matter.setCell({0,0},gas)==MatterError2D::None);
+    CHECK(matter.setCell({2,0},liquid)==MatterError2D::None);
+    CHECK(facility.upsert(conduit(10,0,11,2))==FacilityError2D::None);
+    CHECK(facility.upsert(conduit(20,1,11,8))==FacilityError2D::None);
+    CHECK(facility.upsert(conduit(30,2,22,2))==FacilityError2D::None);
+    CHECK(facility.upsert(conduit(40,3,22,8))==FacilityError2D::None);
+}
+}
+TEST_SUITE(MixtureFacilityExchange2DSuite)
+TEST_CASE(two_substances_route_without_cross_contamination_or_partial_commit) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    setup(matter,facility);
+    const auto oldMatter=matter.checksum(),oldFacility=facility.checksum();
+    const auto shortOutlet=ports(5);
+    const auto failed=exchangeMixtureFacility2D(matter,facility,1,shortOutlet);
+    CHECK(failed.error==MatterFacilityError2D::Imbalanced);
+    CHECK(matter.checksum()==oldMatter && facility.checksum()==oldFacility);
+    MixtureFacilityOptions2D options; options.heatPerUnit=3;
+    const auto balanced=ports();
+    const auto result=exchangeMixtureFacility2D(matter,facility,1,balanced,options);
+    CHECK(result.error==MatterFacilityError2D::None);
+    CHECK(result.intake[0]==20 && result.outlet[0]==20);
+    CHECK(result.intake[1]==10 && result.outlet[1]==10);
+    CHECK(result.conduitHeatMoved==90);
+    CHECK(matter.tick()==1 && facility.tick()==1);
+    std::uint64_t gas=0,liquid=0; std::int64_t heat=0;
+    for (int x=0;x<4;++x) {
+        const auto& cell=*matter.cell({x,0});
+        gas+=cell.gas[0]; liquid+=cell.liquid[1]; heat+=cell.heat;
+        CHECK(cell.gas[1]==0 && cell.liquid[0]==0);
+    }
+    CHECK(gas==100 && liquid==80 && heat==300);
+    CHECK(facility.node(10)->production==0 && facility.node(20)->demand==0);
+    CHECK(result.dirtyChunks.size()==1);
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,balanced).error==
+          MatterFacilityError2D::InvalidTick);
+    MatterMixture2D restoredMatter; FacilityNetwork2D restoredFacility;
+    CHECK(restoredMatter.restore(matter.snapshot())==MatterError2D::None);
+    CHECK(restoredFacility.restore(facility.snapshot())==FacilityError2D::None);
+    CHECK(exchangeMixtureFacility2D(matter,facility,2,balanced,options).error==
+          MatterFacilityError2D::None);
+    CHECK(exchangeMixtureFacility2D(restoredMatter,restoredFacility,2,balanced,options).error==
+          MatterFacilityError2D::None);
+    CHECK(restoredMatter.checksum()==matter.checksum());
+    CHECK(restoredFacility.checksum()==facility.checksum());
+}
+TEST_CASE(invalid_species_resource_and_heat_cannot_mutate_owners) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    setup(matter,facility);
+    const auto oldMatter=matter.checksum();
+    auto bad=ports(); bad[2].speciesId=99;
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,bad).error==
+          MatterFacilityError2D::Invalid);
+    bad=ports(); bad[2].cell={1,0};
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,bad).error==
+          MatterFacilityError2D::Invalid);
+    auto second=*facility.node(30); second.resource=11;
+    CHECK(facility.upsert(second)==FacilityError2D::None);
+    const auto revisedFacility=facility.checksum();
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,ports()).error==
+          MatterFacilityError2D::Invalid);
+    CHECK(matter.checksum()==oldMatter && facility.checksum()==revisedFacility);
+    second.resource=22;
+    CHECK(facility.upsert(second)==FacilityError2D::None);
+    const auto restoredFacility=facility.checksum();
+    MixtureFacilityOptions2D options; options.heatPerUnit=1'000'001;
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,ports(),options).error==
+          MatterFacilityError2D::Invalid);
+    CHECK(matter.checksum()==oldMatter && facility.checksum()==restoredFacility);
+}
+TEST_CASE(directed_valves_gate_each_substance_before_atomic_publication) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    setup(matter,facility);
+    const auto oldMatter=matter.checksum(),oldFacility=facility.checksum();
+    const std::array reverse{FacilityTransportEdge2D{20,10,20},
+                             FacilityTransportEdge2D{40,30,10}};
+    MixtureFacilityOptions2D options;
+    options.directed=true; options.edges=reverse;
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,ports(),options).error==
+          MatterFacilityError2D::Imbalanced);
+    CHECK(matter.checksum()==oldMatter && facility.checksum()==oldFacility);
+    const std::array forward{FacilityTransportEdge2D{10,20,20},
+                             FacilityTransportEdge2D{30,40,10}};
+    options.edges=forward;
+    const auto accepted=exchangeMixtureFacility2D(matter,facility,1,ports(),options);
+    CHECK(accepted.error==MatterFacilityError2D::None);
+    CHECK(accepted.intake[0]==20 && accepted.intake[1]==10);
+    CHECK(matter.tick()==1 && facility.tick()==1);
+}
+TEST_SUITE_END
