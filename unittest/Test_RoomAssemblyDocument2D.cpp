@@ -39,7 +39,7 @@ RoomAssemblyConfig2D recipe() {
     result.templates[0].exitCell = TileCoord{4, 4};
     result.fixedTemplates[0] = "cache";
     result.fixedTemplates[3] = "plain";
-    result.portalLinks = {{"shortcut", 0, 3, "supply", "bridge", false}};
+    result.portalLinks = {{"shortcut", 0, 3, "supply", "bridge", false, 2}};
     result.blockedConnections = {{0, 1}};
     result.requiredConnections = {{1, 3}};
     result.startRoom = 1;
@@ -88,6 +88,8 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK_INT_EQ(1u, loaded.portalLinks.size());
     CHECK(loaded.portalLinks[0].id == "shortcut");
     CHECK(!loaded.portalLinks[0].bidirectional);
+    CHECK(loaded.portalLinks[0].clockwiseQuarterTurns == 2);
+    CHECK(json.find("\"clockwiseQuarterTurns\": 2") != std::string::npos);
     CHECK(loaded.blockedConnections == original.blockedConnections);
     CHECK(loaded.requiredConnections == original.requiredConnections);
     CHECK(loaded.startRoom == original.startRoom);
@@ -101,6 +103,7 @@ TEST_CASE(RoomRecipeJsonRoundTripsAllAuthoredContentAndGenerationIdentity) {
     CHECK_INT_EQ(1u, before.portalLinks.size());
     CHECK(before.portalLinks[0].persistentId
         == after.portalLinks[0].persistentId);
+    CHECK(before.portalLinks[0].clockwiseQuarterTurns == 2);
     CHECK(before.markers[0].properties == after.markers[0].properties);
 }
 

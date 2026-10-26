@@ -463,6 +463,9 @@ TEST_CASE(PinnedRoomPortalsExposeLogicalEndpointsAndGateRequirement) {
     invalid.portalLinks[0].toMarker = "missing";
     CHECK(!validateRoomAssemblyConfig2D(invalid));
     invalid = input;
+    invalid.portalLinks[0].clockwiseQuarterTurns = 4;
+    CHECK(!validateRoomAssemblyConfig2D(invalid));
+    invalid = input;
     invalid.portalLinks.push_back(invalid.portalLinks[0]);
     CHECK(!validateRoomAssemblyConfig2D(invalid));
 }
@@ -473,7 +476,7 @@ TEST_CASE(RoomPortalTransformKeepsOffsetAndDirectionAcrossBothEndpoints) {
     input.templates[1].markers = {{"exit", "portal", {2, 2}}};
     input.fixedTemplates[0] = "plain";
     input.fixedTemplates[3] = "cover";
-    input.portalLinks = {{"link", 0, 3, "entry", "exit", true}};
+    input.portalLinks = {{"link", 0, 3, "entry", "exit", true, 1}};
     const auto level = assembleRoomLevel2D(input);
     CHECK_FALSE(level.usedFallback);
     const auto& link = level.portalLinks.front();
@@ -481,8 +484,9 @@ TEST_CASE(RoomPortalTransformKeepsOffsetAndDirectionAcrossBothEndpoints) {
     RoomPortalTransition2D forward;
     CHECK(resolveActiveRoomPortal2D(level, state, link.persistentId,
         link.fromMarkerId, true, forward));
+    CHECK(forward.clockwiseQuarterTurns == 1);
     RoomPortalTransform2D transform;
-    CHECK(makeRoomPortalTransform2D(forward, 2.0f, 3.0f, 1, transform));
+    CHECK(makeRoomPortalTransform2D(forward, 2.0f, 3.0f, transform));
     const RoomPortalPoint2D source{
         (forward.sourceCell.x + 0.5f) * 2.0f + 0.25f,
         (forward.sourceCell.y + 0.5f) * 3.0f};
@@ -497,16 +501,18 @@ TEST_CASE(RoomPortalTransformKeepsOffsetAndDirectionAcrossBothEndpoints) {
     RoomPortalTransition2D reverse;
     CHECK(resolveActiveRoomPortal2D(level, state, link.persistentId,
         link.toMarkerId, true, reverse));
+    CHECK(reverse.clockwiseQuarterTurns == 3);
     RoomPortalTransform2D inverse;
-    CHECK(makeRoomPortalTransform2D(reverse, 2.0f, 3.0f, 3, inverse));
+    CHECK(makeRoomPortalTransform2D(reverse, 2.0f, 3.0f, inverse));
     RoomPortalPoint2D restored;
     CHECK(mapRoomPortalPoint2D(inverse, destination, restored));
     CHECK(restored.x == source.x && restored.y == source.y);
     CHECK(mapRoomPortalVector2D(inverse, velocity, restored));
     CHECK(restored.x == 2.0f && restored.y == 0.0f);
     transform.tx = 42.0f;
-    CHECK(!makeRoomPortalTransform2D(forward, 0.0f, 3.0f, 1, transform));
-    CHECK(!makeRoomPortalTransform2D(forward, 2.0f, 3.0f, 4, transform));
+    CHECK(!makeRoomPortalTransform2D(forward, 0.0f, 3.0f, transform));
+    forward.clockwiseQuarterTurns = 4;
+    CHECK(!makeRoomPortalTransform2D(forward, 2.0f, 3.0f, transform));
     CHECK(transform.tx == 42.0f);
     restored = {7.0f, 8.0f};
     CHECK(!mapRoomPortalPoint2D(transform,

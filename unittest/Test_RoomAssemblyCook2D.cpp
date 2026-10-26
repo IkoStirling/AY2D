@@ -30,7 +30,7 @@ RoomAssemblyConfig2D recipe() {
     config.templates = {room};
     config.fixedTemplates[0] = "plain";
     config.fixedTemplates[3] = "plain";
-    config.portalLinks = {{"return", 0, 3, "supply", "supply", true}};
+    config.portalLinks = {{"return", 0, 3, "supply", "supply", true, 3}};
     config.blockedConnections = {{0, 1}};
     config.requiredConnections = {{1, 3}};
     config.startRoom = 1;
@@ -58,6 +58,7 @@ TEST_CASE(CookedRecipeRoundTripsAndRejectsDamagedEnvelope) {
     CHECK(loaded.startRoom == config.startRoom);
     CHECK_INT_EQ(1u, loaded.portalLinks.size());
     CHECK(loaded.portalLinks[0].id == "return");
+    CHECK(loaded.portalLinks[0].clockwiseQuarterTurns == 3);
     CHECK(loaded.exitRoom == config.exitRoom);
     CHECK(loaded.templates[0].startCell->x == 2);
     CHECK(loaded.templates[0].rewardCell->x == 4);

@@ -326,7 +326,8 @@ bool validConfig(const RoomAssemblyConfig2D& config, std::string& error) {
                 && link.id <= previousPortal)
             || link.fromRoom >= slots || link.toRoom >= slots
             || !validMarkerId(link.fromMarker)
-            || !validMarkerId(link.toMarker)) {
+            || !validMarkerId(link.toMarker)
+            || link.clockwiseQuarterTurns > 3) {
             error = "invalid room portal link identity or slots";
             return false;
         }
@@ -489,6 +490,10 @@ std::uint64_t contentFingerprint(const RoomAssemblyConfig2D& config) noexcept {
             hashWord(hash, link.fromRoom);
             hashWord(hash, link.toRoom);
             hashByte(hash, link.bidirectional ? 1 : 0);
+            if (link.clockwiseQuarterTurns != 0) {
+                hashByte(hash, 0xf6);
+                hashByte(hash, static_cast<std::uint8_t>(link.clockwiseQuarterTurns));
+            }
         }
     }
     return hash;
@@ -816,7 +821,8 @@ RoomLevel2D build(const RoomAssemblyConfig2D& config) {
             result.portalLinks.push_back({result.generationId + "/portal/" + link.id,
                 link.fromRoom, link.toRoom, fromId, toId,
                 from->second->cell, to->second->cell, link.bidirectional,
-                gateSide[link.fromRoom] != gateSide[link.toRoom]});
+                gateSide[link.fromRoom] != gateSide[link.toRoom],
+                link.clockwiseQuarterTurns});
         }
     }
     return result;
@@ -1078,7 +1084,8 @@ bool validateRoomLevel2D(const RoomLevel2D& level, std::string* error) {
         const auto toReached = withoutGate[index(level.width,
             static_cast<std::uint32_t>(link.toCell.x),
             static_cast<std::uint32_t>(link.toCell.y))] != 0;
-        if (link.requiresGateOpen != (fromReached != toReached))
+        if (link.clockwiseQuarterTurns > 3
+            || link.requiresGateOpen != (fromReached != toReached))
             return fail("room portal gate requirement does not match layout");
     }
     if (error) error->clear();
@@ -1285,6 +1292,7 @@ bool resolveRoomPortal2D(const RoomLevel2D& level,
         candidate.destinationRoom = link->toRoom;
         candidate.sourceCell = link->fromCell;
         candidate.destinationCell = link->toCell;
+        candidate.clockwiseQuarterTurns = link->clockwiseQuarterTurns;
     } else if (link->bidirectional && enteredMarkerId == link->toMarkerId) {
         candidate.sourceMarkerId = link->toMarkerId;
         candidate.destinationMarkerId = link->fromMarkerId;
@@ -1292,6 +1300,8 @@ bool resolveRoomPortal2D(const RoomLevel2D& level,
         candidate.destinationRoom = link->fromRoom;
         candidate.sourceCell = link->toCell;
         candidate.destinationCell = link->fromCell;
+        candidate.clockwiseQuarterTurns =
+            (4 - link->clockwiseQuarterTurns) % 4;
     } else {
         return false;
     }
@@ -1383,7 +1393,6 @@ bool listNearbyRoomPortals2D(const RoomLevel2D& level,
 
 bool makeRoomPortalTransform2D(const RoomPortalTransition2D& transition,
                                float cellWidth, float cellHeight,
-                               std::uint32_t clockwiseQuarterTurns,
                                RoomPortalTransform2D& out) {
     if (transition.portalId.empty() || transition.sourceMarkerId.empty()
         || transition.destinationMarkerId.empty()
@@ -1391,9 +1400,9 @@ bool makeRoomPortalTransform2D(const RoomPortalTransition2D& transition,
         || transition.destinationCell.x < 0 || transition.destinationCell.y < 0
         || !std::isfinite(cellWidth) || !std::isfinite(cellHeight)
         || cellWidth <= 0.0f || cellHeight <= 0.0f
-        || clockwiseQuarterTurns > 3) return false;
+        || transition.clockwiseQuarterTurns > 3) return false;
     RoomPortalTransform2D candidate;
-    switch (clockwiseQuarterTurns) {
+    switch (transition.clockwiseQuarterTurns) {
     case 1: candidate.m00 = 0.0f; candidate.m01 = -1.0f;
             candidate.m10 = 1.0f; candidate.m11 = 0.0f; break;
     case 2: candidate.m00 = -1.0f; candidate.m11 = -1.0f; break;

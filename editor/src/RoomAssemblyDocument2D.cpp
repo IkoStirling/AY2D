@@ -192,14 +192,17 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
                 throw std::runtime_error("invalid portalLinks array");
             for (const auto& item : portals) {
                 knownKeys(item, {"id", "fromRoom", "fromMarker",
-                                 "toRoom", "toMarker", "bidirectional"});
+                                 "toRoom", "toMarker", "bidirectional",
+                                 "clockwiseQuarterTurns"});
                 parsed.portalLinks.push_back({
                     item.at("id").get<std::string>(),
                     smallUnsigned(item.at("fromRoom")),
                     smallUnsigned(item.at("toRoom")),
                     item.at("fromMarker").get<std::string>(),
                     item.at("toMarker").get<std::string>(),
-                    item.value("bidirectional", true)});
+                    item.value("bidirectional", true),
+                    item.contains("clockwiseQuarterTurns")
+                        ? smallUnsigned(item.at("clockwiseQuarterTurns")) : 0});
             }
         }
         if (root.contains("blockedConnections")) {
@@ -262,6 +265,8 @@ bool saveRoomAssemblyDocument2D(const RoomAssemblyConfig2D& config,
                     {"fromMarker", link.fromMarker}, {"toRoom", link.toRoom},
                     {"toMarker", link.toMarker}};
                 if (!link.bidirectional) item["bidirectional"] = false;
+                if (link.clockwiseQuarterTurns != 0)
+                    item["clockwiseQuarterTurns"] = link.clockwiseQuarterTurns;
                 root["portalLinks"].push_back(std::move(item));
             }
         }

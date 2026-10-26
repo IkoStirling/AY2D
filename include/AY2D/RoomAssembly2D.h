@@ -62,6 +62,9 @@ struct RoomPortalTemplate2D {
     std::uint32_t fromRoom = 0, toRoom = 0;
     std::string fromMarker, toMarker;
     bool bidirectional = true;
+    /// Clockwise quarter turns from source to destination in Y-down space.
+    /// Zero preserves older authored documents and generation identity.
+    std::uint32_t clockwiseQuarterTurns = 0;
 };
 
 struct RoomAssemblyConfig2D {
@@ -136,6 +139,7 @@ struct RoomPortalLink2D {
     /// A link crossing the locked gate's physical cut must stay unavailable
     /// until the game opens that gate, or it would bypass progression.
     bool requiresGateOpen = false;
+    std::uint32_t clockwiseQuarterTurns = 0;
 };
 
 struct RoomPortalTransition2D {
@@ -143,6 +147,8 @@ struct RoomPortalTransition2D {
     std::string sourceMarkerId, destinationMarkerId;
     std::uint32_t sourceRoom = 0, destinationRoom = 0;
     TileCoord sourceCell{}, destinationCell{};
+    /// Reverse traversals carry the inverse of the authored turn.
+    std::uint32_t clockwiseQuarterTurns = 0;
 };
 
 /// World-space mapping for one resolved portal traversal. Positive quarter
@@ -254,13 +260,12 @@ struct RoomMarkerActivationPlan2D {
     std::vector<RoomPortalTransition2D>& out);
 
 /// Construct one rigid transform between portal marker cell centers. Cell
-/// dimensions are positive world units. The caller chooses a quarter-turn
-/// orientation for this traversal and uses the returned transform everywhere;
-/// reversing a link requires the inverse turn. Failure leaves out unchanged.
+/// dimensions are positive world units. Orientation comes from the resolved
+/// link, including the inverse turn on reverse traversal. Failure leaves out
+/// unchanged.
 [[nodiscard]] bool makeRoomPortalTransform2D(
     const RoomPortalTransition2D& transition, float cellWidth,
-    float cellHeight, std::uint32_t clockwiseQuarterTurns,
-    RoomPortalTransform2D& out);
+    float cellHeight, RoomPortalTransform2D& out);
 
 /// Transform a world-space position, preserving its offset from the marker.
 /// A direction or velocity uses the linear part without translation.
