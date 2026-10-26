@@ -134,4 +134,73 @@ TEST_CASE(membranes_block_natural_leakage_while_conduit_pumps) {
     CHECK(matter.cell({1,0})->gas[0]==20);
     CHECK(matter.cell({3,0})->liquid[1]==10);
 }
+TEST_CASE(buffered_conduit_survives_closed_outlet_and_later_drains) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    const std::array<std::uint32_t,1> species{11};
+    CHECK(matter.initialize(2,1,species)==MatterError2D::None);
+    CHECK(facility.initialize(2,1)==FacilityError2D::None);
+    MixtureCell2D source; source.gas[0]=40;
+    CHECK(matter.setCell({0,0},source)==MatterError2D::None);
+    auto inlet=conduit(10,0,11,2);
+    inlet.storageCapacity=20;
+    CHECK(facility.upsert(inlet)==FacilityError2D::None);
+    CHECK(facility.upsert(conduit(20,1,11,8))==FacilityError2D::None);
+    const std::array<MixtureMembrane2D,1> barriers{{
+        {{0,0},{1,0},0,0,0,0,0}}};
+    MixtureFacilityOptions2D options; options.membranes=barriers;
+    const std::array firstPorts{
+        MixtureFacilityPort2D{10,{0,0},11,MatterFacilityChannel2D::Gas,
+                              MatterFacilityDirection2D::Intake,20},
+        MixtureFacilityPort2D{20,{1,0},11,MatterFacilityChannel2D::Gas,
+                              MatterFacilityDirection2D::Outlet,0}};
+    const auto first=exchangeMixtureFacility2D(matter,facility,1,firstPorts,options);
+    CHECK(first.error==MatterFacilityError2D::None);
+    CHECK_INT_EQ(first.intake[0],20);
+    CHECK_INT_EQ(first.outlet[0],0);
+    CHECK_INT_EQ(first.storedBefore[0],0);
+    CHECK_INT_EQ(first.storedAfter[0],20);
+    CHECK_INT_EQ(facility.node(10)->stored,20);
+    CHECK_INT_EQ(matter.cell({0,0})->gas[0],20);
+    const std::array secondPorts{
+        MixtureFacilityPort2D{10,{0,0},11,MatterFacilityChannel2D::Gas,
+                              MatterFacilityDirection2D::Intake,0},
+        MixtureFacilityPort2D{20,{1,0},11,MatterFacilityChannel2D::Gas,
+                              MatterFacilityDirection2D::Outlet,20}};
+    const auto second=exchangeMixtureFacility2D(matter,facility,2,secondPorts,options);
+    CHECK(second.error==MatterFacilityError2D::None);
+    CHECK_INT_EQ(second.storedBefore[0],20);
+    CHECK_INT_EQ(second.storedAfter[0],0);
+    CHECK_INT_EQ(second.outlet[0],20);
+    CHECK_INT_EQ(matter.cell({1,0})->gas[0],20);
+    CHECK_INT_EQ(facility.node(10)->stored,0);
+}
+TEST_CASE(buffered_conduit_rejects_spill_and_untracked_heat_atomically) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    const std::array<std::uint32_t,1> species{11};
+    CHECK(matter.initialize(2,1,species)==MatterError2D::None);
+    CHECK(facility.initialize(2,1)==FacilityError2D::None);
+    MixtureCell2D source; source.gas[0]=40;
+    CHECK(matter.setCell({0,0},source)==MatterError2D::None);
+    auto inlet=conduit(10,0,11,2); inlet.storageCapacity=20;
+    CHECK(facility.upsert(inlet)==FacilityError2D::None);
+    CHECK(facility.upsert(conduit(20,1,11,8))==FacilityError2D::None);
+    const std::array supplied{
+        MixtureFacilityPort2D{10,{0,0},11,MatterFacilityChannel2D::Gas,
+                              MatterFacilityDirection2D::Intake,30},
+        MixtureFacilityPort2D{20,{1,0},11,MatterFacilityChannel2D::Gas,
+                              MatterFacilityDirection2D::Outlet,0}};
+    const std::array<MixtureMembrane2D,1> barriers{{
+        {{0,0},{1,0},0,0,0,0,0}}};
+    MixtureFacilityOptions2D options; options.heatPerUnit=1;
+    options.membranes=barriers;
+    const auto originalMatter=matter.checksum();
+    const auto originalFacility=facility.checksum();
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,supplied,options).error==
+          MatterFacilityError2D::Invalid);
+    options.heatPerUnit=0;
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,supplied,options).error==
+          MatterFacilityError2D::Imbalanced);
+    CHECK(matter.checksum()==originalMatter);
+    CHECK(facility.checksum()==originalFacility);
+}
 TEST_SUITE_END

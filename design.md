@@ -6472,12 +6472,14 @@ target `ITileCollisionQuery` ray. It leaves output unchanged on rejection; the
 host owns further hops and rendering recursion.
 ## 多物质格子求解边界（2026-10-27）
 
-`exchangeMixtureFacility2D` 在相同尺寸、tick 的多物质网格与专用零储量
+`exchangeMixtureFacility2D` 在相同尺寸、tick 的多物质网格与专用
 FacilityNetwork2D 上准备候选。端点按物质 ID 找槽位，设施资源 ID 固定映射
 一个物质/气液通道；先自然流动和可选相变，再按格子可用量配置临时生产与需求，
-最后要求设施无库存、无溢出并逐物质收支相等。所有端点与热量变更通过格子
+最后要求设施无溢出，并按物质满足旧库存+抽取=新库存+排出。只有已由端口映射
+物质和相态的资源能配置库存；储量直接使用设施快照的 `stored`，且有储量能力时
+拒绝非零 `heatPerUnit`，因为设施快照没有储存热能。所有端点与热量变更通过格子
 验证后才同时交换两个状态。不同物质能在同一步走各自管道；作者需提供端点、
-管路和可选每单位带热。没有管路压力、管内存量或自动物性推导。
+管路和可选每单位带热。没有压强/流速求解或自动物性推导。
 
 `MatterMixture2D` 独立于现有单物质 `MatterGrid2D`，不更改其 schema 1
 快照、边界账本或设施事务。多物质快照以升序非零 ID 固定 1..4 种物质；

@@ -5,8 +5,8 @@
 
 namespace ayt::ay2d {
 
-/// Dedicated zero-storage conduit endpoint for one authored substance and
-/// phase. One resource ID cannot mix substance/phase pairs in one exchange.
+/// Dedicated conduit endpoint for one authored substance and phase. One
+/// resource ID cannot mix substance/phase pairs in one exchange.
 struct MixtureFacilityPort2D {
     std::uint64_t nodeId = 0;
     TileCoord cell{};
@@ -28,13 +28,16 @@ struct MixtureFacilityResult2D {
     MixtureStep2D matter;
     FacilityStep2D facility;
     std::array<std::uint64_t,kMaximumMatterSpecies2D> intake{},outlet{};
+    std::array<std::uint64_t,kMaximumMatterSpecies2D> storedBefore{},storedAfter{};
     std::uint64_t conduitHeatMoved = 0;
     std::vector<ChunkCoord> dirtyChunks;
 };
 
 /// One owner-thread atomic step across natural multi-substance movement and
 /// dedicated facility conduits. Every generated unit must be delivered to an
-/// outlet of the same species and phase; otherwise neither owner advances.
+/// outlet or remain in mapped facility storage of the same species and phase;
+/// otherwise neither owner advances. With storage, heatPerUnit must be zero
+/// until a separate stored-heat state is available.
 /// Cells/ports and optional edges are game-authored and borrowed for this call.
 [[nodiscard]] MixtureFacilityResult2D exchangeMixtureFacility2D(
     MatterMixture2D& matter, FacilityNetwork2D& facility,

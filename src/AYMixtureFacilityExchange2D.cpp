@@ -52,6 +52,7 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
         });
         std::set<std::tuple<std::int32_t,std::int32_t,std::uint32_t,std::uint8_t>> cells;
         std::map<std::uint32_t,std::pair<std::uint32_t,MatterFacilityChannel2D>> resources;
+        std::map<std::uint32_t,std::uint32_t> resourceSlots;
         std::map<std::uint64_t,std::uint32_t> slots;
         for (std::size_t i=0;i<ports.size();++i) {
             const auto& port=ports[i];
@@ -78,14 +79,21 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
                 return result;
             }
             slots.emplace(port.nodeId,slot);
+            resourceSlots.emplace(node->resource,slot);
         }
         MatterMixture2D stagedMatter=matter;
         FacilityNetwork2D stagedFacility=facility;
-        for (const auto& node:facilityState.nodes)
-            if (node.storageCapacity || node.stored || node.production || node.demand) {
+        for (const auto& node:facilityState.nodes) {
+            if (node.production || node.demand ||
+                ((node.storageCapacity || node.stored) &&
+                 (options.heatPerUnit != 0 ||
+                  resourceSlots.find(node.resource)==resourceSlots.end()))) {
                 result.error=MatterFacilityError2D::Invalid;
                 return result;
             }
+            if (node.stored)
+                result.storedBefore[resourceSlots.at(node.resource)]+=node.stored;
+        }
         result.matter=stagedMatter.step(nextTick,options.gravity,
             options.phaseRules,options.membranes);
         if (result.matter.error!=MatterError2D::None) {
@@ -115,11 +123,19 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
             result.error=MatterFacilityError2D::Facility;
             return result;
         }
-        if (result.facility.generated!=result.facility.delivered ||
-            result.facility.spilled || result.facility.storedBefore ||
-            result.facility.storedAfter) {
+        if (result.facility.spilled) {
             result.error=MatterFacilityError2D::Imbalanced;
             return result;
+        }
+        const auto settledFacility=stagedFacility.snapshot();
+        for (const auto& node:settledFacility.nodes) {
+            if (!node.stored) continue;
+            const auto slot=resourceSlots.find(node.resource);
+            if (slot==resourceSlots.end()) {
+                result.error=MatterFacilityError2D::Imbalanced;
+                return result;
+            }
+            result.storedAfter[slot->second]+=node.stored;
         }
         result.dirtyChunks=result.matter.dirtyChunks;
         std::int64_t heatIntake=0,heatOutlet=0;
@@ -165,7 +181,13 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
                 std::int32_t(MatterGrid2D::kDirtyChunkWidth),
                 port.cell.y/std::int32_t(MatterGrid2D::kDirtyChunkWidth)});
         }
-        if (result.intake!=result.outlet || heatIntake!=heatOutlet) {
+        for (std::size_t i=0;i<matter.speciesCount();++i)
+            if (result.storedBefore[i]+result.intake[i]!=
+                result.storedAfter[i]+result.outlet[i]) {
+                result.error=MatterFacilityError2D::Imbalanced;
+                return result;
+            }
+        if (heatIntake!=heatOutlet) {
             result.error=MatterFacilityError2D::Imbalanced;
             return result;
         }
