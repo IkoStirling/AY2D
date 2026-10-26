@@ -46,11 +46,12 @@ Pak registration and full project publishing remain pipeline responsibilities.
 `packageParametricSprite2D` closes the local authoring dependency boundary for
 one puppet. It parses and canonicalizes the document, deduplicates base and
 threshold-variant texture references, rejects unsafe relative paths, linked
-source entries and missing/oversized files, then publishes into a previously
+source entries and missing/oversized files, checks complete PNG/JPEG/BMP/TGA
+decode with 64 MiB per-image and 128 MiB aggregate RGBA budgets, then publishes into a previously
 absent output directory through a temporary sibling. Failure before rename
 leaves the output and report unchanged. The source and destination must remain
 quiescent; this is a relocatable tree, not a Pak format, import registry or
-GPU-ready image validation.
+GPU-ready texture import or conversion.
 
 ## 非相邻房间逻辑入口（2026-10-26）
 

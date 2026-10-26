@@ -3,6 +3,7 @@
 #include <AY2DEditor/ParametricSpriteDocument2D.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <stb_image.h>
 
 namespace ayt::ay2d::editor {
 namespace {
@@ -18,6 +20,8 @@ namespace fs=std::filesystem;
 constexpr std::size_t kMaximumDocumentBytes=4u*1024u*1024u;
 constexpr std::size_t kMaximumTextureBytes=16u*1024u*1024u;
 constexpr std::size_t kMaximumTotalBytes=64u*1024u*1024u;
+constexpr std::size_t kMaximumDecodedTextureBytes=64u*1024u*1024u;
+constexpr std::size_t kMaximumDecodedTotalBytes=128u*1024u*1024u;
 
 struct File { fs::path relative; std::vector<std::uint8_t> bytes; };
 
@@ -83,6 +87,43 @@ void writeFile(const fs::path& path,const std::vector<std::uint8_t>& bytes) {
         !output.flush())
         throw std::runtime_error("cannot write packaged asset");
 }
+bool validateTexture(const fs::path& relative,
+                     const std::vector<std::uint8_t>& bytes,
+                     std::size_t& decodedBytes,std::string& error) {
+    auto extension=relative.extension().string();
+    std::transform(extension.begin(),extension.end(),extension.begin(),
+        [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
+    if (extension!=".png" && extension!=".jpg" &&
+        extension!=".jpeg" && extension!=".bmp" && extension!=".tga") {
+        error="puppet texture format is not a supported loose image";
+        return false;
+    }
+    int width=0,height=0,channels=0;
+    if (bytes.empty() || !stbi_info_from_memory(bytes.data(),
+            static_cast<int>(bytes.size()),&width,&height,&channels) ||
+        width<=0 || height<=0 ||
+        std::uint64_t(width)*std::uint64_t(height)*4u>
+            kMaximumDecodedTextureBytes) {
+        error="puppet texture dimensions or header are invalid";
+        return false;
+    }
+    auto* pixels=stbi_load_from_memory(bytes.data(),
+        static_cast<int>(bytes.size()),&width,&height,&channels,STBI_rgb_alpha);
+    if (!pixels) {
+        error="puppet texture cannot be fully decoded";
+        return false;
+    }
+    if (width<=0 || height<=0 ||
+        std::uint64_t(width)*std::uint64_t(height)*4u>
+            kMaximumDecodedTextureBytes) {
+        stbi_image_free(pixels);
+        error="decoded puppet texture exceeds its pixel budget";
+        return false;
+    }
+    stbi_image_free(pixels);
+    decodedBytes=std::size_t(width)*std::size_t(height)*4u;
+    return true;
+}
 }
 
 bool packageParametricSprite2D(const fs::path& sourceRoot,
@@ -142,6 +183,11 @@ bool packageParametricSprite2D(const fs::path& sourceRoot,
             if (!readBounded(source,kMaximumTextureBytes,file.bytes,error)) return false;
             if (file.bytes.empty() || file.bytes.size()>kMaximumTotalBytes-total)
                 throw std::runtime_error("texture empty or package exceeds 64 MiB");
+            std::size_t decodedBytes=0;
+            if (!validateTexture(relative,file.bytes,decodedBytes,error)) return false;
+            if (decodedBytes>kMaximumDecodedTotalBytes-candidate.decodedRgbaBytes)
+                throw std::runtime_error("decoded puppet textures exceed 128 MiB");
+            candidate.decodedRgbaBytes+=decodedBytes;
             total+=file.bytes.size();
             candidate.outputPaths.push_back(relative.generic_string());
             files.push_back(std::move(file));

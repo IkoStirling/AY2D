@@ -11,6 +11,23 @@
 using namespace ayt::ay2d;
 namespace {
 namespace fs=std::filesystem;
+static constexpr unsigned char kPng[] = {
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0xA9, 0xF1, 0x9E, 0x7E, 0x00, 0x00, 0x00,
+    0x4F, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x44, 0x00, 0xBB, 0xFF,
+    0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00,
+    0xFF, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00,
+    0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0xFF,
+    0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF,
+    0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF,
+    0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0x3C, 0x40, 0x1F, 0xE1,
+    0x52, 0xED, 0xFF, 0xA2, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44,
+    0xAE, 0x42, 0x60, 0x82,
+};
+std::string png() {
+    return {reinterpret_cast<const char*>(kPng),sizeof(kPng)};
+}
 struct TempTree {
     fs::path root;
     TempTree() {
@@ -50,8 +67,8 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
     const auto output=tree.root/"package";
     fs::create_directory(source);
     write(source/"avatars/face.json",document());
-    write(source/"textures/base.png","base-data");
-    write(source/"textures/blink.png","blink-data");
+    write(source/"textures/base.png",png());
+    write(source/"textures/blink.png",png());
     editor::ParametricSpritePackageReport2D report;
     std::string error;
     CHECK(editor::packageParametricSprite2D(source,"avatars/face.json",
@@ -59,8 +76,9 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
     CHECK(error.empty());
     CHECK_INT_EQ(report.textureCount,2);
     CHECK_INT_EQ(report.outputPaths.size(),3);
-    CHECK(read(output/"textures/base.png")=="base-data");
-    CHECK(read(output/"textures/blink.png")=="blink-data");
+    CHECK_INT_EQ(report.decodedRgbaBytes,128);
+    CHECK(read(output/"textures/base.png")==png());
+    CHECK(read(output/"textures/blink.png")==png());
     ParametricSpriteRig2D restored;
     CHECK(editor::loadParametricSpriteDocument2D(
         read(output/"avatars/face.json"),restored,error));
@@ -73,7 +91,7 @@ TEST_CASE(missing_texture_or_existing_output_never_publishes_partial_package) {
     const auto output=tree.root/"package";
     fs::create_directory(source);
     write(source/"face.json",document());
-    write(source/"textures/base.png","base-data");
+    write(source/"textures/base.png",png());
     editor::ParametricSpritePackageReport2D report;
     report.textureCount=99;
     std::string error;
@@ -82,11 +100,31 @@ TEST_CASE(missing_texture_or_existing_output_never_publishes_partial_package) {
     CHECK_FALSE(fs::exists(output));
     CHECK_FALSE(fs::exists(tree.root/"package.tmp"));
     CHECK_INT_EQ(report.textureCount,99);
-    write(source/"textures/blink.png","blink-data");
+    write(source/"textures/blink.png",png());
     fs::create_directory(output);
     CHECK_FALSE(editor::packageParametricSprite2D(source,"face.json",
                                                   output,report,error));
     CHECK(fs::is_empty(output));
     CHECK_INT_EQ(report.textureCount,99);
+}
+TEST_CASE(corrupt_image_is_rejected_before_publication) {
+    TempTree tree;
+    const auto source=tree.root/"source";
+    const auto output=tree.root/"package";
+    fs::create_directory(source);
+    write(source/"face.json",document());
+    write(source/"textures/base.png",png());
+    auto corrupt=png();
+    corrupt.resize(100);
+    write(source/"textures/blink.png",corrupt);
+    editor::ParametricSpritePackageReport2D report;
+    report.textureCount=77;
+    std::string error;
+    CHECK_FALSE(editor::packageParametricSprite2D(source,"face.json",
+        output,report,error));
+    CHECK(error=="puppet texture cannot be fully decoded");
+    CHECK_FALSE(fs::exists(output));
+    CHECK_FALSE(fs::exists(tree.root/"package.tmp"));
+    CHECK_INT_EQ(report.textureCount,77);
 }
 TEST_SUITE_END
