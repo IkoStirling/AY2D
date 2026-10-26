@@ -23,6 +23,7 @@ set(SRC_FILES
     src/AYActionTileBlockers2D.cpp     # local Tilemap blocker extraction for action sweeps
     src/AYTileEditJournal2D.cpp        # bounded revisioned tile edits
     src/AYTileMatterTransaction2D.cpp  # atomic terrain and matter publication
+    src/AYTileMixtureTransaction2D.cpp # atomic terrain and multi-species publication
     src/AYMatterGrid2D.cpp             # conservative finite matter field
     src/AYMatterMixture2D.cpp          # bounded multi-substance gas/liquid/heat field
     src/AYMixtureBoundaryTransfer2D.cpp # atomic multi-substance region transfer
