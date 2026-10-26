@@ -29,7 +29,9 @@ MatterFacilityResult2D exchangeMatterFacility2D(
         return result;
     }
     if (supplied.empty() || supplied.size() > FacilityNetwork2D::kMaxNodes
-        || (!options.directed && !options.edges.empty())) {
+        || (!options.directed && !options.edges.empty())
+        || options.heatPerUnit < -1'000'000
+        || options.heatPerUnit > 1'000'000) {
         result.error = MatterFacilityError2D::Invalid;
         return result;
     }
@@ -108,6 +110,7 @@ MatterFacilityResult2D exchangeMatterFacility2D(
             return result;
         }
         result.dirtyChunks = result.matter.dirtyChunks;
+        std::int64_t heatIntake = 0, heatOutlet = 0;
         for (const auto& port : ports) {
             const auto flow = std::lower_bound(result.facility.nodes.begin(),
                 result.facility.nodes.end(), port.nodeId,
@@ -125,12 +128,18 @@ MatterFacilityResult2D exchangeMatterFacility2D(
             auto cell = *stagedMatter.cell(port.cell);
             auto& mass = port.channel == MatterFacilityChannel2D::Gas
                 ? cell.gas : cell.liquid;
+            const auto carriedHeat = static_cast<std::int64_t>(amount)
+                * options.heatPerUnit;
             if (port.direction == MatterFacilityDirection2D::Intake) {
                 if (mass < amount) {
                     result.error = MatterFacilityError2D::Imbalanced;
                     return result;
                 }
                 mass -= amount;
+                cell.heat -= carriedHeat;
+                heatIntake += carriedHeat;
+                result.conduitHeatMoved += static_cast<std::uint64_t>(
+                    carriedHeat < 0 ? -carriedHeat : carriedHeat);
                 result.intake += amount;
             } else {
                 if (amount > MatterGrid2D::kMaxMass - mass) {
@@ -138,6 +147,8 @@ MatterFacilityResult2D exchangeMatterFacility2D(
                     return result;
                 }
                 mass += amount;
+                cell.heat += carriedHeat;
+                heatOutlet += carriedHeat;
                 result.outlet += amount;
             }
             if (stagedMatter.setCell(port.cell, cell) != MatterError2D::None) {
@@ -149,7 +160,7 @@ MatterFacilityResult2D exchangeMatterFacility2D(
                 port.cell.y /
                 static_cast<std::int32_t>(MatterGrid2D::kDirtyChunkWidth)});
         }
-        if (result.intake != result.outlet) {
+        if (result.intake != result.outlet || heatIntake != heatOutlet) {
             result.error = MatterFacilityError2D::Imbalanced;
             return result;
         }

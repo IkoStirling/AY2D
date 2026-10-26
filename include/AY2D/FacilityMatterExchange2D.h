@@ -28,6 +28,10 @@ struct MatterFacilityOptions2D {
     bool directed = false;
     std::span<const FacilityTransportEdge2D> edges{};
     const MatterPhaseRule2D* phase = nullptr; // Borrowed only for this call.
+    /// Signed abstract thermal energy carried per unit of routed mass.
+    /// Uniform across this exchange so mixed conduit paths conserve energy.
+    /// Bounded to [-1'000'000, 1'000'000]; default zero preserves old behavior.
+    std::int64_t heatPerUnit = 0;
 };
 
 enum class MatterFacilityError2D : std::uint8_t {
@@ -39,6 +43,7 @@ struct MatterFacilityResult2D {
     MatterStep2D matter;
     FacilityStep2D facility;
     std::uint64_t intake = 0, outlet = 0;
+    std::uint64_t conduitHeatMoved = 0; // Absolute energy carried, counted once.
     std::vector<ChunkCoord> dirtyChunks; // Natural and endpoint changes.
 };
 
@@ -47,7 +52,8 @@ struct MatterFacilityResult2D {
 /// runs first on a candidate grid; intake production/outlet demand are then
 /// derived from its cells and settled through the facility network. The step
 /// commits only if every produced unit reaches an outlet, preserving matter
-/// mass. An invalid port, inaccessible outlet, spill or any step failure leaves
+/// mass and optional uniformly carried heat. An invalid port, inaccessible
+/// outlet, spill or any step failure leaves
 /// both tick owners unchanged. Game content owns pumps, valves and endpoint IDs.
 [[nodiscard]] MatterFacilityResult2D exchangeMatterFacility2D(
     MatterGrid2D& matter, FacilityNetwork2D& facility,

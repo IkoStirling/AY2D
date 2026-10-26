@@ -127,4 +127,73 @@ TEST_CASE(InvalidEndpointCannotMutateEitherOwner) {
     CHECK(matter.tick() == 0 && facility.tick() == 0);
 }
 
+TEST_CASE(PumpCarriesAuthoredHeatWithoutCreatingEnergy) {
+    MatterGrid2D matter;
+    FacilityNetwork2D facility;
+    CHECK(matter.initialize(2, 1) == MatterError2D::None);
+    CHECK(facility.initialize(2, 1) == FacilityError2D::None);
+    CHECK(matter.setCell({0, 0}, {100, 0, 400, false})
+        == MatterError2D::None);
+    CHECK(facility.upsert(conduit(10, 0, 2)) == FacilityError2D::None);
+    CHECK(facility.upsert(conduit(20, 1, 8)) == FacilityError2D::None);
+    MatterFacilityOptions2D options;
+    options.heatPerUnit = 3;
+    const auto ports = endpoints(20, 20);
+    const auto result = exchangeMatterFacility2D(matter, facility, 1,
+        ports, options);
+    CHECK(result.error == MatterFacilityError2D::None);
+    CHECK(result.intake == 20 && result.outlet == 20
+        && result.conduitHeatMoved == 60);
+    CHECK(matter.cell({0, 0})->heat == 290
+        && matter.cell({1, 0})->heat == 110);
+    CHECK(matter.cell({0, 0})->heat + matter.cell({1, 0})->heat == 400);
+    CHECK(matter.cell({0, 0})->gas + matter.cell({1, 0})->gas == 100);
+}
+
+TEST_CASE(PumpCanCarrySignedCoolingEnergy) {
+    MatterGrid2D matter;
+    FacilityNetwork2D facility;
+    CHECK(matter.initialize(2, 1) == MatterError2D::None);
+    CHECK(facility.initialize(2, 1) == FacilityError2D::None);
+    CHECK(matter.setCell({0, 0}, {100, 0, 400, false})
+        == MatterError2D::None);
+    CHECK(facility.upsert(conduit(10, 0, 2)) == FacilityError2D::None);
+    CHECK(facility.upsert(conduit(20, 1, 8)) == FacilityError2D::None);
+    MatterFacilityOptions2D options;
+    options.heatPerUnit = -3;
+    const auto result = exchangeMatterFacility2D(matter, facility, 1,
+        endpoints(20, 20), options);
+    CHECK(result.error == MatterFacilityError2D::None
+        && result.conduitHeatMoved == 60);
+    CHECK(matter.cell({0, 0})->heat == 410
+        && matter.cell({1, 0})->heat == -10);
+    CHECK(matter.cell({0, 0})->heat + matter.cell({1, 0})->heat == 400);
+}
+
+TEST_CASE(PumpRejectsHeatBoundsBeforeEitherOwnerAdvances) {
+    MatterGrid2D matter;
+    FacilityNetwork2D facility;
+    CHECK(matter.initialize(2, 1) == MatterError2D::None);
+    CHECK(facility.initialize(2, 1) == FacilityError2D::None);
+    CHECK(matter.setCell({0, 0}, {100, 0, -MatterGrid2D::kMaxHeat, false})
+        == MatterError2D::None);
+    CHECK(matter.setCell({1, 0}, {0, 0, -MatterGrid2D::kMaxHeat, false})
+        == MatterError2D::None);
+    CHECK(facility.upsert(conduit(10, 0, 2)) == FacilityError2D::None);
+    CHECK(facility.upsert(conduit(20, 1, 8)) == FacilityError2D::None);
+    const auto beforeMatter = matter.checksum();
+    const auto beforeFacility = facility.checksum();
+    MatterFacilityOptions2D options;
+    options.heatPerUnit = 1'000'001;
+    const auto ports = endpoints(20, 20);
+    CHECK(exchangeMatterFacility2D(matter, facility, 1, ports,
+        options).error == MatterFacilityError2D::Invalid);
+    options.heatPerUnit = 3;
+    CHECK(exchangeMatterFacility2D(matter, facility, 1, ports,
+        options).error == MatterFacilityError2D::Matter);
+    CHECK(matter.checksum() == beforeMatter
+        && facility.checksum() == beforeFacility);
+    CHECK(matter.tick() == 0 && facility.tick() == 0);
+}
+
 TEST_SUITE_END
