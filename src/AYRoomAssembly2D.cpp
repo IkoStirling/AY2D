@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iomanip>
 #include <queue>
 #include <set>
@@ -1345,6 +1346,77 @@ bool listActiveRoomPortals2D(const RoomLevel2D& level,
         }
     }
     out = std::move(candidate);
+    return true;
+}
+
+bool makeRoomPortalTransform2D(const RoomPortalTransition2D& transition,
+                               float cellWidth, float cellHeight,
+                               std::uint32_t clockwiseQuarterTurns,
+                               RoomPortalTransform2D& out) {
+    if (transition.portalId.empty() || transition.sourceMarkerId.empty()
+        || transition.destinationMarkerId.empty()
+        || transition.sourceCell.x < 0 || transition.sourceCell.y < 0
+        || transition.destinationCell.x < 0 || transition.destinationCell.y < 0
+        || !std::isfinite(cellWidth) || !std::isfinite(cellHeight)
+        || cellWidth <= 0.0f || cellHeight <= 0.0f
+        || clockwiseQuarterTurns > 3) return false;
+    RoomPortalTransform2D candidate;
+    switch (clockwiseQuarterTurns) {
+    case 1: candidate.m00 = 0.0f; candidate.m01 = -1.0f;
+            candidate.m10 = 1.0f; candidate.m11 = 0.0f; break;
+    case 2: candidate.m00 = -1.0f; candidate.m11 = -1.0f; break;
+    case 3: candidate.m00 = 0.0f; candidate.m01 = 1.0f;
+            candidate.m10 = -1.0f; candidate.m11 = 0.0f; break;
+    default: break;
+    }
+    const double sx = (static_cast<double>(transition.sourceCell.x) + 0.5)
+        * cellWidth;
+    const double sy = (static_cast<double>(transition.sourceCell.y) + 0.5)
+        * cellHeight;
+    const double dx = (static_cast<double>(transition.destinationCell.x) + 0.5)
+        * cellWidth;
+    const double dy = (static_cast<double>(transition.destinationCell.y) + 0.5)
+        * cellHeight;
+    candidate.tx = static_cast<float>(dx - candidate.m00 * sx - candidate.m01 * sy);
+    candidate.ty = static_cast<float>(dy - candidate.m10 * sx - candidate.m11 * sy);
+    if (!std::isfinite(candidate.tx) || !std::isfinite(candidate.ty))
+        return false;
+    out = candidate;
+    return true;
+}
+
+bool mapRoomPortalPoint2D(const RoomPortalTransform2D& transform,
+                          RoomPortalPoint2D point, RoomPortalPoint2D& out) {
+    if (!std::isfinite(point.x) || !std::isfinite(point.y)
+        || !std::isfinite(transform.m00) || !std::isfinite(transform.m01)
+        || !std::isfinite(transform.m10) || !std::isfinite(transform.m11)
+        || !std::isfinite(transform.tx) || !std::isfinite(transform.ty))
+        return false;
+    const RoomPortalPoint2D candidate{
+        static_cast<float>(static_cast<double>(transform.m00) * point.x
+            + static_cast<double>(transform.m01) * point.y + transform.tx),
+        static_cast<float>(static_cast<double>(transform.m10) * point.x
+            + static_cast<double>(transform.m11) * point.y + transform.ty)};
+    if (!std::isfinite(candidate.x) || !std::isfinite(candidate.y))
+        return false;
+    out = candidate;
+    return true;
+}
+
+bool mapRoomPortalVector2D(const RoomPortalTransform2D& transform,
+                           RoomPortalPoint2D vector, RoomPortalPoint2D& out) {
+    if (!std::isfinite(vector.x) || !std::isfinite(vector.y)
+        || !std::isfinite(transform.m00) || !std::isfinite(transform.m01)
+        || !std::isfinite(transform.m10) || !std::isfinite(transform.m11))
+        return false;
+    const RoomPortalPoint2D candidate{
+        static_cast<float>(static_cast<double>(transform.m00) * vector.x
+            + static_cast<double>(transform.m01) * vector.y),
+        static_cast<float>(static_cast<double>(transform.m10) * vector.x
+            + static_cast<double>(transform.m11) * vector.y)};
+    if (!std::isfinite(candidate.x) || !std::isfinite(candidate.y))
+        return false;
+    out = candidate;
     return true;
 }
 

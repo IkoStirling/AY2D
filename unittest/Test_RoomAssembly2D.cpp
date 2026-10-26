@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 
 using namespace ayt::ay2d;
 
@@ -464,6 +465,53 @@ TEST_CASE(PinnedRoomPortalsExposeLogicalEndpointsAndGateRequirement) {
     invalid = input;
     invalid.portalLinks.push_back(invalid.portalLinks[0]);
     CHECK(!validateRoomAssemblyConfig2D(invalid));
+}
+
+TEST_CASE(RoomPortalTransformKeepsOffsetAndDirectionAcrossBothEndpoints) {
+    auto input = config();
+    input.templates[0].markers = {{"entry", "portal", {2, 2}}};
+    input.templates[1].markers = {{"exit", "portal", {2, 2}}};
+    input.fixedTemplates[0] = "plain";
+    input.fixedTemplates[3] = "cover";
+    input.portalLinks = {{"link", 0, 3, "entry", "exit", true}};
+    const auto level = assembleRoomLevel2D(input);
+    CHECK_FALSE(level.usedFallback);
+    const auto& link = level.portalLinks.front();
+    RoomMarkerState2D state{level.generationId, {}};
+    RoomPortalTransition2D forward;
+    CHECK(resolveActiveRoomPortal2D(level, state, link.persistentId,
+        link.fromMarkerId, true, forward));
+    RoomPortalTransform2D transform;
+    CHECK(makeRoomPortalTransform2D(forward, 2.0f, 3.0f, 1, transform));
+    const RoomPortalPoint2D source{
+        (forward.sourceCell.x + 0.5f) * 2.0f + 0.25f,
+        (forward.sourceCell.y + 0.5f) * 3.0f};
+    RoomPortalPoint2D destination;
+    CHECK(mapRoomPortalPoint2D(transform, source, destination));
+    CHECK(destination.x == (forward.destinationCell.x + 0.5f) * 2.0f);
+    CHECK(destination.y == (forward.destinationCell.y + 0.5f) * 3.0f + 0.25f);
+    RoomPortalPoint2D velocity;
+    CHECK(mapRoomPortalVector2D(transform, {2.0f, 0.0f}, velocity));
+    CHECK(velocity.x == 0.0f && velocity.y == 2.0f);
+
+    RoomPortalTransition2D reverse;
+    CHECK(resolveActiveRoomPortal2D(level, state, link.persistentId,
+        link.toMarkerId, true, reverse));
+    RoomPortalTransform2D inverse;
+    CHECK(makeRoomPortalTransform2D(reverse, 2.0f, 3.0f, 3, inverse));
+    RoomPortalPoint2D restored;
+    CHECK(mapRoomPortalPoint2D(inverse, destination, restored));
+    CHECK(restored.x == source.x && restored.y == source.y);
+    CHECK(mapRoomPortalVector2D(inverse, velocity, restored));
+    CHECK(restored.x == 2.0f && restored.y == 0.0f);
+    transform.tx = 42.0f;
+    CHECK(!makeRoomPortalTransform2D(forward, 0.0f, 3.0f, 1, transform));
+    CHECK(!makeRoomPortalTransform2D(forward, 2.0f, 3.0f, 4, transform));
+    CHECK(transform.tx == 42.0f);
+    restored = {7.0f, 8.0f};
+    CHECK(!mapRoomPortalPoint2D(transform,
+        {std::numeric_limits<float>::infinity(), 0.0f}, restored));
+    CHECK(restored.x == 7.0f && restored.y == 8.0f);
 }
 
 TEST_CASE(RoomMarkersPlanActivationAndKeepRemovedAnchorsAcrossReload) {

@@ -145,6 +145,18 @@ struct RoomPortalTransition2D {
     TileCoord sourceCell{}, destinationCell{};
 };
 
+/// World-space mapping for one resolved portal traversal. Positive quarter
+/// turns rotate clockwise in the usual 2D screen coordinates (Y down).
+/// Reuse this one value for actor movement, view placement and spatial queries.
+struct RoomPortalTransform2D {
+    float m00 = 1.0f, m01 = 0.0f, m10 = 0.0f, m11 = 1.0f;
+    float tx = 0.0f, ty = 0.0f;
+};
+
+struct RoomPortalPoint2D {
+    float x = 0.0f, y = 0.0f;
+};
+
 /// Rebuild recipe identity is world/version/seed/content fingerprint.
 /// Generated marker IDs can be registered with the game-owned save ledger.
 /// Cells are 0=floor, 1=wall, 2=locked gate; gate is Solid until gameplay
@@ -229,6 +241,25 @@ struct RoomMarkerActivationPlan2D {
     const RoomLevel2D& level, const RoomMarkerState2D& markerState,
     std::uint32_t sourceRoom, bool gateOpen,
     std::vector<RoomPortalTransition2D>& out);
+
+/// Construct one rigid transform between portal marker cell centers. Cell
+/// dimensions are positive world units. The caller chooses a quarter-turn
+/// orientation for this traversal and uses the returned transform everywhere;
+/// reversing a link requires the inverse turn. Failure leaves out unchanged.
+[[nodiscard]] bool makeRoomPortalTransform2D(
+    const RoomPortalTransition2D& transition, float cellWidth,
+    float cellHeight, std::uint32_t clockwiseQuarterTurns,
+    RoomPortalTransform2D& out);
+
+/// Transform a world-space position, preserving its offset from the marker.
+/// A direction or velocity uses the linear part without translation.
+/// Non-finite input/result leaves out unchanged.
+[[nodiscard]] bool mapRoomPortalPoint2D(
+    const RoomPortalTransform2D& transform, RoomPortalPoint2D point,
+    RoomPortalPoint2D& out);
+[[nodiscard]] bool mapRoomPortalVector2D(
+    const RoomPortalTransform2D& transform, RoomPortalPoint2D vector,
+    RoomPortalPoint2D& out);
 
 /// One explicit seed's generated content inspection. Template counts follow
 /// the order of RoomAssemblyConfig2D::templates.
