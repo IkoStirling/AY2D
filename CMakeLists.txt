@@ -13,6 +13,7 @@ project(AY2D
 # ----------------------------------------------------------------------------
 
 set(MODULE_NAME AY2D)
+add_subdirectory(frame-sequence)
 
 # CPU implementation files. Header-only types are available to consumers
 # through AY2D's PUBLIC include path.

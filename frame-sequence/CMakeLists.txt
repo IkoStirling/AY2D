@@ -1,0 +1,8 @@
+add_library(AY2DFrameSequence INTERFACE)
+target_include_directories(AY2DFrameSequence INTERFACE "${CMAKE_CURRENT_LIST_DIR}/../include")
+target_compile_features(AY2DFrameSequence INTERFACE cxx_std_20)
+if(BUILD_TESTING AND TARGET AYTest)
+    add_executable(AY2D_FrameSequenceTests ../unittest/Test_FrameTimeline2D.cpp)
+    target_link_libraries(AY2D_FrameSequenceTests PRIVATE AY2DFrameSequence AYTest)
+    ay_add_test(AY2D_FrameSequenceTests CASE_REPORT)
+endif()

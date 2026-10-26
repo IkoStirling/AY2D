@@ -1,5 +1,11 @@
 # AY2D
 
+独立桌面程序可只挂载 `frame-sequence/CMakeLists.txt` 并链接 header-only
+`AY2DFrameSequence`，使用 `AY2D/FrameTimeline2D.h`。`configure` 接收逐帧毫秒时长与
+循环标志，`sample` 按调用方微秒时钟返回帧、循环编号及结束标志；单次播放保持末帧，
+暂停由调用方冻结时间。无效替换保留原时间轴。它不加载图片、不依赖 ECS/Renderer，
+不处理角色状态或派发玩法事件。验证目标为 `AY2D_FrameSequenceTests`。
+
 `AY2D/MatterBoundaryTransfer2D.h` 可在两个相同 tick 的独立区域之间一次提交
 最多 256 条有向气、液、热输送。它先合并同一格子的所有变化并验证容量和固体
 规则，再写回两个网格；任一连接失败不改变两边。成功报告各区脏块并保持

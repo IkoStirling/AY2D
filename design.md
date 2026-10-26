@@ -6394,3 +6394,13 @@ checks that invalid updates leave the center, zoom and displaced grid intact.
 ---
 
 ### 13.X Future versions (template)
+
+## Independent variable-duration frame timeline (2026-10-26)
+
+`FrameTimeline2D` supplies a bounded, image-independent presentation clock.
+The standalone interface target avoids loading World/Scene or the renderer in
+small native applications. Durations are compiled into cumulative microsecond
+boundaries; binary-search sampling is independent of display refresh frequency.
+A failed replacement leaves the previous table intact. The owner freezes elapsed
+time for pause and owns transition rules. This timeline does not emit events or
+change the authoritative action runtime. Focused evidence: FrameSequenceTests.
