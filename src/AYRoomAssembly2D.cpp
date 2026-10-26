@@ -1461,6 +1461,106 @@ bool mapRoomPortalVector2D(const RoomPortalTransform2D& transform,
     return true;
 }
 
+bool prepareRoomPortalStep2D(const RoomLevel2D& level,
+                             const RoomMarkerState2D& markerState,
+                             std::string_view portalId,
+                             std::string_view enteredMarkerId, bool gateOpen,
+                             float cellWidth, float cellHeight,
+                             bool destinationResident,
+                             std::uint64_t destinationContentVersion,
+                             RoomPortalStep2D& out) {
+    if (!destinationResident || !destinationContentVersion) return false;
+    RoomPortalStep2D candidate;
+    if (!resolveActiveRoomPortal2D(level, markerState, portalId,
+            enteredMarkerId, gateOpen, candidate.transition)
+        || !makeRoomPortalTransform2D(candidate.transition,
+            cellWidth, cellHeight, candidate.transform)) return false;
+    candidate.generationId = level.generationId;
+    candidate.destinationContentVersion = destinationContentVersion;
+    out = std::move(candidate);
+    return true;
+}
+
+bool validateRoomPortalStep2D(const RoomLevel2D& level,
+                              const RoomMarkerState2D& markerState,
+                              bool gateOpen, bool destinationResident,
+                              std::uint64_t destinationContentVersion,
+                              const RoomPortalStep2D& step) {
+    if (!destinationResident || !destinationContentVersion
+        || step.destinationContentVersion != destinationContentVersion
+        || step.generationId != level.generationId) return false;
+    RoomPortalTransition2D current;
+    if (!resolveActiveRoomPortal2D(level, markerState,
+            step.transition.portalId, step.transition.sourceMarkerId,
+            gateOpen, current)) return false;
+    return current.portalId == step.transition.portalId
+        && current.sourceMarkerId == step.transition.sourceMarkerId
+        && current.destinationMarkerId == step.transition.destinationMarkerId
+        && current.sourceRoom == step.transition.sourceRoom
+        && current.destinationRoom == step.transition.destinationRoom
+        && current.sourceCell.x == step.transition.sourceCell.x
+        && current.sourceCell.y == step.transition.sourceCell.y
+        && current.destinationCell.x == step.transition.destinationCell.x
+        && current.destinationCell.y == step.transition.destinationCell.y
+        && current.clockwiseQuarterTurns
+            == step.transition.clockwiseQuarterTurns;
+}
+
+bool projectRoomPortalPose2D(const RoomPortalStep2D& step,
+                             RoomPortalPoint2D position,
+                             RoomPortalPoint2D direction,
+                             RoomPortalPose2D& out) {
+    if (step.generationId.empty() || !step.destinationContentVersion)
+        return false;
+    RoomPortalPose2D candidate;
+    if (!mapRoomPortalPoint2D(step.transform, position, candidate.position)
+        || !mapRoomPortalVector2D(step.transform, direction,
+            candidate.direction)) return false;
+    candidate.room = step.transition.destinationRoom;
+    candidate.contentVersion = step.destinationContentVersion;
+    out = candidate;
+    return true;
+}
+
+bool projectRoomPortalView2D(const RoomPortalStep2D& step,
+                             RoomPortalPoint2D observer,
+                             RoomPortalPoint2D cameraPosition,
+                             RoomPortalPoint2D cameraDirection,
+                             float cellWidth, float cellHeight,
+                             float maxRenderDistance,
+                             RoomPortalView2D& out) {
+    if (!std::isfinite(observer.x) || !std::isfinite(observer.y)
+        || !std::isfinite(cellWidth) || !std::isfinite(cellHeight)
+        || cellWidth <= 0.0f || cellHeight <= 0.0f
+        || !std::isfinite(maxRenderDistance) || maxRenderDistance < 0.0f)
+        return false;
+    const double x = (static_cast<double>(step.transition.sourceCell.x) + 0.5)
+        * cellWidth;
+    const double y = (static_cast<double>(step.transition.sourceCell.y) + 0.5)
+        * cellHeight;
+    const double dx = x - observer.x;
+    const double dy = y - observer.y;
+    const double limit = static_cast<double>(maxRenderDistance)
+        * maxRenderDistance;
+    if (dx * dx + dy * dy > limit) return false;
+    RoomPortalView2D candidate;
+    if (!projectRoomPortalPose2D(step, cameraPosition, cameraDirection,
+            candidate.camera)) return false;
+    candidate.apertureMin = {
+        static_cast<float>(static_cast<double>(step.transition.sourceCell.x)
+            * cellWidth),
+        static_cast<float>(static_cast<double>(step.transition.sourceCell.y)
+            * cellHeight)};
+    candidate.apertureMax = {candidate.apertureMin.x + cellWidth,
+        candidate.apertureMin.y + cellHeight};
+    if (!std::isfinite(candidate.apertureMin.x)
+        || !std::isfinite(candidate.apertureMin.y)
+        || !std::isfinite(candidate.apertureMax.x)
+        || !std::isfinite(candidate.apertureMax.y)) return false;
+    out = candidate;
+    return true;
+}
+
 bool applyRoomLevelToTilemap2D(const RoomLevel2D& level, Tilemap& map,
                                 std::uint32_t tileWidth, std::uint32_t tileHeight) {
     if (tileWidth == 0 || tileHeight == 0 || tileWidth > 4096

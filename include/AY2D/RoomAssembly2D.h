@@ -163,6 +163,28 @@ struct RoomPortalPoint2D {
     float x = 0.0f, y = 0.0f;
 };
 
+/// One resolved, resident, single-hop connection shared by movement, view and
+/// spatial-query requests. The destination version is supplied by the host's
+/// published room content, not inferred from the generated level.
+struct RoomPortalStep2D {
+    std::string generationId;
+    RoomPortalTransition2D transition;
+    RoomPortalTransform2D transform;
+    std::uint64_t destinationContentVersion = 0;
+};
+
+struct RoomPortalPose2D {
+    RoomPortalPoint2D position{}, direction{};
+    std::uint32_t room = 0;
+    std::uint64_t contentVersion = 0;
+};
+
+struct RoomPortalView2D {
+    RoomPortalPose2D camera;
+    /// Source marker cell rectangle in world coordinates, for a one-hop clip.
+    RoomPortalPoint2D apertureMin{}, apertureMax{};
+};
+
 /// Rebuild recipe identity is world/version/seed/content fingerprint.
 /// Generated marker IDs can be registered with the game-owned save ledger.
 /// Cells are 0=floor, 1=wall, 2=locked gate; gate is Solid until gameplay
@@ -276,6 +298,35 @@ struct RoomMarkerActivationPlan2D {
 [[nodiscard]] bool mapRoomPortalVector2D(
     const RoomPortalTransform2D& transform, RoomPortalPoint2D vector,
     RoomPortalPoint2D& out);
+
+/// Resolve one active connection against a published destination room. This
+/// does not trigger entry or rendering. Failure leaves out unchanged.
+[[nodiscard]] bool prepareRoomPortalStep2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& markerState,
+    std::string_view portalId, std::string_view enteredMarkerId, bool gateOpen,
+    float cellWidth, float cellHeight, bool destinationResident,
+    std::uint64_t destinationContentVersion, RoomPortalStep2D& out);
+
+/// Recheck gate/marker state and target version before consuming a prepared
+/// step at the fixed simulation or render/query boundary.
+[[nodiscard]] bool validateRoomPortalStep2D(
+    const RoomLevel2D& level, const RoomMarkerState2D& markerState,
+    bool gateOpen, bool destinationResident,
+    std::uint64_t destinationContentVersion, const RoomPortalStep2D& step);
+
+/// Map an actor pose or one ray origin/direction through exactly one hop.
+/// The host commits an Entity/physics move or continues the ray query itself.
+[[nodiscard]] bool projectRoomPortalPose2D(
+    const RoomPortalStep2D& step, RoomPortalPoint2D position,
+    RoomPortalPoint2D direction, RoomPortalPose2D& out);
+
+/// A distance-limited, one-hop camera request using the same step. Distance
+/// only controls the view; it never restricts projectRoomPortalPose2D.
+[[nodiscard]] bool projectRoomPortalView2D(
+    const RoomPortalStep2D& step, RoomPortalPoint2D observer,
+    RoomPortalPoint2D cameraPosition, RoomPortalPoint2D cameraDirection,
+    float cellWidth, float cellHeight, float maxRenderDistance,
+    RoomPortalView2D& out);
 
 /// One explicit seed's generated content inspection. Template counts follow
 /// the order of RoomAssemblyConfig2D::templates.

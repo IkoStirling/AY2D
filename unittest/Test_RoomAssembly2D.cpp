@@ -552,6 +552,54 @@ TEST_CASE(RoomPortalViewRangeFiltersOnlySourceAnchors) {
     CHECK_INT_EQ(1u, views.size());
 }
 
+TEST_CASE(RoomPortalStepSharesMovementQueryAndViewAuthority) {
+    auto input = config();
+    input.templates[0].markers = {{"entry", "portal", {2, 2}}};
+    input.templates[1].markers = {{"exit", "portal", {2, 2}}};
+    input.fixedTemplates[0] = "plain";
+    input.fixedTemplates[3] = "cover";
+    input.portalLinks = {{"link", 0, 3, "entry", "exit", true, 1}};
+    const auto level = assembleRoomLevel2D(input);
+    CHECK_FALSE(level.usedFallback);
+    RoomMarkerState2D state{level.generationId, {}};
+    const auto& link = level.portalLinks.front();
+    RoomPortalStep2D step;
+    CHECK(!prepareRoomPortalStep2D(level, state, link.persistentId,
+        link.fromMarkerId, true, 2.0f, 3.0f, false, 7, step));
+    CHECK(!prepareRoomPortalStep2D(level, state, link.persistentId,
+        link.fromMarkerId, true, 2.0f, 3.0f, true, 0, step));
+    CHECK(prepareRoomPortalStep2D(level, state, link.persistentId,
+        link.fromMarkerId, true, 2.0f, 3.0f, true, 7, step));
+    CHECK(validateRoomPortalStep2D(level, state, true, true, 7, step));
+    CHECK(!validateRoomPortalStep2D(level, state, true, true, 8, step));
+    const RoomPortalPoint2D source{
+        (step.transition.sourceCell.x + 0.5f) * 2.0f + 0.25f,
+        (step.transition.sourceCell.y + 0.5f) * 3.0f};
+    RoomPortalPose2D actor, ray;
+    CHECK(projectRoomPortalPose2D(step, source, {2.0f, 0.0f}, actor));
+    CHECK(projectRoomPortalPose2D(step, source, {2.0f, 0.0f}, ray));
+    CHECK(actor.position.x == ray.position.x);
+    CHECK(actor.position.y == ray.position.y);
+    CHECK(actor.direction.x == 0.0f && actor.direction.y == 2.0f);
+    CHECK(actor.room == step.transition.destinationRoom);
+    CHECK(actor.contentVersion == 7);
+    RoomPortalView2D view;
+    const RoomPortalPoint2D observer{
+        (step.transition.sourceCell.x + 0.5f) * 2.0f,
+        (step.transition.sourceCell.y + 0.5f) * 3.0f};
+    CHECK(projectRoomPortalView2D(step, observer, source, {2.0f, 0.0f},
+        2.0f, 3.0f, 0.0f, view));
+    CHECK(view.camera.position.x == actor.position.x);
+    CHECK(view.camera.position.y == actor.position.y);
+    CHECK(view.apertureMax.x - view.apertureMin.x == 2.0f);
+    CHECK(view.apertureMax.y - view.apertureMin.y == 3.0f);
+    CHECK(!projectRoomPortalView2D(step, {0.0f, 0.0f}, source,
+        {2.0f, 0.0f}, 2.0f, 3.0f, 0.0f, view));
+    CHECK(projectRoomPortalPose2D(step, source, {2.0f, 0.0f}, actor));
+    CHECK(removeRoomMarker2D(level, link.toMarkerId, state));
+    CHECK(!validateRoomPortalStep2D(level, state, true, true, 7, step));
+}
+
 TEST_CASE(RoomMarkersPlanActivationAndKeepRemovedAnchorsAcrossReload) {
     auto input = config();
     input.templates[0].markers = {{"content", "object/chest", {2, 2}}};
