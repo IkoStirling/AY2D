@@ -86,7 +86,8 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
                 result.error=MatterFacilityError2D::Invalid;
                 return result;
             }
-        result.matter=stagedMatter.step(nextTick,options.gravity,options.phaseRules);
+        result.matter=stagedMatter.step(nextTick,options.gravity,
+            options.phaseRules,options.membranes);
         if (result.matter.error!=MatterError2D::None) {
             result.error=MatterFacilityError2D::Matter;
             return result;

@@ -25,6 +25,19 @@ struct MixturePhaseRule2D {
     std::uint32_t latentEnergy = 0, maxUnitsPerCell = 0;
 };
 
+/// Override one adjacent natural-flow edge, oriented from west/north a to
+/// east/south b. Unlisted edges stay fully open. Capacities apply separately
+/// to each species and channel in each direction; heat conductance is in
+/// thousandths of the normal edge flux. This is not a pressure solver.
+struct MixtureMembrane2D {
+    TileCoord a{}, b{};
+    std::uint32_t gasAB = MatterGrid2D::kMaxMass;
+    std::uint32_t gasBA = MatterGrid2D::kMaxMass;
+    std::uint32_t liquidAB = MatterGrid2D::kMaxMass;
+    std::uint32_t liquidBA = MatterGrid2D::kMaxMass;
+    std::uint16_t heatPermille = 1000;
+};
+
 struct MixtureSnapshot2D {
     std::uint32_t schema = 1, cols = 0, rows = 0, speciesCount = 0;
     std::array<std::uint32_t, kMaximumMatterSpecies2D> speciesIds{};
@@ -58,8 +71,10 @@ public:
     /// Rules may be empty (transport only), or exactly one per species in ID
     /// order. Temperatures use integer heat / heatCapacity. All rules and
     /// bounds are checked before mutation; failure preserves every cell/tick.
+    /// Optional membranes bound directional flow on authored adjacent edges.
     [[nodiscard]] MixtureStep2D step(std::uint64_t nextTick, TileCoord gravity,
-                                     std::span<const MixturePhaseRule2D> rules = {}) noexcept;
+                                     std::span<const MixturePhaseRule2D> rules = {},
+                                     std::span<const MixtureMembrane2D> membranes = {}) noexcept;
     [[nodiscard]] MixtureSnapshot2D snapshot() const;
     [[nodiscard]] MatterError2D restore(const MixtureSnapshot2D& state) noexcept;
     /// Publish a fully validated candidate without allocation on the same owner.

@@ -115,4 +115,23 @@ TEST_CASE(directed_valves_gate_each_substance_before_atomic_publication) {
     CHECK(accepted.intake[0]==20 && accepted.intake[1]==10);
     CHECK(matter.tick()==1 && facility.tick()==1);
 }
+TEST_CASE(membranes_block_natural_leakage_while_conduit_pumps) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    setup(matter,facility);
+    const std::array<MixtureMembrane2D,3> barriers{{
+        {{0,0},{1,0},0,0,0,0,0},
+        {{1,0},{2,0},0,0,0,0,0},
+        {{2,0},{3,0},0,0,0,0,0}}};
+    MixtureFacilityOptions2D options;
+    options.membranes=barriers;
+    const auto result=exchangeMixtureFacility2D(
+        matter,facility,1,ports(),options);
+    CHECK(result.error==MatterFacilityError2D::None);
+    CHECK(result.matter.gasMoved[0]==0 &&
+          result.matter.liquidMoved[1]==0);
+    CHECK(result.intake[0]==20 && result.outlet[0]==20);
+    CHECK(result.intake[1]==10 && result.outlet[1]==10);
+    CHECK(matter.cell({1,0})->gas[0]==20);
+    CHECK(matter.cell({3,0})->liquid[1]==10);
+}
 TEST_SUITE_END

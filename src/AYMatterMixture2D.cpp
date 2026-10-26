@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <new>
 
 namespace ayt::ay2d {
@@ -67,7 +68,8 @@ const MixtureCell2D* MatterMixture2D::cell(TileCoord coord) const noexcept {
 }
 
 MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
-                                    std::span<const MixturePhaseRule2D> rules) noexcept {
+                                    std::span<const MixturePhaseRule2D> rules,
+                                    std::span<const MixtureMembrane2D> membranes) noexcept {
     const auto fail = [&](MatterError2D error) {
         MixtureStep2D rejected; rejected.error = error; rejected.tick = _tick;
         return rejected;
@@ -75,7 +77,8 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
     if (!_cols || (gravity.x == 0 && gravity.y == 0) ||
         (gravity.x != 0 && gravity.y != 0) ||
         gravity.x < -1 || gravity.x > 1 || gravity.y < -1 || gravity.y > 1 ||
-        (!rules.empty() && rules.size() != _speciesCount))
+        (!rules.empty() && rules.size() != _speciesCount) ||
+        membranes.size() > 65536)
         return fail(MatterError2D::Invalid);
     if (_tick == std::numeric_limits<std::uint64_t>::max() || nextTick != _tick + 1)
         return fail(MatterError2D::InvalidTick);
@@ -90,6 +93,23 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
     }
     try {
         const auto count = _cells.size();
+        std::map<std::pair<std::size_t,std::size_t>, const MixtureMembrane2D*>
+            membraneByEdge;
+        for (const auto& membrane : membranes) {
+            if (!inRange(membrane.a) || !inRange(membrane.b) ||
+                !((membrane.b.x == membrane.a.x + 1 &&
+                    membrane.b.y == membrane.a.y) ||
+                  (membrane.b.x == membrane.a.x &&
+                    membrane.b.y == membrane.a.y + 1)) ||
+                membrane.gasAB > maxMass || membrane.gasBA > maxMass ||
+                membrane.liquidAB > maxMass || membrane.liquidBA > maxMass ||
+                membrane.heatPermille > 1000)
+                return fail(MatterError2D::Invalid);
+            const auto a = std::size_t(membrane.a.y) * _cols + membrane.a.x;
+            const auto b = std::size_t(membrane.b.y) * _cols + membrane.b.x;
+            if (!membraneByEdge.emplace(std::pair{a,b}, &membrane).second)
+                return fail(MatterError2D::Invalid);
+        }
         auto candidate = _cells;
         std::vector<std::array<std::uint32_t, kMaximumMatterSpecies2D>> gasRemaining(count),
             liquidRemaining(count);
@@ -123,16 +143,26 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
         };
         auto pair = [&](std::size_t a, std::size_t b, int dx, int dy) {
             const auto& left = _cells[a]; const auto& right = _cells[b];
+            const auto found = membraneByEdge.find({a,b});
+            const auto* membrane = found == membraneByEdge.end()
+                ? nullptr : found->second;
             const auto temperatureDifference = left.heat / left.heatCapacity
                 - right.heat / right.heatCapacity;
-            const auto heatFlux = temperatureDifference / 8 *
+            const auto ordinaryHeatFlux = temperatureDifference / 8 *
                 std::int64_t(std::min(left.heatCapacity,right.heatCapacity));
+            const auto scale = membrane ? membrane->heatPermille : 1000;
+            const auto heatFlux = (ordinaryHeatFlux / 1000) * scale +
+                ((ordinaryHeatFlux % 1000) * scale) / 1000;
             heatDelta[a] -= heatFlux; heatDelta[b] += heatFlux;
             addSaturating(report.heatMoved,
                 std::uint64_t(heatFlux < 0 ? -heatFlux : heatFlux));
             if (left.solid || right.solid) return;
             for (std::uint32_t s = 0; s < _speciesCount; ++s) {
-                const auto gasFlux = (std::int64_t(left.gas[s]) - right.gas[s]) / 8;
+                auto gasFlux = (std::int64_t(left.gas[s]) - right.gas[s]) / 8;
+                if (membrane)
+                    gasFlux = std::clamp(gasFlux,
+                        -std::int64_t(membrane->gasBA),
+                        std::int64_t(membrane->gasAB));
                 move(a,b,s,gasFlux,true);
                 std::int64_t liquidFlux = 0;
                 if (dx == gravity.x && dy == gravity.y)
@@ -140,6 +170,10 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
                 else if (dx == -gravity.x && dy == -gravity.y)
                     liquidFlux = -std::int64_t(right.liquid[s] / 4);
                 else liquidFlux = (std::int64_t(left.liquid[s]) - right.liquid[s]) / 8;
+                if (membrane)
+                    liquidFlux = std::clamp(liquidFlux,
+                        -std::int64_t(membrane->liquidBA),
+                        std::int64_t(membrane->liquidAB));
                 move(a,b,s,liquidFlux,false);
             }
         };

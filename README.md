@@ -10,6 +10,11 @@
 256 条显式气、液、热转移。游戏负责区域连接、源汇、Tilemap 适配、
 持久文件和重复请求收据；旧 `MatterGrid2D` 的格式与行为保持原样。
 
+`MixtureMembrane2D` 可在自然流动的相邻边设置气体、液体双向单步限额和
+热传导比例；未列出的边保持开放。它适合有限区域内的门、滤网和隔热层，
+也可随 `exchangeMixtureFacility2D` 使用，使格子自然流动和设施泵送按不同
+路径结算。作者边表由游戏随地形内容维护，不写入物质快照。
+
 `TileMixtureTransaction2D` 将 `TileEditJournal2D` 的一次地形修订与
 `MatterMixture2D` 格子修改共同发布。调用方同时提交旧瓦片、旧物质和替换值；
 token 含瓦片修订、物质 tick 与完整校验和，过期命令拒绝。默认要求每种物质的

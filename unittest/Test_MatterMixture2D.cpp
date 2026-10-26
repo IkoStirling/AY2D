@@ -88,4 +88,51 @@ TEST_CASE(invalid_rules_capacity_and_snapshots_are_transactional) {
     CHECK(restored.checksum()==grid.checksum());
 }
 
+TEST_CASE(authored_membrane_limits_directional_species_flow_and_heat) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,1> ids{1};
+    CHECK(grid.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D source;
+    source.gas[0]=1000; source.liquid[0]=100; source.heat=100;
+    CHECK(grid.setCell({0,0},source)==MatterError2D::None);
+    const std::array<MixtureMembrane2D,1> membrane{{
+        {{0,0},{1,0},7,5,3,2,500}}};
+    const auto result=grid.step(1,{0,1},{},membrane);
+    CHECK(result.error==MatterError2D::None);
+    CHECK(result.gasMoved[0]==7 && result.liquidMoved[0]==3);
+    CHECK(result.heatMoved==6);
+    CHECK(grid.cell({0,0})->gas[0]==993 &&
+          grid.cell({1,0})->gas[0]==7);
+    CHECK(grid.cell({0,0})->liquid[0]==97 &&
+          grid.cell({1,0})->liquid[0]==3);
+    CHECK(grid.cell({0,0})->heat==94 &&
+          grid.cell({1,0})->heat==6);
+
+    MatterMixture2D reverse;
+    CHECK(reverse.initialize(2,1,ids)==MatterError2D::None);
+    CHECK(reverse.setCell({1,0},source)==MatterError2D::None);
+    const auto back=reverse.step(1,{0,1},{},membrane);
+    CHECK(back.error==MatterError2D::None);
+    CHECK(back.gasMoved[0]==5 && back.liquidMoved[0]==2);
+    CHECK(reverse.cell({0,0})->gas[0]==5 &&
+          reverse.cell({0,0})->liquid[0]==2);
+}
+
+TEST_CASE(invalid_membrane_keeps_entire_mixture_tick_unchanged) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,1> ids{1};
+    CHECK(grid.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D source; source.gas[0]=80;
+    CHECK(grid.setCell({0,0},source)==MatterError2D::None);
+    const auto before=grid.checksum();
+    const std::array<MixtureMembrane2D,2> duplicate{{
+        {{0,0},{1,0},0,0,0,0,0},
+        {{0,0},{1,0},0,0,0,0,0}}};
+    CHECK(grid.step(1,{0,1},{},duplicate).error==MatterError2D::Invalid);
+    const std::array<MixtureMembrane2D,1> reversed{{
+        {{1,0},{0,0},0,0,0,0,0}}};
+    CHECK(grid.step(1,{0,1},{},reversed).error==MatterError2D::Invalid);
+    CHECK(grid.checksum()==before && grid.tick()==0);
+}
+
 TEST_SUITE_END
