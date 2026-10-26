@@ -6491,6 +6491,15 @@ limited to 64 MiB and does not package a FacilityNetwork2D snapshot, write a
 file, or coordinate an atomic multi-owner save. The game stores both snapshots
 at one quiescent tick and owns file durability.
 
+`MixtureFacilityCheckpoint2D` builds on those mixture bytes and writes one
+bounded `AYMF`/version-1 record containing a complete FacilityNetwork2D
+snapshot. Encoding requires matching dimensions/tick and no transient node
+production/demand. A checksum protects the outer record; decoding validates
+both nested formats, restores each into private objects, then swaps both owner
+states together. Failure preserves both live owners. Port mappings, directed
+edges, external source/sink receipts, file replacement and migration are not
+stored in this record; the game saves those alongside it.
+
 `MatterMixture2D` 独立于现有单物质 `MatterGrid2D`，不更改其 schema 1
 快照、边界账本或设施事务。多物质快照以升序非零 ID 固定 1..4 种物质；
 每格气/液各自总量不超过 1,000,000，热容 1..1,000,000，热能绝对值
