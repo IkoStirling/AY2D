@@ -214,4 +214,55 @@ TEST_SUITE(FacilityNetwork2DSuite)
         CHECK(a.stepTransport(1, forward).error == FacilityError2D::InvalidTick);
     }
 
+    TEST_CASE(TransportPrefersLowerResistanceOverFewerHops) {
+        FacilityNetwork2D weighted, shuffled, legacy;
+        for (auto* network : {&weighted, &shuffled, &legacy}) {
+            CHECK(network->initialize(3, 2) == FacilityError2D::None);
+            auto nearSource = endpoint(1, 0, E);
+            nearSource.production = 10;
+            nearSource.storageCapacity = 10;
+            auto farSource = endpoint(2, 0, E);
+            farSource.cell.y = 1;
+            farSource.production = 10;
+            farSource.storageCapacity = 10;
+            auto nearPipe = endpoint(3, 1, W | E);
+            auto farPipe = endpoint(4, 1, W | E);
+            farPipe.cell.y = 1;
+            auto sink = endpoint(5, 2, W | 4);
+            sink.demand = 10;
+            auto turn = endpoint(6, 2, W | 1);
+            turn.cell.y = 1;
+            for (auto node : {nearSource, farSource, nearPipe,
+                              farPipe, sink, turn})
+                CHECK(network->upsert(node) == FacilityError2D::None);
+        }
+        const std::array<FacilityTransportEdge2D, 5> edges{{
+            {1, 3, 10, 20}, {3, 5, 10, 20},
+            {2, 4, 10, 1}, {4, 6, 10, 1}, {6, 5, 10, 1}
+        }};
+        const std::array<FacilityTransportEdge2D, 5> reversed{{
+            edges[4], edges[3], edges[2], edges[1], edges[0]
+        }};
+        const auto before = weighted.checksum();
+        const std::array<FacilityTransportEdge2D, 1> bad{{{1, 3, 10, 0}}};
+        CHECK(weighted.stepTransport(1, bad).error == FacilityError2D::Invalid);
+        CHECK(weighted.checksum() == before);
+        CHECK(weighted.stepTransport(1, edges).error == FacilityError2D::None);
+        CHECK(shuffled.stepTransport(1, reversed).error == FacilityError2D::None);
+        CHECK(weighted.checksum() == shuffled.checksum());
+        CHECK(weighted.node(1)->stored == 10);
+        CHECK(weighted.node(2)->stored == 0);
+        FacilityNetwork2D restored;
+        CHECK(restored.restore(weighted.snapshot()) == FacilityError2D::None);
+        CHECK(restored.stepTransport(2, reversed).error == FacilityError2D::None);
+        CHECK(weighted.stepTransport(2, edges).error == FacilityError2D::None);
+        CHECK(restored.checksum() == weighted.checksum());
+        const std::array<FacilityTransportEdge2D, 5> defaults{{
+            {1, 3, 10}, {3, 5, 10}, {2, 4, 10}, {4, 6, 10}, {6, 5, 10}
+        }};
+        CHECK(legacy.stepTransport(1, defaults).error == FacilityError2D::None);
+        CHECK(legacy.node(1)->stored == 0);
+        CHECK(legacy.node(2)->stored == 10);
+    }
+
 TEST_SUITE_END

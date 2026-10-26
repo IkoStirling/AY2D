@@ -111,7 +111,7 @@ ID、容量与重复收据后一次发布。游戏须把两个网格和收据一
 
 ## 设施有向限流路线（2026-10-25）
 
-`FacilityNetwork2D::stepTransport` 使用调用方每 tick 提供的有向边，验证同资源、相邻端口互向开放及单向边唯一性。各节点旧储量与产量是初始供给；需求按优先级降序和 ID 升序结算，先用本地资源，再从剩余容量边逆向广度搜索最近供给，按节点 ID 确定同距顺序。每条边的本 tick 容量被所有经过它的交付共享。需求后按 ID 给储量补给，剩余计溢出；整个候选成功守恒才发布。最多 16384 条边、65536 次路径推送；超限或无效连接不推进 tick。此贪心路径不是压力模型或全局最大流，有向边仍用互向物理端口校验。连接列表不进入节点快照，游戏存档应另存建筑/阀门规则并在重演时重建同一列表。旧共享总线 `step` 保持原语义。
+`FacilityNetwork2D::stepTransport` 使用调用方每 tick 提供的有向边，验证同资源、相邻端口互向开放、单向边唯一性及阻力在 1..1000。各节点旧储量与产量是初始供给；需求按优先级降序和 ID 升序结算，先用本地资源，再从剩余容量边以非负 Dijkstra 路由寻找总阻力最低的供给，同成本按稳定节点 ID 决定顺序。阻力默认 1，因此旧输入仍优先最短跳数。每条边的本 tick 容量被所有经过它的交付共享。需求后按 ID 给储量补给，剩余计溢出；整个候选成功守恒才发布。最多 16384 条边、65536 次路径推送；超限或无效连接不推进 tick。此贪心路径不是压力模型或全局最大流，有向边仍用互向物理端口校验。连接列表不进入节点快照，游戏存档应另存建筑/阀门规则并在重演时重建同一列表。旧共享总线 `step` 保持原语义。
 
 > **Status**: v0.3.0 Phase 7 AY2D package (§13.39). The ECS-owned Present path from v0.2.0 remains unchanged; AY2D now also provides an opt-in, fixed-point tile Sim world, frame-input lockstep barrier/checksum, and deterministic grid collision subset. Engine-wide DET-04 is now shipped in AYEntity; generic network/replay integration remains DET-05–06.
 > **Version**: v0.2.0 (2026-09-01).

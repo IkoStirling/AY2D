@@ -67,9 +67,12 @@ struct FacilityStep2D {
 /// A directed per-tick route between two adjacent nodes with reciprocal
 /// physical ports and the same resource. Supplying only one direction models
 /// a valve; capacity is shared by all deliveries through this directed edge.
+/// Resistance is an authored route cost (1..1000), not a pressure or voltage.
+/// The default of one preserves the original shortest-hop selection.
 struct FacilityTransportEdge2D {
     std::uint64_t fromId = 0, toId = 0;
     std::uint32_t capacity = 0;
+    std::uint16_t resistance = 1;
 };
 
 /// Bounded single-owner 2D facility bus. Edits invalidate topology; the next
@@ -91,7 +94,7 @@ public:
     [[nodiscard]] FacilityStep2D step(std::uint64_t nextTick) noexcept;
     /// Settle explicitly supplied directed, capacity-limited routes. Demands
     /// are served by priority, then storage by node ID. Each pull uses a
-    /// shortest available route with stable ID ties; it is a bounded greedy
+    /// lowest-total-resistance available route with stable ID ties; it is a bounded greedy
     /// allocation, not a pressure or globally optimal max-flow solver.
     /// Invalid edges or route budget exhaustion leave nodes/tick unchanged.
     /// Supplied edges are caller-owned and do not advance topologyRevision or

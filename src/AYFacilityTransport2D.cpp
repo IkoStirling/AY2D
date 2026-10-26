@@ -5,6 +5,7 @@
 #include <map>
 #include <new>
 #include <numeric>
+#include <queue>
 #include <utility>
 
 namespace ayt::ay2d {
@@ -14,6 +15,7 @@ constexpr std::size_t kMaxRoutePushes = 65536;
 struct Route {
     std::size_t from = 0, to = 0;
     std::uint32_t remaining = 0;
+    std::uint16_t resistance = 1;
 };
 bool adjacentAndOpen(const FacilityNode2D& from,
     const FacilityNode2D& to) noexcept {
@@ -71,6 +73,7 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
         for (const auto& edge : supplied) {
             if (!edge.fromId || !edge.toId || edge.fromId == edge.toId
                 || !edge.capacity || edge.capacity > kMaxAmount
+                || !edge.resistance || edge.resistance > 1000
                 || !index.contains(edge.fromId) || !index.contains(edge.toId)
                 || !unique.emplace(std::pair{edge.fromId, edge.toId}, true).second) {
                 report.error = FacilityError2D::Invalid;
@@ -82,7 +85,7 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
                 return report;
             }
             incoming[to].push_back(routes.size());
-            routes.push_back({from, to, edge.capacity});
+            routes.push_back({from, to, edge.capacity, edge.resistance});
             join(from, to);
         }
         for (auto& list : incoming)
@@ -107,10 +110,11 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
         for (std::size_t i = 0; i < count; ++i)
             if (root(i) == i) ++report.networkCount;
 
-        std::vector<std::uint32_t> marked(count, 0);
-        std::vector<std::size_t> pathEdge(count, 0), queue;
-        queue.reserve(count);
-        std::uint32_t search = 0;
+        std::vector<std::size_t> pathEdge(count, 0);
+        std::vector<std::uint64_t> distance(count);
+        using SearchEntry = std::pair<std::uint64_t, std::size_t>;
+        std::priority_queue<SearchEntry, std::vector<SearchEntry>,
+            std::greater<SearchEntry>> queue;
         std::size_t pushes = 0;
         bool exhausted = false;
         const auto pull = [&](std::size_t sink, std::uint64_t wanted) {
@@ -122,25 +126,32 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
                     exhausted = true;
                     break;
                 }
-                ++search;
-                queue.clear();
-                queue.push_back(sink);
-                marked[sink] = search;
+                std::fill(distance.begin(), distance.end(),
+                    std::numeric_limits<std::uint64_t>::max());
+                queue = decltype(queue){};
+                queue.emplace(0, sink);
+                distance[sink] = 0;
                 std::size_t source = count;
-                for (std::size_t head = 0;
-                    head < queue.size() && source == count; ++head) {
-                    const auto current = queue[head];
+                while (!queue.empty()) {
+                    const auto [cost, current] = queue.top();
+                    queue.pop();
+                    if (cost != distance[current]) continue;
+                    if (current != sink && supply[current]) {
+                        source = current;
+                        break;
+                    }
                     for (const auto routeIndex : incoming[current]) {
                         const auto& route = routes[routeIndex];
-                        if (!route.remaining || marked[route.from] == search)
-                            continue;
-                        marked[route.from] = search;
-                        pathEdge[route.from] = routeIndex;
-                        if (supply[route.from]) {
-                            source = route.from;
-                            break;
+                        if (!route.remaining) continue;
+                        const auto nextCost = cost + route.resistance;
+                        if (nextCost < distance[route.from]
+                            || (nextCost == distance[route.from]
+                                && _nodes[route.to].id
+                                    < _nodes[routes[pathEdge[route.from]].to].id)) {
+                            distance[route.from] = nextCost;
+                            pathEdge[route.from] = routeIndex;
+                            queue.emplace(nextCost, route.from);
                         }
-                        queue.push_back(route.from);
                     }
                 }
                 if (source == count) break;
