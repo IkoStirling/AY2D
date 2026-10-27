@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 using ayt::ay2d::SpriteClip2D;
@@ -134,6 +135,44 @@ TEST_CASE(variable_duration_loop_emits_initial_and_crossed_cues) {
     CHECK(cues == std::vector<std::string>({"start:0", "step:0",
         "start:1", "step:1", "start:2"}));
     CHECK_FALSE(result.cueOverflow);
+}
+
+TEST_CASE(loop_direction_switch_preserves_phase_pause_and_cue_boundary) {
+    auto set = fixture();
+    auto variant = set.clips.front();
+    variant.name = "walk/north";
+    variant.frames[0].durationMs = 50;
+    variant.frames[1].durationMs = 100;
+    variant.frames[0].cues = {"north-start"};
+    variant.frames[1].cues = {"north-step"};
+    set.clips.push_back(std::move(variant));
+    auto once = set.clips.front();
+    once.name = "walk/once";
+    once.loop = false;
+    set.clips.push_back(std::move(once));
+    CHECK(set.validate());
+    SpriteClipPlayer2D player;
+    CHECK_FALSE(player.selectLoopPhaseMatched(set, "walk/north"));
+    CHECK(player.select(set, "walk/south"));
+    CHECK(player.advanceUs(150000).sample.frame == 1);
+    player.setPlaying(false);
+    CHECK(player.selectLoopPhaseMatched(set, "walk/north"));
+    CHECK(player.elapsedUs() == 75000);
+    CHECK(player.sample().frame == 1);
+    CHECK_FALSE(player.playing());
+    std::vector<std::string> cues;
+    auto visit = [&](std::string_view name, std::uint32_t,
+                     std::uint64_t cycle) {
+        cues.push_back(std::string(name) + ":" + std::to_string(cycle));
+    };
+    CHECK(player.advanceUs(0, visit).cueCount == 0);
+    player.setPlaying(true);
+    CHECK(player.advanceUs(75000, visit).sample.frame == 0);
+    CHECK(cues == std::vector<std::string>({"north-start:1"}));
+    CHECK(player.selectLoopPhaseMatched(set, "walk/north"));
+    CHECK(player.elapsedUs() == 150000);
+    CHECK_FALSE(player.selectLoopPhaseMatched(set, "walk/once"));
+    CHECK(player.elapsedUs() == 150000);
 }
 
 TEST_CASE(pause_once_and_failed_switch_preserve_state) {

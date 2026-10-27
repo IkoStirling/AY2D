@@ -206,6 +206,24 @@ bool SpriteClipPlayer2D::select(const SpriteClipSet2D& set,
     return true;
 }
 
+bool SpriteClipPlayer2D::selectLoopPhaseMatched(
+    const SpriteClipSet2D& set, std::string_view clipName) {
+    if (!_clip || !_clip->loop || !_timeline.durationUs() ||
+        _set != &set) return false;
+    const auto* target = set.find(clipName);
+    if (!target || !target->loop) return false;
+    if (target == _clip) return true;
+    const std::uint64_t oldLocal = _elapsedUs % _timeline.durationUs();
+    const std::uint64_t oldDuration = _timeline.durationUs();
+    const bool wasPlaying = _playing;
+    const bool wasPendingInitialEntry = _pendingInitialEntry;
+    if (!select(set, clipName)) return false;
+    _elapsedUs = oldLocal * _timeline.durationUs() / oldDuration;
+    _playing = wasPlaying;
+    _pendingInitialEntry = wasPendingInitialEntry && _elapsedUs == 0;
+    return true;
+}
+
 void SpriteClipPlayer2D::clear() noexcept {
     _set = nullptr;
     _clip = nullptr;

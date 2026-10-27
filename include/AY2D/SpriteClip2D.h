@@ -109,6 +109,12 @@ public:
     /// On failure retain the previous selection and clock.
     [[nodiscard]] bool select(const SpriteClipSet2D& set,
                               std::string_view clipName);
+    /// Switch between looping direction variants at the same normalized
+    /// phase, retaining play/pause state. No entry cue is emitted merely by
+    /// switching. The new clip's cycle counter starts at zero. Both clips
+    /// must loop; failure retains the previous selection and clock.
+    [[nodiscard]] bool selectLoopPhaseMatched(const SpriteClipSet2D& set,
+                                              std::string_view clipName);
     void clear() noexcept;
     void setPlaying(bool playing) noexcept { _playing = playing; }
     [[nodiscard]] bool playing() const noexcept { return _playing; }

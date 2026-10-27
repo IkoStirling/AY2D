@@ -18,6 +18,9 @@ An optional, bounded action/facing map connects game-selected semantic keys to
 clip names and mirror flags. Exact routes win over an explicit Any route; no
 direction is guessed from file names, and failed reconfiguration leaves the
 prior map live. Gameplay owns action selection and transition rules.
+For loop-to-loop directional variants the player can transfer normalized phase
+without firing an entry cue on selection. It retains pause state and rebases the
+new cycle count to zero; ordinary selection still restarts for action changes.
 
 `SpriteClipPlayer2D` borrows an immutable validated set, owns only presentation
 time and a selected clip, and samples its variable-duration timeline. A clip
