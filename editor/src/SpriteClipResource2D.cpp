@@ -1,4 +1,5 @@
 #include <AY2D/SpriteClipResource2D.h>
+#include <AY2DEditor/SpriteClipRouteResource2D.h>
 #include <AY2DEditor/SpriteClipDocument2D.h>
 
 #include <AYAssetFormat/AssetFormat.h>
@@ -20,6 +21,8 @@ constexpr std::size_t kMaxPageTotalBytes = 64u * 1024u * 1024u;
 constexpr std::uint64_t kMaxDecodedPageBytes = 64ull * 1024 * 1024;
 constexpr std::uint64_t kMaxDecodedTotalBytes = 256ull * 1024 * 1024;
 constexpr const char* kResourceType = "SpriteClipDocument2D";
+constexpr const char* kRouteResourceType = "SpriteClipRoutes2D";
+constexpr std::size_t kMaxRouteBytes = 256u * 1024u;
 
 bool ordinaryFileBelow(const std::filesystem::path& root,
                        const std::filesystem::path& relative,
@@ -58,6 +61,9 @@ bool readBounded(const std::filesystem::path& path, std::size_t maximum,
 
 std::unique_ptr<resource::IResourceLoader> makeLoader() {
     return std::make_unique<SpriteClipResourceLoader2D>();
+}
+std::unique_ptr<resource::IResourceLoader> makeRouteLoader() {
+    return std::make_unique<SpriteClipRouteResourceLoader2D>();
 }
 } // namespace
 
@@ -149,6 +155,100 @@ bool registerSpriteClipResource2D() {
             asset_format::Id::SpriteClipDocument2D)),
         kResourceType) && resource::ResourceRegistry::registerLoader(
             kResourceType, &makeLoader);
+}
+
+bool SpriteClipRouteResource2D::load(const std::string& path) {
+    if (!asset_format::matchesPath(path,
+            asset_format::Id::SpriteClipRoutes2D)) return false;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(
+            std::filesystem::symlink_status(path, ec)) || ec) return false;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size > kMaxRouteBytes) return false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    std::string bytes(static_cast<std::size_t>(size), '\0');
+    if (!input.read(bytes.data(), static_cast<std::streamsize>(size)) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) return false;
+    return loadFromBytes(bytes, path);
+}
+
+bool SpriteClipRouteResource2D::loadFromBytes(
+    std::string_view bytes, std::string path) {
+    if (bytes.empty() || bytes.size() > kMaxRouteBytes ||
+        (!path.empty() && !asset_format::matchesPath(path,
+            asset_format::Id::SpriteClipRoutes2D))) return false;
+    editor::SpriteClipRouteDocumentData2D candidate;
+    if (!editor::parseSpriteClipRouteDocument2D(bytes, candidate) ||
+        candidate.clipDocument.empty()) return false;
+    data_ = std::move(candidate);
+    sourceBytes_ = bytes.size();
+    _path = std::move(path);
+    _type = kRouteResourceType;
+    setLoaded(true);
+    return true;
+}
+
+bool SpriteClipRouteResource2D::unload() {
+    data_ = {};
+    sourceBytes_ = 0;
+    _path.clear();
+    setLoaded(false);
+    return true;
+}
+
+std::size_t SpriteClipRouteResource2D::sizeInBytes() const {
+    return sourceBytes_;
+}
+
+bool SpriteClipRouteResource2D::configureMap(
+    const SpriteClipSet2D& clips, std::string_view expectedClipDocument,
+    SpriteClipMap2D& out, std::string* error) const {
+    if (!isLoaded() || data_.clipDocument != expectedClipDocument) {
+        if (error) *error = "route document references another clip set";
+        return false;
+    }
+    return out.configure(clips, data_.routes, error);
+}
+
+bool SpriteClipRouteResourceLoader2D::canLoad(const std::string& path) const {
+    return asset_format::matchesPath(path,
+        asset_format::Id::SpriteClipRoutes2D);
+}
+
+const char* SpriteClipRouteResourceLoader2D::getResourceType() const {
+    return kRouteResourceType;
+}
+
+std::shared_ptr<resource::IResource> SpriteClipRouteResourceLoader2D::load(
+    const std::string& path) {
+    auto value = std::make_shared<SpriteClipRouteResource2D>();
+    return value->load(path) ? value : nullptr;
+}
+
+std::shared_ptr<resource::IResource>
+SpriteClipRouteResourceLoader2D::loadFromBinary(
+    const void* data, std::size_t size) {
+    if ((!data && size) || size > kMaxRouteBytes) return nullptr;
+    auto value = std::make_shared<SpriteClipRouteResource2D>();
+    const auto bytes = std::string_view(
+        data ? static_cast<const char*>(data) : "", size);
+    return value->loadFromBytes(bytes) ? value : nullptr;
+}
+
+std::shared_ptr<resource::IResource> SpriteClipRouteResourceLoader2D::loadAsync(
+    const std::string& path,
+    std::function<void(std::shared_ptr<resource::IResource>)> callback) {
+    auto value = load(path);
+    if (callback) callback(value);
+    return value;
+}
+
+bool registerSpriteClipRouteResource2D() {
+    return resource::ResourceRegistry::registerExtension(
+        std::string(asset_format::suffix(asset_format::Id::SpriteClipRoutes2D)),
+        kRouteResourceType) && resource::ResourceRegistry::registerLoader(
+            kRouteResourceType, &makeRouteLoader);
 }
 
 bool acquireSpriteClipPages2D(

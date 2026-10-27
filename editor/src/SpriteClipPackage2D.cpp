@@ -1,6 +1,7 @@
 #include <AY2DEditor/SpriteClipPackage2D.h>
 
 #include <AY2DEditor/SpriteClipDocument2D.h>
+#include <AY2DEditor/SpriteClipRouteDocument2D.h>
 #include <AYAssetFormat/AssetFormat.h>
 
 #include <stb_image.h>
@@ -153,6 +154,57 @@ bool inspectSpriteClipPackage2D(const fs::path& sourceRoot,
     std::sort(candidate.outputPaths.begin() + 1,
               candidate.outputPaths.end());
     candidate.decodedRgbaBytes = static_cast<std::size_t>(totalDecoded);
+    out = std::move(candidate);
+    error.clear();
+    return true;
+}
+
+bool inspectSpriteClipRoutePackage2D(const fs::path& sourceRoot,
+                                     const fs::path& routeRelative,
+                                     SpriteClipPackageReport2D& out,
+                                     std::string& error) {
+    if (!asset_format::isCanonicalPath(routeRelative.generic_string(),
+            asset_format::Id::SpriteClipRoutes2D)) {
+        error = "route document must use canonical .sproutes suffix";
+        return false;
+    }
+    fs::path routePath;
+    if (!ordinaryBelow(sourceRoot, routeRelative, routePath)) {
+        error = "route document is missing or linked";
+        return false;
+    }
+    std::vector<std::uint8_t> routeBytes;
+    if (!readBounded(routePath, 256u * 1024u, routeBytes)) {
+        error = "route document exceeds 256 KiB or changed during read";
+        return false;
+    }
+    SpriteClipRouteDocumentData2D route;
+    if (!parseSpriteClipRouteDocument2D(
+            std::string_view(reinterpret_cast<const char*>(routeBytes.data()),
+                             routeBytes.size()), route, &error)) return false;
+    if (route.clipDocument.empty()) {
+        error = "published route document requires version 2 clipDocument";
+        return false;
+    }
+    SpriteClipPackageReport2D clips;
+    if (!inspectSpriteClipPackage2D(sourceRoot, fs::path(route.clipDocument),
+                                    clips, error)) return false;
+    fs::path clipPath;
+    std::vector<std::uint8_t> clipBytes;
+    if (!ordinaryBelow(sourceRoot, fs::path(route.clipDocument), clipPath) ||
+        !readBounded(clipPath, kMaxDocument, clipBytes)) {
+        error = "referenced clip document changed during read";
+        return false;
+    }
+    SpriteClipSet2D set;
+    if (!decodeSpriteClipDocument2D(
+            std::string_view(reinterpret_cast<const char*>(clipBytes.data()),
+                             clipBytes.size()), set, &error)) return false;
+    SpriteClipMap2D checked;
+    if (!checked.configure(set, std::move(route.routes), &error)) return false;
+    SpriteClipPackageReport2D candidate = std::move(clips);
+    candidate.outputPaths.push_back(routeRelative.generic_string());
+    std::sort(candidate.outputPaths.begin(), candidate.outputPaths.end());
     out = std::move(candidate);
     error.clear();
     return true;

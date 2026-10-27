@@ -1,5 +1,6 @@
 #include <AY2D/SpriteClipResource2D.h>
 #include <AY2DEditor/SpriteClipDocument2D.h>
+#include <AY2DEditor/SpriteClipRouteResource2D.h>
 #include <AYResource/ResourceManager.h>
 #include <AYResource/ResourceRegistry.h>
 #include <AYStorage/IPackageReader.h>
@@ -62,6 +63,43 @@ std::string pageDocument(std::string path, std::uint32_t width = 4) {
 } // namespace
 
 TEST_SUITE(SpriteClipResource2DTests)
+
+TEST_CASE(bound_route_resource_validates_bytes_and_clip_identity) {
+    SpriteClipSet2D set;
+    set.pages.push_back({"textures/actor.png", 4, 4});
+    SpriteClipFrame2D frame;
+    frame.width = frame.height = 4;
+    frame.canvasWidth = frame.canvasHeight = 4;
+    frame.durationMs = 100;
+    set.clips.push_back({"idle", true, {frame}});
+    std::string bytes;
+    CHECK(editor::encodeBoundSpriteClipRouteDocument2D(
+        {{"idle", SpriteFacing2D::Any, "idle", false}},
+        set, "actors/hero.spc", bytes));
+    SpriteClipRouteResource2D route;
+    CHECK(route.loadFromBytes(bytes, "actors/hero.sproutes"));
+    CHECK(route.clipDocument() == "actors/hero.spc");
+    SpriteClipMap2D map;
+    std::string error;
+    CHECK(route.configureMap(set, "actors/hero.spc", map, &error));
+    CHECK(map.size() == 1);
+    CHECK_FALSE(route.configureMap(set, "actors/other.spc", map, &error));
+    CHECK(map.size() == 1);
+    CHECK_FALSE(route.loadFromBytes("{", "actors/hero.sproutes"));
+    CHECK(route.clipDocument() == "actors/hero.spc");
+    CHECK(registerSpriteClipRouteResource2D());
+    CHECK(ayt::resource::ResourceRegistry::getTypeFromPath(
+        "actors/hero.sproutes") == "SpriteClipRoutes2D");
+    SpriteClipRouteResourceLoader2D loader;
+    CHECK(loader.canLoad("actors/hero.sproutes"));
+    CHECK_FALSE(loader.canLoad("actors/hero.json"));
+    auto packed = std::dynamic_pointer_cast<SpriteClipRouteResource2D>(
+        loader.loadFromBinary(bytes.data(), bytes.size()));
+    CHECK(packed && packed->configureMap(set, "actors/hero.spc", map));
+    CHECK(loader.loadFromBinary(nullptr, 1) == nullptr);
+    CHECK(route.unload());
+    CHECK_FALSE(route.configureMap(set, "actors/hero.spc", map));
+}
 
 TEST_CASE(loose_and_pak_bytes_preserve_validated_clips_and_page_identity) {
     const auto bytes = document();

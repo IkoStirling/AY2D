@@ -73,4 +73,35 @@ TEST_CASE(invalid_route_document_preserves_existing_map) {
     CHECK(encoded == "unchanged");
 }
 
+TEST_CASE(bound_route_document_preserves_dependency_and_rejects_unsafe_paths) {
+    const auto set = clips();
+    const std::vector<SpriteClipRoute2D> routes{
+        {"idle", SpriteFacing2D::Any, "idle", false}};
+    std::string json;
+    std::string error;
+    CHECK(editor::encodeBoundSpriteClipRouteDocument2D(
+        routes, set, "actors/hero.spc", json, &error));
+    editor::SpriteClipRouteDocumentData2D data;
+    CHECK(editor::parseSpriteClipRouteDocument2D(json, data, &error));
+    CHECK(data.clipDocument == "actors/hero.spc");
+    CHECK(data.routes.size() == 1);
+    SpriteClipMap2D map;
+    CHECK(editor::decodeSpriteClipRouteDocument2D(json, set, map, &error));
+    const auto retained = data.clipDocument;
+    for (const std::string path : {"../hero.spc", "/hero.spc",
+                                   "actors\\hero.spc", "actors//hero.spc",
+                                   "actors/hero.png"}) {
+        std::string invalid = json;
+        invalid.replace(invalid.find("actors/hero.spc"),
+                        std::string("actors/hero.spc").size(), path);
+        CHECK_FALSE(editor::parseSpriteClipRouteDocument2D(
+            invalid, data, &error));
+        CHECK(data.clipDocument == retained);
+    }
+    std::string old = "unchanged";
+    CHECK_FALSE(editor::encodeBoundSpriteClipRouteDocument2D(
+        routes, set, "../hero.spc", old, &error));
+    CHECK(old == "unchanged");
+}
+
 TEST_SUITE_END

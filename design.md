@@ -85,6 +85,14 @@ an effective orthographic visible span and viewport height. A higher-density
 redraw therefore changes units per source pixel without resizing the gameplay
 actor. The near-integer result measures magnification only; subpixel movement,
 rotation and the chosen filter can still prevent pixel-grid alignment.
+Bound route documents use version 2 with an explicit asset-root-relative
+`clipDocument` `.spc` path and canonical `.sproutes` suffix. The codec still
+reads version 1 for local authoring. The optional Resource adapter parses
+version 2 from loose or Pak bytes and validates its clip identity and names
+before replacing a live map. The package inspector fully validates the route,
+its referenced clip document, and every PNG page; publishing checks that all
+members are selected Raw in the same storage/Pak chunk and reinspects frozen
+copies. It does not infer gameplay action names or transition rules.
 The optional Resource adapter decodes a loose or Pak `.spc` document into an
 immutable set plus sorted page paths. The player borrows that set, so owners
 must clear/rebind players before unloading a resource. The package inspector

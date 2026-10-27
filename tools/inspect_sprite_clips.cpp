@@ -50,7 +50,7 @@ bool readBounded(const std::filesystem::path& path, std::uintmax_t maximum,
 
 int main(int argc, char** argv) {
     if (argc != 3 && argc != 4) {
-        std::cerr << "usage: AY2D_SpriteClipInspect <manifest.spc> <asset-root> [routes.json]\n";
+        std::cerr << "usage: AY2D_SpriteClipInspect <manifest.spc> <asset-root> [routes.sproutes]\n";
         return 2;
     }
     std::string source;
@@ -99,6 +99,21 @@ int main(int argc, char** argv) {
         if (!readBounded(argv[3], 256u * 1024u, routeSource)) {
             std::cerr << "cannot read bounded routes\n";
             return 1;
+        }
+        ayt::ay2d::editor::SpriteClipRouteDocumentData2D routeData;
+        if (!ayt::ay2d::editor::parseSpriteClipRouteDocument2D(
+                routeSource, routeData, &error)) {
+            std::cerr << "invalid routes: " << error << '\n';
+            return 1;
+        }
+        if (!routeData.clipDocument.empty()) {
+            const auto manifest = std::filesystem::canonical(argv[1], ec);
+            const auto relative = ec ? std::filesystem::path{} :
+                std::filesystem::relative(manifest, root, ec);
+            if (ec || relative.generic_string() != routeData.clipDocument) {
+                std::cerr << "route document references another clip manifest\n";
+                return 1;
+            }
         }
         ayt::ay2d::SpriteClipMap2D map;
         if (!ayt::ay2d::editor::decodeSpriteClipRouteDocument2D(

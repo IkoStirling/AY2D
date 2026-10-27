@@ -123,6 +123,10 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 可选 `AY2DSpriteClipGpu` 把完整 CPU 页集合分阶段上传为独占 GPU 贴图；
 游戏先重绑视觉 Sprite 的 `residentAlbedoTextureId`，在旧帧退出后释放旧页组。
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。
+动作/朝向路线可使用版本 2 的 `.sproutes` 文档，写明依赖的项目相对 `.spc` 路径。
+`SpriteClipRouteResource2D` 从散文件或 Pak 读入已校验的路线结构，再按目标
+片段集合配置映射；ProjectBuild 同时检查路线、片段和全部 PNG 页的 Raw 闭包。
+旧版路线 JSON 仍可由编辑器 codec 读取，发布路径要求版本 2。
 详细格式和限额见 SDK 的 `2d.animation.sprite-clips`。
 需要左右镜像时，带 `mirrorX` 的姿态与挂点求值会围绕逻辑枢轴同时反射
 四边形中心和挂点 X；仅翻转裁切区域 UV 会使非对称裁切帧的位置偏移。

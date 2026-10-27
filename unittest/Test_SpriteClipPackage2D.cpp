@@ -1,11 +1,13 @@
 #include <AY2DEditor/SpriteClipPackage2D.h>
 #include <AY2DEditor/SpriteClipDocument2D.h>
+#include <AY2DEditor/SpriteClipRouteDocument2D.h>
 #include <AYTest.h>
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 namespace {
@@ -72,6 +74,43 @@ TEST_CASE(complete_png_closure_is_required_and_failures_preserve_report) {
         root, "actors/hero.spc", report, error));
     CHECK(report.outputPaths.size() == 2);
     CHECK(report.decodedRgbaBytes == 64);
+}
+
+TEST_CASE(bound_route_package_checks_clip_and_page_closure) {
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = fs::temp_directory_path() /
+        ("ay-sprite-routes-" + std::to_string(nonce));
+    fs::create_directory(root);
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() { std::error_code ignored; fs::remove_all(root, ignored); }
+    } cleanup{root};
+    write(root / "actors/hero.spc", document());
+    write(root / "textures/actor.png", std::string(
+        reinterpret_cast<const char*>(kPng), sizeof(kPng)));
+    ayt::ay2d::SpriteClipSet2D set;
+    CHECK(ayt::ay2d::editor::decodeSpriteClipDocument2D(document(), set));
+    std::string routes;
+    CHECK(ayt::ay2d::editor::encodeBoundSpriteClipRouteDocument2D(
+        {{"idle", ayt::ay2d::SpriteFacing2D::Any, "idle", false}},
+        set, "actors/hero.spc", routes));
+    write(root / "actors/hero.sproutes", routes);
+    ayt::ay2d::editor::SpriteClipPackageReport2D report;
+    std::string error;
+    CHECK(ayt::ay2d::editor::inspectSpriteClipRoutePackage2D(
+        root, "actors/hero.sproutes", report, error));
+    CHECK(report.outputPaths == std::vector<std::string>({
+        "actors/hero.spc", "actors/hero.sproutes", "textures/actor.png"}));
+    CHECK(report.decodedRgbaBytes == 64);
+    const auto clipField = routes.find("\"clip\": \"idle\"");
+    CHECK(clipField != std::string::npos);
+    if (clipField == std::string::npos) return;
+    routes.replace(clipField, std::string("\"clip\": \"idle\"").size(),
+                   "\"clip\": \"gone\"");
+    write(root / "actors/hero.sproutes", routes);
+    CHECK_FALSE(ayt::ay2d::editor::inspectSpriteClipRoutePackage2D(
+        root, "actors/hero.sproutes", report, error));
+    CHECK(report.outputPaths.size() == 3);
 }
 
 TEST_SUITE_END
