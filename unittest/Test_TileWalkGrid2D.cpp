@@ -127,4 +127,60 @@ TEST_SUITE(TileWalkGrid2DSuite)
             == TileWalkStatus2D::Ok);
     }
 
+    TEST_CASE(FootprintFindsWideDetourAndTemporaryBlocks) {
+        Tilemap map;
+        map.cols = 5; map.rows = 4;
+        map.tileCollisionFlags[7] = CollisionFlags::Solid;
+        TileEditJournal2D journal(map);
+        CHECK(journal.apply(journal.token(), {{{2, 1}, 0, 7}})
+            == TileEditStatus2D::Ok);
+        TileWalkGrid2D grid;
+        CHECK(grid.build(journal) == TileWalkStatus2D::Ok);
+        std::vector<TileCoord> path;
+        CHECK(grid.findPath(journal, {0, 0}, {3, 0}, 20, path)
+            == TileWalkStatus2D::Ok);
+        CHECK(path.size() == 4);
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {3, 0},
+            {2, 2}, {}, 20, path) == TileWalkStatus2D::Ok);
+        CHECK(path.size() == 8);
+        CHECK(path[2].x == 0 && path[2].y == 2);
+        CHECK(path[5].x == 3 && path[5].y == 2);
+        const std::vector<TileCoord> temporary{{1, 2}, {1, 2}};
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {3, 0},
+            {2, 2}, temporary, 20, path) == TileWalkStatus2D::NoPath);
+        CHECK(path.size() == 8);
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {3, 0},
+            {1, 1}, std::vector<TileCoord>{{1, 0}}, 20, path)
+            == TileWalkStatus2D::Ok);
+        CHECK(path.size() == 8);
+        CHECK(path[1].x == 0 && path[1].y == 1);
+    }
+
+    TEST_CASE(FootprintRejectsInvalidInputsAndStaleMap) {
+        Tilemap map;
+        map.cols = map.rows = 3;
+        TileEditJournal2D journal(map);
+        TileWalkGrid2D grid;
+        CHECK(grid.build(journal) == TileWalkStatus2D::Ok);
+        std::vector<TileCoord> path{{99, 99}};
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {1, 1},
+            {0, 1}, {}, 9, path) == TileWalkStatus2D::Invalid);
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {1, 1},
+            {17, 1}, {}, 9, path) == TileWalkStatus2D::Invalid);
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {1, 1},
+            {1, 1}, std::vector<TileCoord>{{3, 0}}, 9, path)
+            == TileWalkStatus2D::Invalid);
+        CHECK(grid.findPathForFootprint(journal, {2, 2}, {1, 1},
+            {2, 2}, {}, 9, path) == TileWalkStatus2D::NoPath);
+        CHECK(path.size() == 1 && path[0].x == 99);
+        CHECK(journal.apply(journal.token(), {{{1, 1}, 0, 1}})
+            == TileEditStatus2D::Ok);
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {1, 1},
+            {2, 1}, {}, 9, path) == TileWalkStatus2D::Stale);
+        CHECK(grid.sync(journal) == TileWalkStatus2D::Ok);
+        CHECK(grid.findPathForFootprint(journal, {0, 0}, {1, 1},
+            {2, 1}, {}, 1, path) == TileWalkStatus2D::BudgetExceeded);
+        CHECK(path.size() == 1 && path[0].x == 99);
+    }
+
 TEST_SUITE_END

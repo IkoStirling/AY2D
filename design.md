@@ -609,9 +609,19 @@ left/up/right/down order. It publishes a complete shortest cell route only on
 success; invalid endpoints, blocked endpoints, exhausted work budget and memory
 failure leave the caller's route unchanged. Per-query parent storage is O(map
 cells), so callers should request paths on demand rather than every frame.
-This cache does not model actor clearance, platformer jumps, moving blockers,
-portals or room-to-room graph traversal. Those belong to higher-level movement
-and navigation policies.
+The base query models one-cell occupancy. Neither query models continuous
+geometry clearance, platformer jumps, obstacle motion over time, portals or
+room-to-room graph traversal. Those belong to higher-level movement and
+navigation policies.
+
+For cell-aligned rectangular actors, `findPathForFootprint` compiles the static
+mask plus at most 4096 query-local obstacle cells into an integral occupancy
+image. Each candidate top-left anchor then checks its entire 1..16 by 1..16
+footprint in O(1); anchors extending beyond the map are blocked. The overlay
+does not change the Tilemap or the cache revision. The same bounded cardinal
+search returns a shortest anchor route. The caller excludes its own occupied
+cells from the overlay and handles moving-obstacle prediction and actual
+collision response. This query allocates O(map cells) additional scratch space.
 
 ## 6. World limits, chunking & streaming
 

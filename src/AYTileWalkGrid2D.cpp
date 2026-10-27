@@ -82,61 +82,122 @@ TileWalkStatus2D TileWalkGrid2D::sync(const TileEditJournal2D& journal) noexcept
     }
 }
 
-TileWalkStatus2D TileWalkGrid2D::findPath(const TileEditJournal2D& journal,
-    TileCoord start, TileCoord goal, std::size_t maxVisited,
-    std::vector<TileCoord>& out) const noexcept {
-    if (_journal != &journal || !maxVisited || maxVisited > kMaxCells)
-        return TileWalkStatus2D::Invalid;
+TileWalkStatus2D TileWalkGrid2D::currentStatus(
+    const TileEditJournal2D& journal) const {
+    if (_journal != &journal) return TileWalkStatus2D::Invalid;
+    const auto changes = journal.changesSince(_token);
+    if (changes.status == TileEditStatus2D::ExternalMutation)
+        return TileWalkStatus2D::ExternalMutation;
+    return changes.status == TileEditStatus2D::Ok && changes.current == _token
+        && journal.cols() == _cols && journal.rows() == _rows
+        ? TileWalkStatus2D::Ok : TileWalkStatus2D::Stale;
+}
+
+TileWalkStatus2D TileWalkGrid2D::route(
+    const std::vector<std::uint8_t>& blocked,
+    std::uint32_t cols, std::uint32_t rows, TileCoord start, TileCoord goal,
+    std::size_t maxVisited, std::vector<TileCoord>& out) {
     const auto inside = [&](TileCoord c) noexcept {
-        return c.x >= 0 && c.y >= 0 && static_cast<std::uint32_t>(c.x) < _cols
-            && static_cast<std::uint32_t>(c.y) < _rows;
+        return c.x >= 0 && c.y >= 0 && static_cast<std::uint32_t>(c.x) < cols
+            && static_cast<std::uint32_t>(c.y) < rows;
     };
     if (!inside(start) || !inside(goal)) return TileWalkStatus2D::Invalid;
     const auto index = [&](TileCoord c) noexcept {
-        return static_cast<std::size_t>(c.y) * _cols + static_cast<std::uint32_t>(c.x);
+        return static_cast<std::size_t>(c.y) * cols + static_cast<std::uint32_t>(c.x);
     };
-    try {
-        const auto changes = journal.changesSince(_token);
-        if (changes.status == TileEditStatus2D::ExternalMutation)
-            return TileWalkStatus2D::ExternalMutation;
-        if (changes.status != TileEditStatus2D::Ok || changes.current != _token
-            || journal.cols() != _cols || journal.rows() != _rows)
-            return TileWalkStatus2D::Stale;
-        const auto first = index(start), last = index(goal);
-        if (_blocked[first] || _blocked[last]) return TileWalkStatus2D::NoPath;
-        std::vector<std::int32_t> parent(_blocked.size(), -1);
-        std::vector<std::uint32_t> queue;
-        queue.reserve(std::min(maxVisited, _blocked.size()));
-        parent[first] = static_cast<std::int32_t>(first);
-        queue.push_back(static_cast<std::uint32_t>(first));
-        std::size_t cursor = 0;
-        while (cursor < queue.size() && cursor < maxVisited) {
-            const auto current = queue[cursor++];
-            if (current == last) {
-                std::vector<TileCoord> route;
-                for (auto i = current;; i = static_cast<std::uint32_t>(parent[i])) {
-                    route.push_back({static_cast<std::int32_t>(i % _cols),
-                        static_cast<std::int32_t>(i / _cols)});
-                    if (i == first) break;
-                }
-                std::reverse(route.begin(), route.end());
-                out.swap(route);
-                return TileWalkStatus2D::Ok;
+    const auto first = index(start), last = index(goal);
+    if (blocked[first] || blocked[last]) return TileWalkStatus2D::NoPath;
+    std::vector<std::int32_t> parent(blocked.size(), -1);
+    std::vector<std::uint32_t> queue;
+    queue.reserve(std::min(maxVisited, blocked.size()));
+    parent[first] = static_cast<std::int32_t>(first);
+    queue.push_back(static_cast<std::uint32_t>(first));
+    std::size_t cursor = 0;
+    while (cursor < queue.size() && cursor < maxVisited) {
+        const auto current = queue[cursor++];
+        if (current == last) {
+            std::vector<TileCoord> result;
+            for (auto i = current;; i = static_cast<std::uint32_t>(parent[i])) {
+                result.push_back({static_cast<std::int32_t>(i % cols),
+                    static_cast<std::int32_t>(i / cols)});
+                if (i == first) break;
             }
-            const auto x = current % _cols, y = current / _cols;
-            const auto visit = [&](std::size_t next) {
-                if (!_blocked[next] && parent[next] < 0) {
-                    parent[next] = static_cast<std::int32_t>(current);
-                    queue.push_back(static_cast<std::uint32_t>(next));
-                }
-            };
-            if (x) visit(current - 1);
-            if (y) visit(current - _cols);
-            if (x + 1 < _cols) visit(current + 1);
-            if (y + 1 < _rows) visit(current + _cols);
+            std::reverse(result.begin(), result.end());
+            out.swap(result);
+            return TileWalkStatus2D::Ok;
         }
-        return queue.size() > maxVisited ? TileWalkStatus2D::BudgetExceeded
-            : TileWalkStatus2D::NoPath;
+        const auto x = current % cols, y = current / cols;
+        const auto visit = [&](std::size_t next) {
+            if (!blocked[next] && parent[next] < 0) {
+                parent[next] = static_cast<std::int32_t>(current);
+                queue.push_back(static_cast<std::uint32_t>(next));
+            }
+        };
+        if (x) visit(current - 1);
+        if (y) visit(current - cols);
+        if (x + 1 < cols) visit(current + 1);
+        if (y + 1 < rows) visit(current + cols);
+    }
+    return queue.size() > maxVisited ? TileWalkStatus2D::BudgetExceeded
+        : TileWalkStatus2D::NoPath;
+}
+
+TileWalkStatus2D TileWalkGrid2D::findPath(const TileEditJournal2D& journal,
+    TileCoord start, TileCoord goal, std::size_t maxVisited,
+    std::vector<TileCoord>& out) const noexcept {
+    if (!maxVisited || maxVisited > kMaxCells) return TileWalkStatus2D::Invalid;
+    try {
+        const auto status = currentStatus(journal);
+        if (status != TileWalkStatus2D::Ok) return status;
+        return route(_blocked, _cols, _rows, start, goal, maxVisited, out);
+    } catch (const std::bad_alloc&) {
+        return TileWalkStatus2D::Capacity;
+    }
+}
+
+TileWalkStatus2D TileWalkGrid2D::findPathForFootprint(
+    const TileEditJournal2D& journal, TileCoord start, TileCoord goal,
+    TileWalkFootprint2D footprint, std::span<const TileCoord> temporaryBlocked,
+    std::size_t maxVisited, std::vector<TileCoord>& out) const noexcept {
+    if (!footprint.width || !footprint.height || footprint.width > 16
+        || footprint.height > 16 || temporaryBlocked.size() > 4096
+        || !maxVisited || maxVisited > kMaxCells)
+        return TileWalkStatus2D::Invalid;
+    if (footprint.width == 1 && footprint.height == 1 && temporaryBlocked.empty())
+        return findPath(journal, start, goal, maxVisited, out);
+    try {
+        const auto status = currentStatus(journal);
+        if (status != TileWalkStatus2D::Ok) return status;
+        std::vector<std::uint8_t> occupied = _blocked;
+        for (const auto cell : temporaryBlocked) {
+            if (cell.x < 0 || cell.y < 0
+                || static_cast<std::uint32_t>(cell.x) >= _cols
+                || static_cast<std::uint32_t>(cell.y) >= _rows)
+                return TileWalkStatus2D::Invalid;
+            occupied[static_cast<std::size_t>(cell.y) * _cols
+                + static_cast<std::uint32_t>(cell.x)] = 1;
+        }
+        const auto stride = static_cast<std::size_t>(_cols) + 1;
+        std::vector<std::uint32_t> prefix(stride * (static_cast<std::size_t>(_rows) + 1));
+        for (std::uint32_t y = 0; y < _rows; ++y) {
+            std::uint32_t row = 0;
+            for (std::uint32_t x = 0; x < _cols; ++x) {
+                row += occupied[static_cast<std::size_t>(y) * _cols + x];
+                prefix[(static_cast<std::size_t>(y) + 1) * stride + x + 1] =
+                    prefix[static_cast<std::size_t>(y) * stride + x + 1] + row;
+            }
+        }
+        std::vector<std::uint8_t> anchorBlocked(_blocked.size(), 1);
+        for (std::uint32_t y = 0; y + footprint.height <= _rows; ++y)
+            for (std::uint32_t x = 0; x + footprint.width <= _cols; ++x) {
+                const auto right = x + footprint.width, bottom = y + footprint.height;
+                const auto total = prefix[static_cast<std::size_t>(bottom) * stride + right]
+                    - prefix[static_cast<std::size_t>(y) * stride + right]
+                    - prefix[static_cast<std::size_t>(bottom) * stride + x]
+                    + prefix[static_cast<std::size_t>(y) * stride + x];
+                anchorBlocked[static_cast<std::size_t>(y) * _cols + x] = total != 0;
+            }
+        return route(anchorBlocked, _cols, _rows, start, goal, maxVisited, out);
     } catch (const std::bad_alloc&) {
         return TileWalkStatus2D::Capacity;
     }
