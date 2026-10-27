@@ -16,6 +16,9 @@
 确定性整数混色、可选冷热着色与固体色，边缘空像素透明。宿主可复用 Renderer
 的动态 RGBA8 纹理逐块上传并摆放到世界格坐标；纹理预算、可见区驻留和
 碰撞/导航刷新仍由宿主控制。空或无效请求不会产生半套图块。
+可选 `AY2DRenderBridge::uploadMixtureChunkImage2D` 将有效图块写入宿主独占的
+Renderer 动态纹理；后续更新保留句柄，旧句柄不兼容时先完整建立替代纹理。
+宿主仍按区块坐标摆放，并管理可见区块的 GPU 驻留。
 `transferMixtureBoundary2D` 在同种类表、同 tick 的两个区域间原子提交最多
 256 条显式气、液、热转移。游戏负责区域连接、源汇、Tilemap 适配、
 持久文件和重复请求收据；旧 `MatterGrid2D` 的格式与行为保持原样。
@@ -37,6 +40,12 @@ token 含瓦片修订、物质 tick 与完整校验和，过期命令拒绝。�
 32×32 脏区块单独返回给表现层。每次暂存整张网格，适合聚合的地形操作。
 
 ## 参数化 2D 角色基础
+
+可选 `AY2DRenderBridge` 将 `evaluateMesh` 结果转换为 Renderer 固定拓扑
+动态网格：`syncPuppetMeshGpuLayer2D` 在拓扑不变时保留句柄，拓扑变化时先建立
+替代网格；`makePuppetMeshDraw2D` 为 SceneOverlay 构造 BakedAtlas UV 与排序数据，
+`activePuppetMeshTexture2D` 返回当前贴图路径。宿主负责材质贴图、层变换、
+DrawItem 生命周期，并在 Renderer 关闭前释放网格。
 
 `ParametricSpriteRig2D` 以有界参数和纹理层为输入，按参数范围两端的位移、旋转、缩放和透明度增量求出各层局部姿态。配置最多 64 个参数、256 层，每层最多 32 个参数绑定；重复名称、无效 UV、非有限数值、无效/循环父层和可能使层缩放坍塌的配置会被拒绝。父层可以位于绘制顺序的任一位置；`layerParentIndex` 返回父层索引或 -1。批量参数更新要么全部生效，要么保持原姿态。宿主按该索引以 `KeepLocal` 建立 Sprite Entity 层级，逐帧将求值结果交给 `presentParametricSpriteLayer2D`。
 

@@ -181,12 +181,18 @@ else()
         "skipping enable_testing/add_subdirectory for Phase 0.")
 endif()
 
+# Optional GPU presentation bridge. The AY2D core remains CPU-only.
+if(TARGET AYRenderer)
+    add_subdirectory(render-bridge)
+endif()
+
 # ----------------------------------------------------------------------------
 # CM-4 (2026-08-11): standalone 2D demo exe (刀 4). Gated on the
 # directory existing so a subtree without demo/ stays buildable —
 # mirrors the unittest gate above. The demo links AY2D + AYRenderer +
-# AYEntity + AYResource + AYGameLoop and is the ONLY consumer allowed
-# to hold AY2D scene data and translate it into AYRenderer DrawItems.
+# AYEntity + AYResource + AYGameLoop. The reusable presentation bridge above
+# may also translate evaluated puppet meshes and mixture chunks into Renderer
+# resources; the direct World2D scene translation remains demo-local.
 # ----------------------------------------------------------------------------
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/demo/CMakeLists.txt")
     add_subdirectory(demo)

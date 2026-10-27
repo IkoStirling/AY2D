@@ -1,5 +1,23 @@
 # AY2D — Design
 
+## Optional 2D Renderer bridge (2026-10-27)
+
+`AY2DRenderBridge` is a separate target linking the CPU AY2D core to
+AYRenderer. It owns no global scene state. `syncPuppetMeshGpuLayer2D`
+evaluates one mesh layer and updates the same dynamic handle while indices
+match. A topology change creates the replacement before releasing the old
+handle; failed evaluation or GPU creation leaves the old state intact. The
+host explicitly releases the mesh before Renderer shutdown and binds the
+active texture to its material. `makePuppetMeshDraw2D` fills a borrowed
+SceneOverlay payload with BakedAtlas UV routing and stable layer ordering;
+the host keeps that payload alive through synchronous render().
+
+`uploadMixtureChunkImage2D` validates rasterized 32x32 chunk metadata and
+updates an exclusive dynamic RGBA8 texture handle. An incompatible existing
+texture is replaced only after a successful complete upload. Region texture
+residency, placement, clipping and render budget remain with the host. These
+helpers do not make the AY2D core depend on Renderer or bgfx.
+
 ## Parametric layered sprite avatar (2026-10-26)
 
 The CPU-only `ParametricSpriteRig2D` owns validated, bounded authored scalar
