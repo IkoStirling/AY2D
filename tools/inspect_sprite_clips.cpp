@@ -1,4 +1,5 @@
 #include <AY2DEditor/SpriteClipDocument2D.h>
+#include <AY2DEditor/SpriteClipRouteDocument2D.h>
 
 #include <array>
 #include <cstdint>
@@ -31,19 +32,32 @@ bool pngDimensions(const std::filesystem::path& path,
     height = bigEndian32(header.data() + 20);
     return width != 0 && height != 0;
 }
+
+bool readBounded(const std::filesystem::path& path, std::uintmax_t maximum,
+                 std::string& out) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size > maximum) return false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    std::string candidate(static_cast<std::size_t>(size), '\0');
+    if (!input.read(candidate.data(), static_cast<std::streamsize>(size)) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) return false;
+    out.swap(candidate);
+    return true;
+}
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::cerr << "usage: AY2D_SpriteClipInspect <manifest.json> <asset-root>\n";
+    if (argc != 3 && argc != 4) {
+        std::cerr << "usage: AY2D_SpriteClipInspect <manifest.spc> <asset-root> [routes.json]\n";
         return 2;
     }
-    std::ifstream input(argv[1], std::ios::binary);
-    if (!input) {
-        std::cerr << "cannot read manifest\n";
+    std::string source;
+    if (!readBounded(argv[1], 8u * 1024u * 1024u, source)) {
+        std::cerr << "cannot read bounded manifest\n";
         return 1;
     }
-    const std::string source(std::istreambuf_iterator<char>{input}, {});
     ayt::ay2d::SpriteClipSet2D set;
     std::string error;
     if (!ayt::ay2d::editor::decodeSpriteClipDocument2D(source, set, &error)) {
@@ -79,7 +93,24 @@ int main(int argc, char** argv) {
     }
     std::size_t frames = 0;
     for (const auto& clip : set.clips) frames += clip.frames.size();
+    std::size_t routes = 0;
+    if (argc == 4) {
+        std::string routeSource;
+        if (!readBounded(argv[3], 256u * 1024u, routeSource)) {
+            std::cerr << "cannot read bounded routes\n";
+            return 1;
+        }
+        ayt::ay2d::SpriteClipMap2D map;
+        if (!ayt::ay2d::editor::decodeSpriteClipRouteDocument2D(
+                routeSource, set, map, &error)) {
+            std::cerr << "invalid routes: " << error << '\n';
+            return 1;
+        }
+        routes = map.size();
+    }
     std::cout << "valid sprite clips: " << set.clips.size() << " clips, "
-              << frames << " frames, " << set.pages.size() << " pages\n";
+              << frames << " frames, " << set.pages.size() << " pages";
+    if (argc == 4) std::cout << ", " << routes << " routes";
+    std::cout << '\n';
     return 0;
 }
