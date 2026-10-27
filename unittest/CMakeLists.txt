@@ -213,6 +213,7 @@ add_executable(${TEST_TARGET}
     Test_SpriteAnimationAuthoring.cpp
     Test_SpriteClip2D.cpp
     Test_SpritePixelScale2D.cpp
+    Test_SpriteDepthSort2D.cpp
     Test_SpriteClipRouteDocument2D.cpp
     Test_SpriteClipResource2D.cpp
     Test_SpriteClipPackage2D.cpp
