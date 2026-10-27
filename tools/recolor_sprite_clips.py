@@ -134,8 +134,8 @@ def create_variant(manifest: Path, asset_root: Path, palette: Path,
         paths.append(logical)
     clip_path = f"{asset_prefix}/{basename}.spc"
     if len(clip_path.encode("utf-8")) > 1024 or any(
-            len(path.encode("utf-8")) > 1024 for path in paths):
-        raise ValueError("Output logical path exceeds 1024 bytes")
+            len(path.encode("utf-8")) > 512 for path in paths):
+        raise ValueError("Output logical path exceeds format bounds")
     route_text = None
     if bound_routes is not None:
         bound_routes["clipDocument"] = clip_path

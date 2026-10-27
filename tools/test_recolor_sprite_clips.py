@@ -104,6 +104,13 @@ class RecolorSpriteClipsTests(unittest.TestCase):
             self.create()
         self.assertFalse(self.output.exists())
 
+    def test_rejects_derived_atlas_path_over_engine_limit(self):
+        long_prefix = "/".join(["a" * 64] * 8)
+        with self.assertRaisesRegex(ValueError, "format bounds"):
+            create_variant(self.manifest, self.assets, self.palette,
+                           self.output, long_prefix, "actor")
+        self.assertFalse(self.output.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
