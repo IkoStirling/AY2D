@@ -133,6 +133,14 @@ bottom relative to the authored pivot. It reports empty frames, consecutive
 identical visual frames, timing and missing sockets per clip. These are review
 signals rather than automatic failures: intentional jumps and poses can move
 their visible bottom independently of the stable actor anchor.
+The density planner reuses the same bounded loose bundle inspection and
+simulates the importer's shelf packing with uniformly scaled trimmed frame
+dimensions and fixed two-pixel gutters. It reports cropped page dimensions,
+RGBA8 base-level bytes and, when camera/viewport sizes are supplied, projected
+source-art texel footprint at a fixed actor world height. The 1x scenario can
+be compared against the actual page dimensions as a model check. Higher-scale
+results are estimates: new silhouettes, compression, mip chains and live GPU
+retirement can change real memory use.
 
 ## Published puppet GPU texture handoff (2026-10-27)
 
