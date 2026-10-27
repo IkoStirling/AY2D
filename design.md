@@ -623,6 +623,16 @@ search returns a shortest anchor route. The caller excludes its own occupied
 cells from the overlay and handles moving-obstacle prediction and actual
 collision response. This query allocates O(map cells) additional scratch space.
 
+`TileWalkPlan2D` is a bounded route receipt with journal generation/revision
+and footprint. `planPathForFootprint` emits at most 4096 anchors. Once the
+grid is synchronized, `validateRemainingPath` checks all anchors from the
+current waypoint against current static and supplied transient blockers.
+It accepts a newer revision when those cells remain clear, avoiding a full
+replan for unrelated edits; it rejects a new generation outright. Validation
+only preserves passability and cardinal continuity, not optimality. It does
+not move an actor or predict future obstacle changes. Output token and plan
+stay unchanged on any failure.
+
 ## 6. World limits, chunking & streaming
 
 ### 6.1 Two map sizes

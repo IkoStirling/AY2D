@@ -203,4 +203,70 @@ TileWalkStatus2D TileWalkGrid2D::findPathForFootprint(
     }
 }
 
+TileWalkStatus2D TileWalkGrid2D::planPathForFootprint(
+    const TileEditJournal2D& journal, TileCoord start, TileCoord goal,
+    TileWalkFootprint2D footprint, std::span<const TileCoord> temporaryBlocked,
+    std::size_t maxVisited, TileWalkPlan2D& out) const noexcept {
+    std::vector<TileCoord> candidate;
+    const auto status = findPathForFootprint(journal, start, goal, footprint,
+        temporaryBlocked, maxVisited, candidate);
+    if (status != TileWalkStatus2D::Ok) return status;
+    if (candidate.size() > kMaxPlanCells) return TileWalkStatus2D::Capacity;
+    out.cells.swap(candidate);
+    out.token = _token;
+    out.footprint = footprint;
+    return TileWalkStatus2D::Ok;
+}
+
+TileWalkStatus2D TileWalkGrid2D::validateRemainingPath(
+    const TileEditJournal2D& journal, const TileWalkPlan2D& plan,
+    std::size_t fromWaypoint, std::span<const TileCoord> temporaryBlocked,
+    TileEditToken2D& validatedToken) const noexcept {
+    if (plan.cells.empty() || plan.cells.size() > kMaxPlanCells
+        || fromWaypoint >= plan.cells.size() || !plan.footprint.width
+        || !plan.footprint.height || plan.footprint.width > 16
+        || plan.footprint.height > 16 || temporaryBlocked.size() > 4096)
+        return TileWalkStatus2D::Invalid;
+    try {
+        const auto status = currentStatus(journal);
+        if (status != TileWalkStatus2D::Ok) return status;
+        if (plan.token.generation != _token.generation
+            || plan.token.revision > _token.revision)
+            return TileWalkStatus2D::Stale;
+        std::vector<std::uint8_t> occupied = _blocked;
+        for (const auto cell : temporaryBlocked) {
+            if (cell.x < 0 || cell.y < 0
+                || static_cast<std::uint32_t>(cell.x) >= _cols
+                || static_cast<std::uint32_t>(cell.y) >= _rows)
+                return TileWalkStatus2D::Invalid;
+            occupied[static_cast<std::size_t>(cell.y) * _cols
+                + static_cast<std::uint32_t>(cell.x)] = 1;
+        }
+        for (std::size_t i = fromWaypoint; i < plan.cells.size(); ++i) {
+            const auto cell = plan.cells[i];
+            if (cell.x < 0 || cell.y < 0
+                || static_cast<std::uint64_t>(cell.x) + plan.footprint.width > _cols
+                || static_cast<std::uint64_t>(cell.y) + plan.footprint.height > _rows)
+                return TileWalkStatus2D::Invalid;
+            if (i > fromWaypoint) {
+                const auto dx = static_cast<std::int64_t>(cell.x) - plan.cells[i - 1].x;
+                const auto dy = static_cast<std::int64_t>(cell.y) - plan.cells[i - 1].y;
+                if (!((dx == 1 || dx == -1) && dy == 0)
+                    && !((dy == 1 || dy == -1) && dx == 0))
+                    return TileWalkStatus2D::Invalid;
+            }
+            for (std::uint32_t y = static_cast<std::uint32_t>(cell.y);
+                 y < static_cast<std::uint32_t>(cell.y) + plan.footprint.height; ++y)
+                for (std::uint32_t x = static_cast<std::uint32_t>(cell.x);
+                     x < static_cast<std::uint32_t>(cell.x) + plan.footprint.width; ++x)
+                    if (occupied[static_cast<std::size_t>(y) * _cols + x])
+                        return TileWalkStatus2D::NoPath;
+        }
+        validatedToken = _token;
+        return TileWalkStatus2D::Ok;
+    } catch (const std::bad_alloc&) {
+        return TileWalkStatus2D::Capacity;
+    }
+}
+
 } // namespace ayt::ay2d

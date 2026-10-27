@@ -20,6 +20,15 @@ struct TileWalkFootprint2D {
     std::uint8_t height = 1;
 };
 
+/// A reusable, versioned route. It records passability at planning time;
+/// validation may accept a later tile revision when the remaining cells stay
+/// clear. The game still owns movement and decides when to seek a better route.
+struct TileWalkPlan2D {
+    TileEditToken2D token{};
+    TileWalkFootprint2D footprint{};
+    std::vector<TileCoord> cells;
+};
+
 /// Bounded four-neighbor, unit-cost navigation over one exclusively edited
 /// Tilemap. This is a cell route, not a character controller or jump planner.
 /// The journal and its Tilemap must outlive this cache. Rebuild explicitly
@@ -27,6 +36,7 @@ struct TileWalkFootprint2D {
 class TileWalkGrid2D {
 public:
     static constexpr std::size_t kMaxCells = 1024u * 1024u;
+    static constexpr std::size_t kMaxPlanCells = 4096;
 
     /// Replace the cached mask atomically. Empty/None are never blockers;
     /// choose game-specific flags such as Solid or Solid|Hazard explicitly.
@@ -54,6 +64,22 @@ public:
         const TileEditJournal2D& journal, TileCoord start, TileCoord goal,
         TileWalkFootprint2D footprint, std::span<const TileCoord> temporaryBlocked,
         std::size_t maxVisited, std::vector<TileCoord>& out) const noexcept;
+
+    /// Create a bounded route receipt without changing out on failure. A
+    /// successful plan has at most 4096 anchors and records this grid token.
+    [[nodiscard]] TileWalkStatus2D planPathForFootprint(
+        const TileEditJournal2D& journal, TileCoord start, TileCoord goal,
+        TileWalkFootprint2D footprint, std::span<const TileCoord> temporaryBlocked,
+        std::size_t maxVisited, TileWalkPlan2D& out) const noexcept;
+
+    /// After sync, recheck a saved route from its current waypoint onward.
+    /// A later revision may remain valid, but a new generation is stale.
+    /// Temporary blockers are supplied afresh; they are never persisted.
+    /// Ok updates validatedToken; every failure preserves it and the plan.
+    [[nodiscard]] TileWalkStatus2D validateRemainingPath(
+        const TileEditJournal2D& journal, const TileWalkPlan2D& plan,
+        std::size_t fromWaypoint, std::span<const TileCoord> temporaryBlocked,
+        TileEditToken2D& validatedToken) const noexcept;
 
     [[nodiscard]] TileEditToken2D token() const noexcept { return _token; }
     [[nodiscard]] std::uint32_t cols() const noexcept { return _cols; }

@@ -183,4 +183,61 @@ TEST_SUITE(TileWalkGrid2DSuite)
         CHECK(path.size() == 1 && path[0].x == 99);
     }
 
+    TEST_CASE(PlanReusesUnaffectedRouteAndRejectsChangedRemainder) {
+        Tilemap map;
+        map.cols = 4; map.rows = 3;
+        map.tileCollisionFlags[7] = CollisionFlags::Solid;
+        TileEditJournal2D journal(map);
+        TileWalkGrid2D grid;
+        CHECK(grid.build(journal) == TileWalkStatus2D::Ok);
+        TileWalkPlan2D plan;
+        CHECK(grid.planPathForFootprint(journal, {0, 0}, {3, 0},
+            {1, 1}, {}, 12, plan) == TileWalkStatus2D::Ok);
+        CHECK(plan.cells.size() == 4 && plan.token == grid.token());
+        TileEditToken2D validated{77, 77};
+        CHECK(journal.apply(journal.token(), {{{0, 2}, 0, 7}})
+            == TileEditStatus2D::Ok);
+        CHECK(grid.validateRemainingPath(journal, plan, 1, {}, validated)
+            == TileWalkStatus2D::Stale);
+        CHECK(validated.generation == 77);
+        CHECK(grid.sync(journal) == TileWalkStatus2D::Ok);
+        CHECK(grid.validateRemainingPath(journal, plan, 1, {}, validated)
+            == TileWalkStatus2D::Ok);
+        CHECK(validated == grid.token() && validated != plan.token);
+        CHECK(grid.validateRemainingPath(journal, plan, 1,
+            std::vector<TileCoord>{{2, 0}}, validated)
+            == TileWalkStatus2D::NoPath);
+        CHECK(validated == grid.token());
+        CHECK(journal.apply(journal.token(), {{{2, 0}, 0, 7}})
+            == TileEditStatus2D::Ok);
+        CHECK(grid.sync(journal) == TileWalkStatus2D::Ok);
+        CHECK(grid.validateRemainingPath(journal, plan, 1, {}, validated)
+            == TileWalkStatus2D::NoPath);
+        CHECK(grid.validateRemainingPath(journal, plan, 3, {}, validated)
+            == TileWalkStatus2D::Ok); // Already passed the changed cell.
+        CHECK(journal.resetBaseline());
+        CHECK(grid.sync(journal) == TileWalkStatus2D::Ok);
+        CHECK(grid.validateRemainingPath(journal, plan, 3, {}, validated)
+            == TileWalkStatus2D::Stale);
+    }
+
+    TEST_CASE(PlanCapacityAndMalformedRoutePreserveReceipt) {
+        Tilemap map;
+        map.cols = 4097; map.rows = 1;
+        TileEditJournal2D journal(map);
+        TileWalkGrid2D grid;
+        CHECK(grid.build(journal) == TileWalkStatus2D::Ok);
+        TileWalkPlan2D plan;
+        plan.cells.push_back({9, 0});
+        CHECK(grid.planPathForFootprint(journal, {0, 0}, {4096, 0},
+            {1, 1}, {}, 4097, plan) == TileWalkStatus2D::Capacity);
+        CHECK(plan.cells.size() == 1 && plan.cells[0].x == 9);
+        plan.token = grid.token();
+        plan.cells.push_back({12, 0});
+        TileEditToken2D validated{88, 88};
+        CHECK(grid.validateRemainingPath(journal, plan, 0, {}, validated)
+            == TileWalkStatus2D::Invalid);
+        CHECK(validated.generation == 88);
+    }
+
 TEST_SUITE_END
