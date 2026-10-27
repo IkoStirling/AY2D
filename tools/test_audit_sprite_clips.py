@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from audit_sprite_clips import audit
+from audit_sprite_clips import audit, compare_visible_frames
 
 
 class SpriteClipAuditTests(unittest.TestCase):
@@ -43,6 +43,28 @@ class SpriteClipAuditTests(unittest.TestCase):
             self.assertEqual(clip["frames"][1]["missingSockets"], ["hand"])
             self.assertEqual(clip["frames"][0]["visibleBounds"], [0, 1, 1, 2])
             self.assertEqual(clip["frames"][2]["visibleBounds"], [0, 0, 1, 1])
+            self.assertEqual(clip["adjacentVisibleChanges"][0]["changedVisiblePixels"], 0)
+            self.assertEqual(clip["adjacentVisibleChanges"][1]["changedVisiblePixels"], 2)
+            self.assertEqual(clip["loopSeamVisibleChange"]["unionVisiblePixels"], 2)
+
+    def test_visible_change_uses_pivot_and_ignores_transparent_rgb(self):
+        first = Image.new("RGBA", (2, 1), (0, 255, 0, 0))
+        first.putpixel((1, 0), (255, 0, 0, 255))
+        second = Image.new("RGBA", (1, 1), (255, 0, 0, 255))
+        first_frame = {"trim": [0, 0], "pivot": [1, 0]}
+        second_frame = {"trim": [2, 0], "pivot": [2, 0]}
+        result = compare_visible_frames((first, first_frame),
+                                        (second, second_frame))
+        self.assertEqual(result["changedFraction"], 0.0)
+        self.assertEqual(result["unionVisiblePixels"], 1)
+
+    def test_large_pivot_gap_does_not_allocate_comparison_canvas(self):
+        patch = Image.new("RGBA", (1, 1), (255, 255, 255, 255))
+        first = {"trim": [0, 0], "pivot": [0, 0]}
+        distant = {"trim": [20000000, 0], "pivot": [0, 0]}
+        result = compare_visible_frames((patch, first), (patch, distant))
+        self.assertEqual(result, {"measured": False,
+                                  "reason": "comparisonCanvasTooLarge"})
 
 
 if __name__ == "__main__":
