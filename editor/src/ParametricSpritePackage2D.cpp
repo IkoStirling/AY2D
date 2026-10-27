@@ -124,6 +124,81 @@ bool validateTexture(const fs::path& relative,
     decodedBytes=std::size_t(width)*std::size_t(height)*4u;
     return true;
 }
+
+bool preparePackage(const fs::path& sourceRoot,
+                    const fs::path& documentRelative,
+                    std::vector<File>& files,
+                    ParametricSpritePackageReport2D& candidate,
+                    std::string& error) {
+    std::error_code ec;
+    const auto rootStatus=fs::symlink_status(sourceRoot,ec);
+    if (ec || !fs::is_directory(rootStatus) || fs::is_symlink(rootStatus))
+        throw std::runtime_error("source root must be an ordinary directory");
+    fs::path documentPath;
+    if (!ordinaryBelow(sourceRoot,documentRelative,documentPath,error)) return false;
+    std::vector<std::uint8_t> documentBytes;
+    if (!readBounded(documentPath,kMaximumDocumentBytes,documentBytes,error)) return false;
+    ParametricSpriteRig2D rig;
+    if (!loadParametricSpriteDocument2D(
+            std::string(documentBytes.begin(),documentBytes.end()),rig,error)) return false;
+    std::string canonical;
+    if (!saveParametricSpriteDocument2D(rig,canonical,error)) return false;
+    std::set<std::string> textures;
+    for (std::size_t i=0;i<rig.layerCount();++i) {
+        const auto& layer=rig.layer(i);
+        textures.insert(layer.texturePath);
+        for (const auto& variant:layer.variants)
+            textures.insert(variant.texturePath);
+    }
+    files.clear();
+    files.reserve(textures.size()+1);
+    files.push_back({documentRelative,
+        std::vector<std::uint8_t>(canonical.begin(),canonical.end())});
+    std::size_t total=files.front().bytes.size();
+    candidate={};
+    for (const auto& texture:textures) {
+        const fs::path relative(texture);
+        if (relative==documentRelative)
+            throw std::runtime_error("texture conflicts with document path");
+        fs::path source;
+        if (!ordinaryBelow(sourceRoot,relative,source,error)) return false;
+        File file{relative,{}};
+        if (!readBounded(source,kMaximumTextureBytes,file.bytes,error)) return false;
+        if (file.bytes.empty() || file.bytes.size()>kMaximumTotalBytes-total)
+            throw std::runtime_error("texture empty or package exceeds 64 MiB");
+        std::size_t decodedBytes=0;
+        if (!validateTexture(relative,file.bytes,decodedBytes,error)) return false;
+        if (decodedBytes>kMaximumDecodedTotalBytes-candidate.decodedRgbaBytes)
+            throw std::runtime_error("decoded puppet textures exceed 128 MiB");
+        candidate.decodedRgbaBytes+=decodedBytes;
+        total+=file.bytes.size();
+        candidate.outputPaths.push_back(relative.generic_string());
+        files.push_back(std::move(file));
+    }
+    candidate.outputPaths.push_back(documentRelative.generic_string());
+    std::sort(candidate.outputPaths.begin(),candidate.outputPaths.end());
+    candidate.textureCount=textures.size();
+    candidate.totalBytes=total;
+    return true;
+}
+}
+
+bool inspectParametricSpritePackage2D(const fs::path& sourceRoot,
+                                     const fs::path& documentRelative,
+                                     ParametricSpritePackageReport2D& report,
+                                     std::string& error) {
+    try {
+        std::vector<File> files;
+        ParametricSpritePackageReport2D candidate;
+        if (!preparePackage(sourceRoot,documentRelative,files,candidate,error))
+            return false;
+        report=std::move(candidate);
+        error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        error=exception.what();
+        return false;
+    }
 }
 
 bool packageParametricSprite2D(const fs::path& sourceRoot,
@@ -148,54 +223,10 @@ bool packageParametricSprite2D(const fs::path& sourceRoot,
         temporary+=".tmp";
         if (!absent(temporary))
             throw std::runtime_error("temporary output directory already exists");
-        fs::path documentPath;
-        if (!ordinaryBelow(sourceRoot,documentRelative,documentPath,error))
-            return false;
-        std::vector<std::uint8_t> documentBytes;
-        if (!readBounded(documentPath,kMaximumDocumentBytes,documentBytes,error))
-            return false;
-        ParametricSpriteRig2D rig;
-        if (!loadParametricSpriteDocument2D(
-                std::string(documentBytes.begin(),documentBytes.end()),rig,error))
-            return false;
-        std::string canonical;
-        if (!saveParametricSpriteDocument2D(rig,canonical,error)) return false;
-        std::set<std::string> textures;
-        for (std::size_t i=0;i<rig.layerCount();++i) {
-            const auto& layer=rig.layer(i);
-            textures.insert(layer.texturePath);
-            for (const auto& variant:layer.variants)
-                textures.insert(variant.texturePath);
-        }
         std::vector<File> files;
-        files.reserve(textures.size()+1);
-        files.push_back({documentRelative,
-            std::vector<std::uint8_t>(canonical.begin(),canonical.end())});
-        std::size_t total=files.front().bytes.size();
         ParametricSpritePackageReport2D candidate;
-        for (const auto& texture:textures) {
-            const fs::path relative(texture);
-            if (relative==documentRelative)
-                throw std::runtime_error("texture conflicts with document path");
-            fs::path source;
-            if (!ordinaryBelow(sourceRoot,relative,source,error)) return false;
-            File file{relative,{}};
-            if (!readBounded(source,kMaximumTextureBytes,file.bytes,error)) return false;
-            if (file.bytes.empty() || file.bytes.size()>kMaximumTotalBytes-total)
-                throw std::runtime_error("texture empty or package exceeds 64 MiB");
-            std::size_t decodedBytes=0;
-            if (!validateTexture(relative,file.bytes,decodedBytes,error)) return false;
-            if (decodedBytes>kMaximumDecodedTotalBytes-candidate.decodedRgbaBytes)
-                throw std::runtime_error("decoded puppet textures exceed 128 MiB");
-            candidate.decodedRgbaBytes+=decodedBytes;
-            total+=file.bytes.size();
-            candidate.outputPaths.push_back(relative.generic_string());
-            files.push_back(std::move(file));
-        }
-        candidate.outputPaths.push_back(documentRelative.generic_string());
-        std::sort(candidate.outputPaths.begin(),candidate.outputPaths.end());
-        candidate.textureCount=textures.size();
-        candidate.totalBytes=total;
+        if (!preparePackage(sourceRoot,documentRelative,files,candidate,error))
+            return false;
         if (!fs::create_directory(temporary))
             throw std::runtime_error("temporary output directory appeared");
         createdTemporary=true;

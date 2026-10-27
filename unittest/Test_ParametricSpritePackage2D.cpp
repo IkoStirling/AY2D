@@ -68,22 +68,28 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
     const auto source=tree.root/"source";
     const auto output=tree.root/"package";
     fs::create_directory(source);
-    write(source/"avatars/face.json",document());
+    write(source/"avatars/face.aypuppet.json",document());
     write(source/"textures/base.png",png());
     write(source/"textures/blink.png",png());
     editor::ParametricSpritePackageReport2D report;
     std::string error;
-    CHECK(editor::packageParametricSprite2D(source,"avatars/face.json",
-                                            output,report,error));
-    CHECK(error.empty());
-    CHECK_INT_EQ(report.textureCount,2);
+    CHECK(editor::inspectParametricSpritePackage2D(source,
+        "avatars/face.aypuppet.json", report, error));
+    CHECK_FALSE(fs::exists(output));
     CHECK_INT_EQ(report.outputPaths.size(),3);
-    CHECK_INT_EQ(report.decodedRgbaBytes,128);
+    CHECK(report.outputPaths[0]=="avatars/face.aypuppet.json");
+    editor::ParametricSpritePackageReport2D packaged;
+    CHECK(editor::packageParametricSprite2D(source,"avatars/face.aypuppet.json",
+                                            output,packaged,error));
+    CHECK(error.empty());
+    CHECK_INT_EQ(packaged.textureCount,2);
+    CHECK(packaged.outputPaths==report.outputPaths);
+    CHECK_INT_EQ(packaged.decodedRgbaBytes,128);
     CHECK(read(output/"textures/base.png")==png());
     CHECK(read(output/"textures/blink.png")==png());
     ParametricSpriteRig2D restored;
     CHECK(editor::loadParametricSpriteDocument2D(
-        read(output/"avatars/face.json"),restored,error));
+        read(output/"avatars/face.aypuppet.json"),restored,error));
     CHECK_INT_EQ(restored.layer(0).variants.size(),1);
     CHECK_INT_EQ(restored.layerCount(),2);
     CHECK_INT_EQ(restored.presetCount(),1);
@@ -100,6 +106,9 @@ TEST_CASE(missing_texture_or_existing_output_never_publishes_partial_package) {
     editor::ParametricSpritePackageReport2D report;
     report.textureCount=99;
     std::string error;
+    CHECK_FALSE(editor::inspectParametricSpritePackage2D(
+        source,"face.json",report,error));
+    CHECK_INT_EQ(report.textureCount,99);
     CHECK_FALSE(editor::packageParametricSprite2D(source,"face.json",
                                                   output,report,error));
     CHECK_FALSE(fs::exists(output));

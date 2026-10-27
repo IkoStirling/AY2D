@@ -70,6 +70,11 @@ absent output directory through a temporary sibling. Failure before rename
 leaves the output and report unchanged. The source and destination must remain
 quiescent; this is a relocatable tree, not a Pak format, import registry or
 GPU-ready texture import or conversion.
+`inspectParametricSpritePackage2D` shares the same parse, path and full image
+decode checks without writing an output tree. Its sorted project-relative
+closure includes the source document and all deduplicated textures; this is
+read-only validation, not a durable content identity if files later change.
+The canonical project authoring suffix is `.aypuppet.json`.
 The `AY2D_PuppetPack` console target exposes the same validated directory
 publication boundary to content authors without requiring an editor Host.
 

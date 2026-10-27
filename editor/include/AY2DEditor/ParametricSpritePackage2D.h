@@ -14,6 +14,14 @@ struct ParametricSpritePackageReport2D {
     std::vector<std::string> outputPaths;
 };
 
+/// Validate one authored document and all referenced textures without writing.
+/// outputPaths is a sorted, deduplicated project-relative closure including the
+/// document. Source files must remain quiescent until publication.
+[[nodiscard]] bool inspectParametricSpritePackage2D(
+    const std::filesystem::path& sourceRoot,
+    const std::filesystem::path& documentRelative,
+    ParametricSpritePackageReport2D& report, std::string& error);
+
 /// Validate one author JSON and fully decode every referenced base/variant
 /// loose texture within per-image and aggregate RGBA8 budgets, then
 /// publish a relocatable directory with canonical JSON and the same relative
