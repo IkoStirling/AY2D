@@ -65,6 +65,43 @@ TEST_CASE(validated_trimmed_frame_keeps_one_logical_anchor) {
     CHECK_FLOAT_EQ(y, 5.0f, 1e-6f);
 }
 
+TEST_CASE(art_variants_keep_timeline_and_named_sockets_while_geometry_changes) {
+    const auto original = fixture();
+    auto variant = original;
+    variant.pages[0] = {"skins/blue.png", 64, 64};
+    for (auto& frame : variant.clips[0].frames) {
+        frame.x *= 2; frame.y *= 2;
+        frame.width *= 2; frame.height *= 2;
+        frame.canvasWidth *= 2; frame.canvasHeight *= 2;
+        frame.trimX *= 2; frame.trimY *= 2;
+        frame.pivotX *= 2; frame.pivotY *= 2;
+        frame.sockets[0].x *= 2; frame.sockets[0].y *= 2;
+    }
+    std::string error;
+    CHECK(ayt::ay2d::spriteClipArtSwapCompatible2D(original, variant, &error));
+    CHECK(error.empty());
+    SpriteClipPlayer2D player;
+    CHECK(player.select(original, "walk/south"));
+    CHECK(player.advanceUs(150000).sample.frame == 1);
+    SpriteClipPlaybackSnapshot2D snapshot;
+    CHECK(player.snapshot(snapshot));
+    CHECK(player.restore(variant, snapshot));
+    CHECK(player.sample().frame == 1);
+    CHECK(player.elapsedUs() == 150000);
+
+    variant.clips[0].frames[1].durationMs++;
+    CHECK_FALSE(ayt::ay2d::spriteClipArtSwapCompatible2D(original, variant, &error));
+    CHECK(error.find("timing") != std::string::npos);
+    variant.clips[0].frames[1].durationMs--;
+    variant.clips[0].frames[0].sockets[0].name = "weapon";
+    CHECK_FALSE(ayt::ay2d::spriteClipArtSwapCompatible2D(original, variant, &error));
+    CHECK(error.find("socket") != std::string::npos);
+    variant.clips[0].frames[0].sockets[0].name = "hand";
+    variant.clips[0].name = "run/south";
+    CHECK_FALSE(ayt::ay2d::spriteClipArtSwapCompatible2D(original, variant, &error));
+    CHECK(error.find("missing clip") != std::string::npos);
+}
+
 TEST_CASE(mirroring_uses_logical_pivot_for_quad_and_sockets) {
     auto set = fixture();
     auto& frame = set.clips[0].frames[1];

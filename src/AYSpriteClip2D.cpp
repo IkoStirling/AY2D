@@ -139,6 +139,46 @@ const SpriteClip2D* SpriteClipSet2D::find(std::string_view name) const noexcept 
     return nullptr;
 }
 
+bool spriteClipArtSwapCompatible2D(const SpriteClipSet2D& source,
+                                   const SpriteClipSet2D& target,
+                                   std::string* error) {
+    std::string detail;
+    const auto reject = [&](std::string reason) {
+        if (error) *error = std::move(reason);
+        return false;
+    };
+    if (!source.validate(&detail)) return reject("source clip set: " + detail);
+    if (!target.validate(&detail)) return reject("target clip set: " + detail);
+    if (source.clips.size() != target.clips.size())
+        return reject("clip set names differ");
+    for (const auto& original : source.clips) {
+        const auto* replacement = target.find(original.name);
+        if (!replacement) return reject("missing clip: " + original.name);
+        if (original.loop != replacement->loop ||
+            original.frames.size() != replacement->frames.size())
+            return reject("clip timeline differs: " + original.name);
+        for (std::size_t index = 0; index < original.frames.size(); ++index) {
+            const auto& before = original.frames[index];
+            const auto& after = replacement->frames[index];
+            if (before.durationMs != after.durationMs ||
+                before.cues != after.cues)
+                return reject("frame timing or cues differ: " + original.name);
+            if (before.sockets.size() != after.sockets.size())
+                return reject("frame socket names differ: " + original.name);
+            for (const auto& socket : before.sockets) {
+                const auto found = std::find_if(after.sockets.begin(),
+                    after.sockets.end(), [&](const SpriteClipSocket2D& other) {
+                        return other.name == socket.name;
+                    });
+                if (found == after.sockets.end())
+                    return reject("frame socket names differ: " + original.name);
+            }
+        }
+    }
+    if (error) error->clear();
+    return true;
+}
+
 bool spriteClipPose2D(const SpriteClipSet2D& set,
                       const SpriteClipFrame2D& frame,
                       float unitsPerPixel, SpriteClipPose2D& out) noexcept {

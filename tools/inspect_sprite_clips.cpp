@@ -8,6 +8,7 @@
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <string_view>
 
 namespace {
 std::uint32_t bigEndian32(const unsigned char* bytes) {
@@ -49,8 +50,12 @@ bool readBounded(const std::filesystem::path& path, std::uintmax_t maximum,
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3 && argc != 4) {
-        std::cerr << "usage: AY2D_SpriteClipInspect <manifest.spc> <asset-root> [routes.sproutes]\n";
+    const bool hasRoutes = argc == 4 || argc == 6;
+    const bool compareArt = argc == 5 || argc == 6;
+    if ((argc != 3 && argc != 4 && argc != 5 && argc != 6) ||
+        (compareArt && std::string_view(argv[hasRoutes ? 4 : 3]) !=
+            "--art-swap-with")) {
+        std::cerr << "usage: AY2D_SpriteClipInspect <manifest.spc> <asset-root> [routes.sproutes] [--art-swap-with <other.spc>]\n";
         return 2;
     }
     std::string source;
@@ -94,7 +99,7 @@ int main(int argc, char** argv) {
     std::size_t frames = 0;
     for (const auto& clip : set.clips) frames += clip.frames.size();
     std::size_t routes = 0;
-    if (argc == 4) {
+    if (hasRoutes) {
         std::string routeSource;
         if (!readBounded(argv[3], 256u * 1024u, routeSource)) {
             std::cerr << "cannot read bounded routes\n";
@@ -123,9 +128,25 @@ int main(int argc, char** argv) {
         }
         routes = map.size();
     }
+    if (compareArt) {
+        std::string otherSource;
+        if (!readBounded(argv[hasRoutes ? 5 : 4],
+                         8u * 1024u * 1024u, otherSource)) {
+            std::cerr << "cannot read bounded art-swap manifest\n";
+            return 1;
+        }
+        ayt::ay2d::SpriteClipSet2D other;
+        if (!ayt::ay2d::editor::decodeSpriteClipDocument2D(
+                otherSource, other, &error) ||
+            !ayt::ay2d::spriteClipArtSwapCompatible2D(set, other, &error)) {
+            std::cerr << "art-swap incompatible: " << error << '\n';
+            return 1;
+        }
+    }
     std::cout << "valid sprite clips: " << set.clips.size() << " clips, "
               << frames << " frames, " << set.pages.size() << " pages";
-    if (argc == 4) std::cout << ", " << routes << " routes";
+    if (hasRoutes) std::cout << ", " << routes << " routes";
+    if (compareArt) std::cout << ", art-swap compatible";
     std::cout << '\n';
     return 0;
 }

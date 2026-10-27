@@ -58,6 +58,15 @@ struct SpriteClipSet2D {
     [[nodiscard]] const SpriteClip2D* find(std::string_view name) const noexcept;
 };
 
+/// Verify two complete clip sets can switch artwork without changing their
+/// action timeline or named attachment contract. Clip order, atlas layout,
+/// frame rectangles, canvas size, pivots and socket positions may differ.
+/// Names, loop modes, per-frame timing/cues and per-frame socket names must
+/// match. This is an authoring/loading check; it does not exchange GPU pages.
+[[nodiscard]] bool spriteClipArtSwapCompatible2D(
+    const SpriteClipSet2D& source, const SpriteClipSet2D& target,
+    std::string* error = nullptr);
+
 struct SpriteClipPose2D {
     std::string_view texturePath;
     float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
