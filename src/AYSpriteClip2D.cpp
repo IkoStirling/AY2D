@@ -117,6 +117,13 @@ const SpriteClip2D* SpriteClipSet2D::find(std::string_view name) const noexcept 
 bool spriteClipPose2D(const SpriteClipSet2D& set,
                       const SpriteClipFrame2D& frame,
                       float unitsPerPixel, SpriteClipPose2D& out) noexcept {
+    return spriteClipPose2D(set, frame, unitsPerPixel, false, out);
+}
+
+bool spriteClipPose2D(const SpriteClipSet2D& set,
+                      const SpriteClipFrame2D& frame,
+                      float unitsPerPixel, bool mirrorX,
+                      SpriteClipPose2D& out) noexcept {
     if (!std::isfinite(unitsPerPixel) || unitsPerPixel <= 0 ||
         frame.page >= set.pages.size()) return false;
     const auto& page = set.pages[frame.page];
@@ -135,6 +142,7 @@ bool spriteClipPose2D(const SpriteClipSet2D& set,
     candidate.v1 = static_cast<float>(frame.y + frame.height) / page.height;
     candidate.centerX = (static_cast<float>(frame.trimX) +
         static_cast<float>(frame.width) * 0.5f - frame.pivotX) * unitsPerPixel;
+    if (mirrorX) candidate.centerX = -candidate.centerX;
     candidate.centerY = (frame.pivotY - static_cast<float>(frame.trimY) -
         static_cast<float>(frame.height) * 0.5f) * unitsPerPixel;
     candidate.width = frame.width * unitsPerPixel;
@@ -150,10 +158,17 @@ bool spriteClipPose2D(const SpriteClipSet2D& set,
 bool spriteClipSocket2D(const SpriteClipFrame2D& frame,
                         std::string_view name, float unitsPerPixel,
                         float& x, float& y) noexcept {
+    return spriteClipSocket2D(frame, name, unitsPerPixel, false, x, y);
+}
+
+bool spriteClipSocket2D(const SpriteClipFrame2D& frame,
+                        std::string_view name, float unitsPerPixel,
+                        bool mirrorX, float& x, float& y) noexcept {
     if (!std::isfinite(unitsPerPixel) || unitsPerPixel <= 0) return false;
     for (const auto& socket : frame.sockets) {
         if (socket.name != name) continue;
-        const float candidateX = (socket.x - frame.pivotX) * unitsPerPixel;
+        const float candidateX = (socket.x - frame.pivotX) *
+            unitsPerPixel * (mirrorX ? -1.0f : 1.0f);
         const float candidateY = (frame.pivotY - socket.y) * unitsPerPixel;
         if (!std::isfinite(candidateX) || !std::isfinite(candidateY))
             return false;

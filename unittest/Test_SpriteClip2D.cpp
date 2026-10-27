@@ -59,6 +59,27 @@ TEST_CASE(validated_trimmed_frame_keeps_one_logical_anchor) {
     CHECK_FLOAT_EQ(y, 5.0f, 1e-6f);
 }
 
+TEST_CASE(mirroring_uses_logical_pivot_for_quad_and_sockets) {
+    auto set = fixture();
+    auto& frame = set.clips[0].frames[1];
+    frame.pivotX = 4;
+    CHECK(set.validate());
+    SpriteClipPose2D normal, mirrored;
+    CHECK(ayt::ay2d::spriteClipPose2D(set, frame, 2.0f, normal));
+    CHECK(ayt::ay2d::spriteClipPose2D(set, frame, 2.0f, true, mirrored));
+    CHECK_FLOAT_EQ(normal.centerX, 2.0f, 1e-6f);
+    CHECK_FLOAT_EQ(mirrored.centerX, -2.0f, 1e-6f);
+    CHECK_FLOAT_EQ(mirrored.centerY, normal.centerY, 1e-6f);
+    CHECK_FLOAT_EQ(mirrored.u0, normal.u0, 1e-6f);
+    CHECK_FLOAT_EQ(mirrored.u1, normal.u1, 1e-6f);
+    float x = 0, y = 0, mx = 0, my = 0;
+    CHECK(ayt::ay2d::spriteClipSocket2D(frame, "hand", 2.0f, x, y));
+    CHECK(ayt::ay2d::spriteClipSocket2D(frame, "hand", 2.0f,
+                                        true, mx, my));
+    CHECK_FLOAT_EQ(mx, -x, 1e-6f);
+    CHECK_FLOAT_EQ(my, y, 1e-6f);
+}
+
 TEST_CASE(variable_duration_loop_emits_initial_and_crossed_cues) {
     const auto set = fixture();
     SpriteClipPlayer2D player;

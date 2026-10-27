@@ -10,6 +10,10 @@ pixel coordinates; the world remains Y-up. Validation rejects duplicate names,
 unsafe page paths, invalid geometry, oversized documents, and unrepresentable
 timing before replacing any live set. Runtime UVs and visual quad placement
 are derived from the same frame, so trimming cannot move the actor's anchor.
+Horizontal mirroring negates the quad center and socket X relative to that
+logical pivot while UV reflection happens inside the quad. UV-only reflection
+would mirror around the alpha-trimmed rectangle instead and can shift feet or
+attachments on asymmetric frames.
 
 `SpriteClipPlayer2D` borrows an immutable validated set, owns only presentation
 time and a selected clip, and samples its variable-duration timeline. A clip

@@ -73,10 +73,23 @@ struct SpriteClipPose2D {
                                     float unitsPerPixel,
                                     SpriteClipPose2D& out) noexcept;
 
+/// Reflect the trimmed quad around the logical pivot. Pair this with a
+/// horizontal UV flip; flipping only the UVs reflects around the trim center.
+[[nodiscard]] bool spriteClipPose2D(const SpriteClipSet2D& set,
+                                    const SpriteClipFrame2D& frame,
+                                    float unitsPerPixel, bool mirrorX,
+                                    SpriteClipPose2D& out) noexcept;
+
 /// Resolve a named socket relative to the same frame pivot, in world units.
 [[nodiscard]] bool spriteClipSocket2D(const SpriteClipFrame2D& frame,
                                       std::string_view name,
                                       float unitsPerPixel,
+                                      float& x, float& y) noexcept;
+
+/// Socket coordinates use the same logical-pivot reflection as the quad.
+[[nodiscard]] bool spriteClipSocket2D(const SpriteClipFrame2D& frame,
+                                      std::string_view name,
+                                      float unitsPerPixel, bool mirrorX,
                                       float& x, float& y) noexcept;
 
 struct SpriteClipAdvance2D {

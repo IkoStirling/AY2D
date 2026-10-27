@@ -108,6 +108,8 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 解码尺寸；失败时保留已有页引用，游戏持有返回的租约直到角色退场。
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。
 详细格式和限额见 SDK 的 `2d.animation.sprite-clips`。
+需要左右镜像时，带 `mirrorX` 的姿态与挂点求值会围绕逻辑枢轴同时反射
+四边形中心和挂点 X；仅翻转裁切区域 UV 会使非对称裁切帧的位置偏移。
 
 若只有角色帧素材而尚无背景或完整编辑器，可运行
 `tools/sprite_clip_workbench.py <角色.spc> --asset-root <Assets> --output <新文件.html>`。
