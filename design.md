@@ -18,6 +18,19 @@ texture is replaced only after a successful complete upload. Region texture
 residency, placement, clipping and render budget remain with the host. These
 helpers do not make the AY2D core depend on Renderer or bgfx.
 
+## Budgeted multi-region mixture advance (2026-10-27)
+
+`advanceMixtureRegions2D` accepts borrowed region grids, desired ticks and
+rules. It sorts candidates by descending priority and ascending stable ID,
+then greedily charges cols*rows for each selected tick under a caller budget.
+A per-region step cap bounds wake-up catch-up. All selected grids are copied
+before running `MatterMixture2D::step`; a rejected rule, tick, capacity or
+allocation leaves every original grid unchanged. Reports contain actual
+charged cell-ticks, advanced tick intervals and deduplicated dirty chunks.
+Partially advanced regions count as deferred. The host decides which regions
+are candidates and persists target ticks; this kernel neither simulates
+unselected regions nor silently aligns clocks for boundary transfer.
+
 ## Parametric layered sprite avatar (2026-10-26)
 
 The CPU-only `ParametricSpriteRig2D` owns validated, bounded authored scalar
