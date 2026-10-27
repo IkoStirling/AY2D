@@ -122,6 +122,11 @@ and previews each trimmed frame against its authored logical pivot. It exports
 only changed timing, pivot, cue and socket fields as the importer's annotation
 sidecar; it does not edit the canonical document in place. The final render
 resolution and gameplay action mapping remain outside this authoring tool.
+It can separately edit, import and export bounded version-2 `.sproutes` route
+documents. The browser validates action/facing uniqueness, selected clip names
+and the bound logical `.spc` path before download; the C++ route codec and
+package inspector remain authoritative at import/build time. It does not
+infer gameplay actions, add art or modify the source files.
 The companion offline audit reuses the workbench's bounded bundle validation
 and measures visible alpha bounds in logical-canvas coordinates, including
 bottom relative to the authored pivot. It reports empty frames, consecutive

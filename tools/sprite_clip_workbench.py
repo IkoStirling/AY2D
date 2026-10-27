@@ -3,7 +3,8 @@
 
 Requires Pillow. The source document and PNG pages are read, never changed.
 The output HTML is new and embeds the validated pages so it can open offline.
-Edits export an AliyatSpriteClipAnnotations2D v1 sidecar for reimport.
+Edits export an AliyatSpriteClipAnnotations2D v1 sidecar for reimport and
+bound version-2 action/facing routes for game integration.
 """
 
 from __future__ import annotations
@@ -103,7 +104,11 @@ def build_payload(manifest: Path, asset_root: Path) -> dict:
                     or type(frame.get("durationMs")) is not int \
                     or not 1 <= frame["durationMs"] <= 60000:
                 raise ValueError(f"Invalid frame geometry or timing in {clip['name']}")
-    return {"document": document, "images": images}
+    manifest_path = manifest.resolve(strict=True)
+    clip_document = (manifest_path.relative_to(root).as_posix()
+                     if manifest_path.is_relative_to(root) else "")
+    return {"document": document, "images": images,
+            "clipDocument": clip_document}
 
 
 HTML = r"""<!doctype html>
@@ -126,6 +131,8 @@ aside{border-left:1px solid #41444f;padding:20px;display:flex;flex-direction:col
 label{display:flex;flex-direction:column;gap:6px}label.inline{flex-direction:row;align-items:center}
 textarea{min-height:88px;resize:vertical}.hint{font-size:12px;color:#b8bfce;line-height:1.45}
 #status{min-height:36px;line-height:1.4}#status.error{color:#ff9c94}
+.route-section{border-top:1px solid #41444f;padding-top:14px;display:flex;flex-direction:column;gap:9px}
+.route-section select{min-width:0;width:100%}.route-actions{display:flex;gap:7px}.route-actions button{flex:1}
 @media(max-width:900px){.wrap{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid #41444f}}
 </style></head><body>
 <header><h1>Sprite Clip Workbench</h1><span class="muted">离线逐帧预览与标注 · 原始素材不会修改</span></header>
@@ -151,6 +158,19 @@ textarea{min-height:88px;resize:vertical}.hint{font-size:12px;color:#b8bfce;line
 <button id="applyClipDuration">时长应用到本片段全部帧</button>
 <button id="export">导出标注 JSON</button>
 <label>载入已有标注 JSON<input id="import" type="file" accept=".json,application/json"></label>
+<div class="route-section">
+<strong>动作 / 朝向路线</strong>
+<p class="hint">路线只选择片段与水平镜像；角色状态和中断规则仍由游戏控制。</p>
+<label>片段文档路径（Assets 相对）<input id="routeDocument" placeholder="characters/hero.spc"></label>
+<label>已有路线<select id="routeList" size="5" aria-label="已有路线"></select></label>
+<label>动作名称<input id="routeAction" maxlength="96" placeholder="idle, move, recover"></label>
+<label>朝向<select id="routeFacing"></select></label>
+<label>播放片段<select id="routeClip"></select></label>
+<label class="inline"><input id="routeMirror" type="checkbox"> 水平镜像</label>
+<div class="route-actions"><button id="routeNew">新建</button><button id="routeSave">添加 / 更新</button><button id="routeDelete">删除选中</button></div>
+<button id="routeExport">导出 .sproutes</button>
+<label>载入已有 .sproutes<input id="routeImport" type="file" accept=".sproutes,application/json"></label>
+</div>
 <div id="status" class="hint"></div>
 </aside></div>
 <script id="payload" type="text/plain">__PAYLOAD__</script>
@@ -163,6 +183,8 @@ const working=structuredClone(original);
 const $=id=>document.getElementById(id);
 const canvas=$("view"), ctx=canvas.getContext("2d"), atlas=[];
 let clipIndex=0, frameIndex=0, playing=false, elapsed=0, lastTime=0;
+let routes=[],selectedRoute=-1;
+const facings=["any","north","northEast","east","southEast","south","southWest","west","northWest"];
 function message(text,bad=false){$("status").textContent=text;$("status").className=bad?"error":"hint"}
 function clip(){return working.clips[clipIndex]}function frame(){return clip().frames[frameIndex]}
 function zoom(){return Number($("zoom").value)}
@@ -303,6 +325,84 @@ async function importAnnotations(file){
   }
   working.clips=copy.clips;sync();message("已载入标注，请检查后导出");
 }
+function byteLength(text){return new TextEncoder().encode(text).length}
+function safeRouteDocument(path){
+  return typeof path==="string"&&byteLength(path)<=1024&&path.endsWith(".spc")&&
+    !path.startsWith("/")&&path.split("/").every(part=>part&&part!=="."&&part!==".."&&
+      !/[\x00-\x1f\x7f\\:]/.test(part));
+}
+function routeValid(value){
+  return value&&typeof value==="object"&&!Array.isArray(value)&&
+    Object.keys(value).sort().join(",")==="action,clip,facing,mirrorX"&&
+    typeof value.action==="string"&&byteLength(value.action)>=1&&byteLength(value.action)<=96&&
+    facings.includes(value.facing)&&working.clips.some(c=>c.name===value.clip)&&
+    typeof value.mirrorX==="boolean";
+}
+function validateRoutes(values){
+  if(!Array.isArray(values)||!values.length||values.length>512)throw Error("路线数量必须为 1–512 条");
+  const seen=new Set();
+  for(const value of values){
+    if(!routeValid(value))throw Error("路线字段、动作名或片段无效");
+    const key=JSON.stringify([value.action,value.facing]);
+    if(seen.has(key))throw Error("动作与朝向重复："+value.action+" / "+value.facing);
+    seen.add(key);
+  }
+}
+function renderRoutes(){
+  const list=$("routeList");list.replaceChildren();
+  routes.forEach((route,index)=>{const option=document.createElement("option");
+    option.value=String(index);
+    option.textContent=route.action+" / "+route.facing+" → "+route.clip+
+      (route.mirrorX?" ↔":"");list.append(option)});
+  list.selectedIndex=selectedRoute;
+}
+function selectRoute(index){
+  selectedRoute=index;
+  const route=routes[index];
+  if(route){$("routeAction").value=route.action;$("routeFacing").value=route.facing;
+    $("routeClip").value=route.clip;$("routeMirror").checked=route.mirrorX}
+  renderRoutes();
+}
+function saveRoute(){
+  const value={action:$("routeAction").value.trim(),facing:$("routeFacing").value,
+    clip:$("routeClip").value,mirrorX:$("routeMirror").checked};
+  if(!routeValid(value)){message("路线字段、动作名或片段无效",true);return}
+  const next=structuredClone(routes);
+  if(selectedRoute>=0)next[selectedRoute]=value;else next.push(value);
+  try{validateRoutes(next)}catch(error){message(String(error),true);return}
+  routes=next;selectedRoute=selectedRoute<0?routes.length-1:selectedRoute;
+  renderRoutes();message("路线已更新；导出后供游戏读取");
+}
+function exportRoutes(){
+  const path=$("routeDocument").value.trim();
+  if(!safeRouteDocument(path)){message("请填写有效的 Assets 相对 .spc 路径",true);return}
+  try{validateRoutes(routes)}catch(error){message(String(error),true);return}
+  const ordered=[...routes].sort((a,b)=>a.action<b.action?-1:a.action>b.action?1:
+    facings.indexOf(a.facing)-facings.indexOf(b.facing));
+  const value={format:"AliyatSpriteClipRoutes2D",version:2,
+    clipDocument:path,routes:ordered};
+  const content=JSON.stringify(value,null,2)+"\n";
+  if(byteLength(content)>256*1024){message("路线文档超过 256 KiB",true);return}
+  const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;
+  link.download=path.split("/").pop().replace(/\.spc$/,".sproutes");
+  link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  message("已导出绑定片段文档的 .sproutes；可用 AY2D_SpriteClipInspect 校验");
+}
+async function importRoutes(file){
+  if(file.size>256*1024)throw Error("路线文档超过 256 KiB");
+  const value=JSON.parse(await file.text());
+  if(!value||typeof value!=="object"||Array.isArray(value)||
+      Object.keys(value).sort().join(",")!=="clipDocument,format,routes,version"||
+      value.format!=="AliyatSpriteClipRoutes2D"||value.version!==2||
+      !safeRouteDocument(value.clipDocument))throw Error("需要版本 2 的绑定路线文档");
+  validateRoutes(value.routes);
+  const content=JSON.stringify(value);
+  if(byteLength(content)>256*1024)throw Error("路线文档超过 256 KiB");
+  routes=structuredClone(value.routes);selectedRoute=-1;
+  $("routeDocument").value=value.clipDocument;renderRoutes();
+  message("已载入 "+routes.length+" 条路线；请检查后导出");
+}
 function tick(time){
   if(playing&&lastTime){
     elapsed+=Math.max(0,Math.min(250,time-lastTime));
@@ -319,6 +419,21 @@ function tick(time){
 }
 working.clips.forEach((c,i)=>{const option=document.createElement("option");
   option.value=String(i);option.textContent=c.name;$("clip").append(option)});
+working.clips.forEach(c=>{const option=document.createElement("option");
+  option.value=c.name;option.textContent=c.name;$("routeClip").append(option)});
+facings.forEach(name=>{const option=document.createElement("option");
+  option.value=name;option.textContent=name;$("routeFacing").append(option)});
+$("routeDocument").value=source.clipDocument||"";
+$("routeList").onchange=event=>selectRoute(Number(event.target.value));
+$("routeNew").onclick=()=>{selectedRoute=-1;$("routeAction").value="";
+  $("routeFacing").value="any";$("routeClip").selectedIndex=0;
+  $("routeMirror").checked=false;renderRoutes();$("routeAction").focus()};
+$("routeSave").onclick=saveRoute;
+$("routeDelete").onclick=()=>{if(selectedRoute<0)return;
+  routes.splice(selectedRoute,1);selectedRoute=-1;renderRoutes();message("已删除选中路线")};
+$("routeExport").onclick=exportRoutes;
+$("routeImport").onchange=async event=>{try{if(event.target.files[0])await importRoutes(event.target.files[0])}
+  catch(error){message(String(error),true)}event.target.value=""};
 $("clip").onchange=event=>selectClip(Number(event.target.value));
 $("prev").onclick=()=>selectFrame((frameIndex+clip().frames.length-1)%clip().frames.length);
 $("next").onclick=()=>selectFrame((frameIndex+1)%clip().frames.length);

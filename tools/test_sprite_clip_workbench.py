@@ -50,9 +50,19 @@ class WorkbenchTests(unittest.TestCase):
         embedded = json.loads(base64.b64decode(encoded))
         self.assertEqual(embedded["document"]["clips"][0]["name"], "idle/south")
         self.assertTrue(embedded["images"][0].startswith("data:image/png;base64,"))
+        self.assertEqual(embedded["clipDocument"], "")
         self.assertIn("AliyatSpriteClipAnnotations2D", html)
+        self.assertIn('id="routeExport"', html)
+        self.assertIn('id="routeImport"', html)
         with self.assertRaisesRegex(ValueError, "already exists"):
             write_workbench(self.manifest, self.assets, output)
+
+    def test_embeds_asset_relative_clip_path_for_bound_route_export(self):
+        manifest = self.assets / "actors/hero.spc"
+        manifest.parent.mkdir()
+        manifest.write_text(json.dumps(self.document), encoding="utf-8")
+        payload = build_payload(manifest, self.assets)
+        self.assertEqual(payload["clipDocument"], "actors/hero.spc")
 
     def test_rejects_missing_corrupt_mismatched_and_escaping_pages(self):
         page = self.document["pages"][0]

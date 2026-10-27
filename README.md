@@ -159,6 +159,9 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 逐帧查看共同枢轴与相邻帧、调整时长/枢轴/提示/挂点，再导出与导入器兼容的
 `AliyatSpriteClipAnnotations2D` 边车 JSON；枢轴或时长也可批量应用到当前片段。
 工作台可在角色画面上直接点击设置枢轴或命名挂点，并显示挂点标记。
+它也可编辑动作/朝向到片段的显式映射，检查重复路线与缺失片段，导入并导出
+绑定项目相对 `.spc` 的版本 2 `.sproutes` 文件；若 `.spc` 位于传入的
+Assets 根目录内，路径会自动填入。游戏仍决定何时使用哪个动作。
 工作台不改写源 `.spc` 或图集，
 也不代表最终像素密度、美术动作语义已确定。
 `tools/audit_sprite_clips.py <角色.spc> --asset-root <Assets> --output <新文件.json>`
