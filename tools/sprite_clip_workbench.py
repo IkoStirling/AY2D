@@ -163,6 +163,8 @@ textarea{min-height:88px;resize:vertical}.hint{font-size:12px;color:#b8bfce;line
 <p class="hint">路线只选择片段与水平镜像；角色状态和中断规则仍由游戏控制。</p>
 <label>片段文档路径（Assets 相对）<input id="routeDocument" placeholder="characters/hero.spc"></label>
 <label>已有路线<select id="routeList" size="5" aria-label="已有路线"></select></label>
+<div id="routeCoverage" class="hint"></div>
+<label>未绑定片段（可选择预览）<select id="unboundClips" size="4" aria-label="未绑定片段"></select></label>
 <label>动作名称<input id="routeAction" maxlength="96" placeholder="idle, move, recover"></label>
 <label>朝向<select id="routeFacing"></select></label>
 <label>播放片段<select id="routeClip"></select></label>
@@ -183,7 +185,7 @@ const working=structuredClone(original);
 const $=id=>document.getElementById(id);
 const canvas=$("view"), ctx=canvas.getContext("2d"), atlas=[];
 let clipIndex=0, frameIndex=0, playing=false, elapsed=0, lastTime=0;
-let routes=[],selectedRoute=-1;
+let routes=[],selectedRoute=-1,previewMirror=false;
 const facings=["any","north","northEast","east","southEast","south","southWest","west","northWest"];
 function message(text,bad=false){$("status").textContent=text;$("status").className=bad?"error":"hint"}
 function clip(){return working.clips[clipIndex]}function frame(){return clip().frames[frameIndex]}
@@ -194,11 +196,12 @@ function imageReady(){
 function drawFrame(f,alpha){
   const image=atlas[f.page];if(!image||!image.complete||!image.naturalWidth)return;
   const z=zoom(),r=f.rect,t=f.trim,p=f.pivot;
-  ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=false;
+  ctx.save();ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=false;
+  if(previewMirror){ctx.translate(canvas.width,0);ctx.scale(-1,1)}
   ctx.drawImage(image,r[0],r[1],r[2],r[3],
     Math.round(canvas.width/2+(t[0]-p[0])*z),
     Math.round(canvas.height/2+(t[1]-p[1])*z),r[2]*z,r[3]*z);
-  ctx.globalAlpha=1;
+  ctx.restore();
 }
 function draw(){
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -212,7 +215,7 @@ function draw(){
   const f=frame(),z=zoom();ctx.strokeStyle="#6ce4e0";ctx.fillStyle="#6ce4e0";
   ctx.font="12px system-ui";
   for(const [name,point] of Object.entries(f.sockets||{})){
-    const sx=Math.round(cx+(point[0]-f.pivot[0])*z)+.5;
+    const sx=Math.round(cx+(previewMirror?-1:1)*(point[0]-f.pivot[0])*z)+.5;
     const sy=Math.round(cy+(point[1]-f.pivot[1])*z)+.5;
     ctx.beginPath();ctx.moveTo(sx-5,sy);ctx.lineTo(sx+5,sy);
     ctx.moveTo(sx,sy-5);ctx.lineTo(sx,sy+5);ctx.stroke();
@@ -225,10 +228,15 @@ function timeline(){
     button.textContent=String(index+1);if(index===frameIndex)button.className="active";
     button.onclick=()=>selectFrame(index);root.append(button)});
 }
+function refreshFrameInfo(){
+  const f=frame();
+  $("frameInfo").textContent="画布 "+f.canvas.join("×")+" · 裁切 "+f.rect[2]+"×"+f.rect[3]+
+    " · 透明底边 "+(f.canvas[1]-f.trim[1]-f.rect[3])+" px"+
+    (previewMirror?" · 路线水平镜像预览":"");
+}
 function sync(){
   const f=frame();$("frameTitle").textContent=clip().name+" · "+(frameIndex+1)+"/"+clip().frames.length;
-  $("frameInfo").textContent="画布 "+f.canvas.join("×")+" · 裁切 "+f.rect[2]+"×"+f.rect[3]+
-    " · 透明底边 "+(f.canvas[1]-f.trim[1]-f.rect[3])+" px";
+  refreshFrameInfo();
   $("duration").value=f.durationMs;$("pivotX").value=f.pivot[0];$("pivotY").value=f.pivot[1];
   $("cues").value=(f.cues||[]).join(", ");$("sockets").value=JSON.stringify(f.sockets||{});
   $("loop").checked=clip().loop;
@@ -236,7 +244,11 @@ function sync(){
   $("timeline").children[frameIndex]?.classList.add("active");draw();
 }
 function selectFrame(index){if(!applyFrame())return;frameIndex=index;elapsed=0;sync()}
-function selectClip(index){if(!applyFrame()){$("clip").value=String(clipIndex);return}clipIndex=index;frameIndex=0;elapsed=0;timeline();sync()}
+function selectClip(index,mirror=false){
+  if(!applyFrame()){$("clip").value=String(clipIndex);return false}
+  clipIndex=index;frameIndex=0;elapsed=0;previewMirror=mirror;
+  $("clip").value=String(index);timeline();sync();return true;
+}
 function pair(value){return Array.isArray(value)&&value.length===2&&value.every(v=>Number.isInteger(v)&&v>=-8192&&v<=16384)}
 function applyFrame(report=true){
   const f=frame(),duration=Number($("duration").value),px=Number($("pivotX").value),
@@ -355,12 +367,21 @@ function renderRoutes(){
     option.textContent=route.action+" / "+route.facing+" → "+route.clip+
       (route.mirrorX?" ↔":"");list.append(option)});
   list.selectedIndex=selectedRoute;
+  const bound=new Set(routes.map(route=>route.clip));
+  const unbound=working.clips.filter(c=>!bound.has(c.name));
+  $("routeCoverage").textContent="已绑定 "+bound.size+" / "+working.clips.length+
+    " 个片段；未绑定不代表错误，可能留作以后使用。";
+  const unused=$("unboundClips");unused.replaceChildren();
+  unbound.forEach(c=>{const option=document.createElement("option");
+    option.value=c.name;option.textContent=c.name;unused.append(option)});
+  unused.selectedIndex=-1;
 }
 function selectRoute(index){
   selectedRoute=index;
   const route=routes[index];
   if(route){$("routeAction").value=route.action;$("routeFacing").value=route.facing;
-    $("routeClip").value=route.clip;$("routeMirror").checked=route.mirrorX}
+    $("routeClip").value=route.clip;$("routeMirror").checked=route.mirrorX;
+    selectClip(working.clips.findIndex(c=>c.name===route.clip),route.mirrorX)}
   renderRoutes();
 }
 function saveRoute(){
@@ -371,7 +392,8 @@ function saveRoute(){
   if(selectedRoute>=0)next[selectedRoute]=value;else next.push(value);
   try{validateRoutes(next)}catch(error){message(String(error),true);return}
   routes=next;selectedRoute=selectedRoute<0?routes.length-1:selectedRoute;
-  renderRoutes();message("路线已更新；导出后供游戏读取");
+  renderRoutes();previewMirror=value.mirrorX;refreshFrameInfo();draw();
+  message("路线已更新；导出后供游戏读取");
 }
 function exportRoutes(){
   const path=$("routeDocument").value.trim();
@@ -400,7 +422,8 @@ async function importRoutes(file){
   const content=JSON.stringify(value);
   if(byteLength(content)>256*1024)throw Error("路线文档超过 256 KiB");
   routes=structuredClone(value.routes);selectedRoute=-1;
-  $("routeDocument").value=value.clipDocument;renderRoutes();
+  $("routeDocument").value=value.clipDocument;previewMirror=false;
+  renderRoutes();refreshFrameInfo();draw();
   message("已载入 "+routes.length+" 条路线；请检查后导出");
 }
 function tick(time){
@@ -427,10 +450,17 @@ $("routeDocument").value=source.clipDocument||"";
 $("routeList").onchange=event=>selectRoute(Number(event.target.value));
 $("routeNew").onclick=()=>{selectedRoute=-1;$("routeAction").value="";
   $("routeFacing").value="any";$("routeClip").selectedIndex=0;
-  $("routeMirror").checked=false;renderRoutes();$("routeAction").focus()};
+  $("routeMirror").checked=false;previewMirror=false;
+  renderRoutes();refreshFrameInfo();draw();$("routeAction").focus()};
 $("routeSave").onclick=saveRoute;
 $("routeDelete").onclick=()=>{if(selectedRoute<0)return;
-  routes.splice(selectedRoute,1);selectedRoute=-1;renderRoutes();message("已删除选中路线")};
+  routes.splice(selectedRoute,1);selectedRoute=-1;previewMirror=false;
+  renderRoutes();refreshFrameInfo();draw();message("已删除选中路线")};
+$("routeClip").onchange=event=>selectClip(
+  working.clips.findIndex(c=>c.name===event.target.value),$("routeMirror").checked);
+$("routeMirror").onchange=event=>{previewMirror=event.target.checked;refreshFrameInfo();draw()};
+$("unboundClips").onchange=event=>selectClip(
+  working.clips.findIndex(c=>c.name===event.target.value));
 $("routeExport").onclick=exportRoutes;
 $("routeImport").onchange=async event=>{try{if(event.target.files[0])await importRoutes(event.target.files[0])}
   catch(error){message(String(error),true)}event.target.value=""};
@@ -456,7 +486,7 @@ canvas.onclick=event=>{const box=canvas.getBoundingClientRect(),f=frame(),z=zoom
   if(!applyFrame())return;
   const x=(event.clientX-box.left)*canvas.width/box.width;
   const y=(event.clientY-box.top)*canvas.height/box.height;
-  const point=[Math.round(f.pivot[0]+(x-canvas.width/2)/z),
+  const point=[Math.round(f.pivot[0]+(previewMirror?-1:1)*(x-canvas.width/2)/z),
     Math.round(f.pivot[1]+(y-canvas.height/2)/z)];
   if($("clickMode").value==="socket"){
     const name=$("socketName").value.trim();

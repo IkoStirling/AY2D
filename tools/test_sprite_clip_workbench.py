@@ -54,6 +54,9 @@ class WorkbenchTests(unittest.TestCase):
         self.assertIn("AliyatSpriteClipAnnotations2D", html)
         self.assertIn('id="routeExport"', html)
         self.assertIn('id="routeImport"', html)
+        self.assertIn('id="routeCoverage"', html)
+        self.assertIn('id="unboundClips"', html)
+        self.assertIn('if(previewMirror){ctx.translate(canvas.width,0);ctx.scale(-1,1)}', html)
         with self.assertRaisesRegex(ValueError, "already exists"):
             write_workbench(self.manifest, self.assets, output)
 
