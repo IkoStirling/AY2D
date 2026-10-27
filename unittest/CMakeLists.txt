@@ -36,6 +36,7 @@ add_executable(${TEST_TARGET}
     Test_MatterMixture2D.cpp
     Test_MixtureSnapshotCodec2D.cpp
     Test_MixtureFacilityCheckpoint2D.cpp
+    Test_MixtureFacilityLayoutCheckpoint2D.cpp
     Test_MixtureBoundaryTransfer2D.cpp
     Test_FacilityNetwork2D.cpp
     Test_FacilityLogic2D.cpp

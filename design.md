@@ -6530,6 +6530,17 @@ states together. Failure preserves both live owners. Port mappings, directed
 edges, external source/sink receipts, file replacement and migration are not
 stored in this record; the game saves those alongside it.
 
+`MixtureFacilityLayoutCheckpoint2D` adds a bounded `AYML`/version-1 wrapper
+around that same `AYMF` record. The wrapper stores cardinal gravity, stable
+node-to-substance pump ports and optional directed valve edges in canonical
+node/edge order. Both encode and restore reject missing nodes or species,
+conflicting resource/phase mappings, invalid cell anchors, nonreciprocal
+adjacent edge ports, duplicate routes and out-of-range capacities. Restore
+stages the nested two owners and layout before swapping any live value. It
+does not serialize membranes, phase rules, external receipts or durable file
+replacement; its FNV checksum detects corruption rather than authenticating
+untrusted content. The older `AYMF` format remains readable by its own API.
+
 `MatterMixture2D` 独立于现有单物质 `MatterGrid2D`，不更改其 schema 1
 快照、边界账本或设施事务。多物质快照以升序非零 ID 固定 1..4 种物质；
 每格气/液各自总量不超过 1,000,000，热容 1..1,000,000，热能绝对值
