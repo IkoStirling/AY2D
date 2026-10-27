@@ -52,6 +52,13 @@ An optional page acquisition call resolves every page from the mounted
 database or loose asset root, checks decoded dimensions against the document,
 and swaps the complete CPU lease vector only after success. It does not upload
 GPU textures or change a running player's frame.
+The optional `AY2DSpriteClipGpu` bridge uploads an exact, sorted CPU lease
+closure to an exclusively owned Renderer texture set. It validates every
+logical path, decoded RGBA8 base mip, document dimension and 256 MiB total
+budget before any upload. A failed upload releases its partial set and leaves
+the caller's current set intact. The host binds the selected page handle to
+each visual Sprite and retires the old set only after earlier render frames
+stop borrowing those handles. This bridge does not own that frame boundary.
 The offline HTML workbench embeds bounded, fully decoded PNG pages in one file
 and previews each trimmed frame against its authored logical pivot. It exports
 only changed timing, pivot, cue and socket fields as the importer's annotation

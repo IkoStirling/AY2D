@@ -107,6 +107,8 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 从 loose 或 Pak 字节取得已校验的片段及排序的图集路径；
 `acquireSpriteClipPages2D` 可在角色显示前整组取得 CPU 图集页，逐页核对
 解码尺寸；失败时保留已有页引用，游戏持有返回的租约直到角色退场。
+可选 `AY2DSpriteClipGpu` 把完整 CPU 页集合分阶段上传为独占 GPU 贴图；
+游戏先重绑视觉 Sprite 的 `residentAlbedoTextureId`，在旧帧退出后释放旧页组。
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。
 详细格式和限额见 SDK 的 `2d.animation.sprite-clips`。
 需要左右镜像时，带 `mirrorX` 的姿态与挂点求值会围绕逻辑枢轴同时反射
