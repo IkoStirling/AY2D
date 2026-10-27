@@ -72,6 +72,24 @@ TEST_CASE(two_substances_route_without_cross_contamination_or_partial_commit) {
     CHECK(restoredMatter.checksum()==matter.checksum());
     CHECK(restoredFacility.checksum()==facility.checksum());
 }
+TEST_CASE(gas_flow_option_reaches_joint_matter_step) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    setup(matter,facility);
+    MixtureCell2D equalPressure;
+    equalPressure.gas[1]=100;
+    CHECK(matter.setCell({1,0},equalPressure)==MatterError2D::None);
+    auto third=*matter.cell({2,0});
+    third.gas[1]=100;
+    CHECK(matter.setCell({2,0},third)==MatterError2D::None);
+    CHECK(matter.setCell({3,0},equalPressure)==MatterError2D::None);
+    MixtureFacilityOptions2D options;
+    options.gasFlow={1000,0};
+    const auto result=exchangeMixtureFacility2D(matter,facility,1,ports(),options);
+    CHECK(result.error==MatterFacilityError2D::None);
+    CHECK(result.matter.gasMoved[0]==0 && result.matter.gasMoved[1]==0);
+    CHECK(matter.cell({0,0})->gas[0]==80);
+    CHECK(matter.cell({1,0})->gas[0]==20 && matter.cell({1,0})->gas[1]==100);
+}
 TEST_CASE(invalid_species_resource_and_heat_cannot_mutate_owners) {
     MatterMixture2D matter; FacilityNetwork2D facility;
     setup(matter,facility);
@@ -94,6 +112,12 @@ TEST_CASE(invalid_species_resource_and_heat_cannot_mutate_owners) {
     MixtureFacilityOptions2D options; options.heatPerUnit=1'000'001;
     CHECK(exchangeMixtureFacility2D(matter,facility,1,ports(),options).error==
           MatterFacilityError2D::Invalid);
+    CHECK(matter.checksum()==oldMatter && facility.checksum()==restoredFacility);
+    options.heatPerUnit=0;
+    options.gasFlow.bulkPermille=1001;
+    const auto invalidGas=exchangeMixtureFacility2D(matter,facility,1,ports(),options);
+    CHECK(invalidGas.error==MatterFacilityError2D::Matter);
+    CHECK(invalidGas.matter.error==MatterError2D::Invalid);
     CHECK(matter.checksum()==oldMatter && facility.checksum()==restoredFacility);
 }
 TEST_CASE(directed_valves_gate_each_substance_before_atomic_publication) {

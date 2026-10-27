@@ -59,6 +59,16 @@ struct MixtureMembrane2D {
     std::uint16_t heatPermille = 1000;
 };
 
+/// Optional abstract gas-density transport. The total gas mass in each cell
+/// is a pressure proxy; bulk flow carries the donor's species composition,
+/// while diffusion follows each species' own gradient. Both rates are in
+/// thousandths of the kernel's 1/8 edge flux. This is not ideal-gas physics.
+/// Defaults reproduce the historical diffusion-only step exactly.
+struct MixtureGasFlow2D {
+    std::uint16_t bulkPermille = 0;
+    std::uint16_t diffusionPermille = 1000;
+};
+
 struct MixtureSnapshot2D {
     std::uint32_t schema = 1, cols = 0, rows = 0, speciesCount = 0;
     std::array<std::uint32_t, kMaximumMatterSpecies2D> speciesIds{};
@@ -101,11 +111,15 @@ public:
     /// Optional membranes bound directional flow on authored adjacent edges.
     /// Optional reactions run after transport and phase change, in ascending
     /// ID order on each non-solid cell. Their mass and heat accounting is part
-    /// of this same atomic tick. Rules are borrowed for the call only.
+    /// of this same atomic tick. Optional gasFlow adds composition-carrying
+    /// total-density transport before the existing per-species diffusion;
+    /// both rates are validated and the default preserves historical behavior.
+    /// Rules are borrowed for the call only.
     [[nodiscard]] MixtureStep2D step(std::uint64_t nextTick, TileCoord gravity,
                                      std::span<const MixturePhaseRule2D> rules = {},
                                      std::span<const MixtureMembrane2D> membranes = {},
-                                     std::span<const MixtureReactionRule2D> reactions = {}) noexcept;
+                                     std::span<const MixtureReactionRule2D> reactions = {},
+                                     MixtureGasFlow2D gasFlow = {}) noexcept;
     [[nodiscard]] MixtureSnapshot2D snapshot() const;
     [[nodiscard]] MatterError2D restore(const MixtureSnapshot2D& state) noexcept;
     /// Publish a fully validated candidate without allocation on the same owner.

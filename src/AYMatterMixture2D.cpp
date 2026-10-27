@@ -77,7 +77,8 @@ const MixtureCell2D* MatterMixture2D::cell(TileCoord coord) const noexcept {
 MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
                                     std::span<const MixturePhaseRule2D> rules,
                                     std::span<const MixtureMembrane2D> membranes,
-                                    std::span<const MixtureReactionRule2D> reactions) noexcept {
+                                    std::span<const MixtureReactionRule2D> reactions,
+                                    MixtureGasFlow2D gasFlow) noexcept {
     const auto fail = [&](MatterError2D error) {
         MixtureStep2D rejected; rejected.error = error; rejected.tick = _tick;
         return rejected;
@@ -86,7 +87,8 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
         (gravity.x != 0 && gravity.y != 0) ||
         gravity.x < -1 || gravity.x > 1 || gravity.y < -1 || gravity.y > 1 ||
         (!rules.empty() && rules.size() != _speciesCount) ||
-        membranes.size() > 65536 || reactions.size() > kMaxReactions)
+        membranes.size() > 65536 || reactions.size() > kMaxReactions ||
+        gasFlow.bulkPermille > 1000 || gasFlow.diffusionPermille > 1000)
         return fail(MatterError2D::Invalid);
     if (_tick == std::numeric_limits<std::uint64_t>::max() || nextTick != _tick + 1)
         return fail(MatterError2D::InvalidTick);
@@ -200,8 +202,37 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
             addSaturating(report.heatMoved,
                 std::uint64_t(heatFlux < 0 ? -heatFlux : heatFlux));
             if (left.solid || right.solid) return;
+            std::array<std::int64_t,kMaximumMatterSpecies2D> bulkFlux{};
+            const auto pressureDifference =
+                std::int64_t(total(left.gas)) - std::int64_t(total(right.gas));
+            const auto bulkUnits = std::uint32_t(
+                (pressureDifference < 0 ? -pressureDifference : pressureDifference)
+                / 8 * gasFlow.bulkPermille / 1000);
+            if (bulkUnits) {
+                const auto& donor = pressureDifference > 0 ? left : right;
+                const auto donorTotal = total(donor.gas);
+                std::array<std::uint64_t,kMaximumMatterSpecies2D> remainders{};
+                std::uint32_t assigned = 0;
+                for (std::uint32_t s = 0; s < _speciesCount; ++s) {
+                    const auto product = std::uint64_t(bulkUnits) * donor.gas[s];
+                    const auto units = std::uint32_t(product / donorTotal);
+                    bulkFlux[s] = pressureDifference > 0 ? units : -std::int64_t(units);
+                    remainders[s] = product % donorTotal;
+                    assigned += units;
+                }
+                for (std::uint32_t remaining = bulkUnits - assigned;
+                     remaining > 0; --remaining) {
+                    std::uint32_t best = 0;
+                    for (std::uint32_t s = 1; s < _speciesCount; ++s)
+                        if (remainders[s] > remainders[best]) best = s;
+                    bulkFlux[best] += pressureDifference > 0 ? 1 : -1;
+                    remainders[best] = 0;
+                }
+            }
             for (std::uint32_t s = 0; s < _speciesCount; ++s) {
-                auto gasFlux = (std::int64_t(left.gas[s]) - right.gas[s]) / 8;
+                auto gasFlux = bulkFlux[s] +
+                    ((std::int64_t(left.gas[s]) - right.gas[s]) / 8)
+                    * gasFlow.diffusionPermille / 1000;
                 if (membrane)
                     gasFlux = std::clamp(gasFlux,
                         -std::int64_t(membrane->gasBA),

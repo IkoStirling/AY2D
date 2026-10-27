@@ -95,7 +95,8 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
                 result.storedBefore[resourceSlots.at(node.resource)]+=node.stored;
         }
         result.matter=stagedMatter.step(nextTick,options.gravity,
-            options.phaseRules,options.membranes,options.reactions);
+            options.phaseRules,options.membranes,options.reactions,
+            options.gasFlow);
         if (result.matter.error!=MatterError2D::None) {
             result.error=MatterFacilityError2D::Matter;
             return result;

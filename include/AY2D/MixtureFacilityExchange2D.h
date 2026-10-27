@@ -24,6 +24,7 @@ struct MixtureFacilityOptions2D {
     std::span<const FacilityTransportEdge2D> edges{};
     std::int64_t heatPerUnit = 0;
     bool captureTransfers = false; // Opt-in directed source trace.
+    MixtureGasFlow2D gasFlow{};
 };
 struct MixtureFacilityResult2D {
     MatterFacilityError2D error = MatterFacilityError2D::None;

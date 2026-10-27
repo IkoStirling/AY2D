@@ -118,6 +118,59 @@ TEST_CASE(authored_membrane_limits_directional_species_flow_and_heat) {
           reverse.cell({0,0})->liquid[0]==2);
 }
 
+TEST_CASE(optional_bulk_gas_transport_carries_donor_composition_and_respects_membranes) {
+    const std::array<std::uint32_t,2> ids{10,20};
+    MatterMixture2D grid;
+    CHECK(grid.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D left,right;
+    left.gas={800,200,0,0};
+    right.gas={800,0,0,0};
+    CHECK(grid.setCell({0,0},left)==MatterError2D::None);
+    CHECK(grid.setCell({1,0},right)==MatterError2D::None);
+    const MixtureGasFlow2D bulkOnly{1000,0};
+    const std::array membrane{MixtureMembrane2D{
+        {0,0},{1,0},7,0,3,0,1000}};
+    const auto constrained=grid.step(1,{0,1},{},membrane,{},bulkOnly);
+    CHECK(constrained.error==MatterError2D::None);
+    CHECK(constrained.gasMoved[0]==7 && constrained.gasMoved[1]==5);
+    CHECK(grid.cell({0,0})->gas[0]==793 && grid.cell({0,0})->gas[1]==195);
+    CHECK(grid.cell({1,0})->gas[0]==807 && grid.cell({1,0})->gas[1]==5);
+    CHECK(grid.cell({0,0})->gas[0]+grid.cell({1,0})->gas[0]==1600);
+    CHECK(grid.cell({0,0})->gas[1]+grid.cell({1,0})->gas[1]==200);
+
+    MatterMixture2D open;
+    CHECK(open.initialize(2,1,ids)==MatterError2D::None);
+    CHECK(open.setCell({0,0},left)==MatterError2D::None);
+    CHECK(open.setCell({1,0},right)==MatterError2D::None);
+    const auto moved=open.step(1,{0,1},{},{},{},bulkOnly);
+    CHECK(moved.error==MatterError2D::None);
+    CHECK(moved.gasMoved[0]==20 && moved.gasMoved[1]==5);
+    CHECK(open.cell({0,0})->gas[0]==780 && open.cell({1,0})->gas[0]==820);
+    CHECK(open.cell({0,0})->gas[1]==195 && open.cell({1,0})->gas[1]==5);
+}
+
+TEST_CASE(gas_flow_rates_validate_atomically_and_default_keeps_diffusion) {
+    const std::array<std::uint32_t,2> ids{10,20};
+    MatterMixture2D grid;
+    CHECK(grid.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D left,right;
+    left.gas={100,0,0,0}; right.gas={0,100,0,0};
+    CHECK(grid.setCell({0,0},left)==MatterError2D::None);
+    CHECK(grid.setCell({1,0},right)==MatterError2D::None);
+    const auto before=grid.checksum();
+    CHECK(grid.step(1,{0,1},{},{},{},{1001,0}).error==MatterError2D::Invalid);
+    CHECK(grid.step(1,{0,1},{},{},{},{0,1001}).error==MatterError2D::Invalid);
+    CHECK(grid.tick()==0 && grid.checksum()==before);
+    CHECK(grid.step(1,{0,1},{},{},{},{0,0}).error==MatterError2D::None);
+    CHECK(grid.cell({0,0})->gas[0]==100 && grid.cell({1,0})->gas[0]==0);
+    MatterMixture2D normal;
+    CHECK(normal.initialize(2,1,ids)==MatterError2D::None);
+    CHECK(normal.setCell({0,0},left)==MatterError2D::None);
+    CHECK(normal.setCell({1,0},right)==MatterError2D::None);
+    CHECK(normal.step(1,{0,1}).error==MatterError2D::None);
+    CHECK(normal.cell({0,0})->gas[0]==88 && normal.cell({0,0})->gas[1]==12);
+}
+
 TEST_CASE(invalid_membrane_keeps_entire_mixture_tick_unchanged) {
     MatterMixture2D grid;
     const std::array<std::uint32_t,1> ids{1};
