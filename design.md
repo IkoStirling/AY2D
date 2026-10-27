@@ -14,6 +14,10 @@ Horizontal mirroring negates the quad center and socket X relative to that
 logical pivot while UV reflection happens inside the quad. UV-only reflection
 would mirror around the alpha-trimmed rectangle instead and can shift feet or
 attachments on asymmetric frames.
+An optional, bounded action/facing map connects game-selected semantic keys to
+clip names and mirror flags. Exact routes win over an explicit Any route; no
+direction is guessed from file names, and failed reconfiguration leaves the
+prior map live. Gameplay owns action selection and transition rules.
 
 `SpriteClipPlayer2D` borrows an immutable validated set, owns only presentation
 time and a selected clip, and samples its variable-duration timeline. A clip

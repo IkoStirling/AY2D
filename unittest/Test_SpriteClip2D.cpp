@@ -1,4 +1,5 @@
 #include <AY2D/SpriteClip2D.h>
+#include <AY2D/SpriteClipMap2D.h>
 #include <AY2DEditor/SpriteClipDocument2D.h>
 
 #include <AYTest.h>
@@ -78,6 +79,40 @@ TEST_CASE(mirroring_uses_logical_pivot_for_quad_and_sockets) {
                                         true, mx, my));
     CHECK_FLOAT_EQ(mx, -x, 1e-6f);
     CHECK_FLOAT_EQ(my, y, 1e-6f);
+}
+
+TEST_CASE(explicit_action_facing_routes_use_exact_then_any_and_commit_atomically) {
+    auto set = fixture();
+    set.clips.push_back({"idle/south", true, {set.clips[0].frames[0]}});
+    ayt::ay2d::SpriteClipMap2D map;
+    std::string error;
+    CHECK(map.configure(set, {
+        {"walk", ayt::ay2d::SpriteFacing2D::West, "walk/south", true},
+        {"idle", ayt::ay2d::SpriteFacing2D::Any, "idle/south", false},
+        {"walk", ayt::ay2d::SpriteFacing2D::East, "walk/south", false},
+    }, &error));
+    CHECK(error.empty());
+    CHECK(map.size() == 3);
+    ayt::ay2d::SpriteClipChoice2D choice;
+    CHECK(map.resolve("walk", ayt::ay2d::SpriteFacing2D::West, choice));
+    CHECK(choice.clipName == "walk/south");
+    CHECK(choice.mirrorX);
+    CHECK(map.resolve("idle", ayt::ay2d::SpriteFacing2D::North, choice));
+    CHECK(choice.clipName == "idle/south");
+    CHECK_FALSE(choice.mirrorX);
+    CHECK_FALSE(map.resolve("walk", ayt::ay2d::SpriteFacing2D::North, choice));
+    CHECK(choice.clipName == "idle/south");
+    CHECK_FALSE(map.configure(set, {
+        {"walk", ayt::ay2d::SpriteFacing2D::East, "walk/south", false},
+        {"walk", ayt::ay2d::SpriteFacing2D::East, "walk/south", true},
+    }, &error));
+    CHECK(map.size() == 3);
+    CHECK(map.resolve("walk", ayt::ay2d::SpriteFacing2D::West, choice));
+    CHECK(choice.mirrorX);
+    CHECK_FALSE(map.configure(set, {
+        {"missing", ayt::ay2d::SpriteFacing2D::Any, "unknown", false},
+    }));
+    CHECK(map.size() == 3);
 }
 
 TEST_CASE(variable_duration_loop_emits_initial_and_crossed_cues) {
