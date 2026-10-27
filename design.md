@@ -796,6 +796,12 @@ Concrete lock:
 
 ## 8. Collision & navigation interface (defer backend)
 
+This section preserves the original Phase 0 interface sketch. Its declarations
+below are historical, not the current public API. The implemented tile query
+types are in `AY2D/TileCollision.h`; the current finite-grid navigation API
+and ownership boundary are in §5B and `AY2D/TileWalkGrid2D.h`. Box2D response
+and physical character movement remain outside AY2D.
+
 ### 8.1 `ITileCollisionQuery` interface (Phase 0 shape only)
 
 ```cpp
