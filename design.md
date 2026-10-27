@@ -109,6 +109,9 @@ The standalone `AY2D_SpriteClipInspect --variant` uses the same bounded
 signatures and declared dimensions. A valid header with truncated pixel data
 cannot pass its complete art-swap check. Route binding and normalized
 action/facing mappings are checked separately from image decoding.
+For the two-bundle mode, both route files must resolve beneath their own
+asset root and use version-2 explicit clip-document binding. Legacy unbound
+routes remain valid for the single-bundle authoring check only.
 An optional page acquisition call resolves every page from the mounted
 database or loose asset root, checks decoded dimensions against the document,
 and swaps the complete CPU lease vector only after success. It does not upload

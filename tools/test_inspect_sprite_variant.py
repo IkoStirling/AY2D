@@ -47,13 +47,13 @@ class SpriteVariantInspectorTests(unittest.TestCase):
             (root / "actor.sproutes").write_text(
                 json.dumps(routes), encoding="utf-8")
 
-    def run_variant(self):
+    def run_variant(self, source_routes=None, variant_routes=None):
         return subprocess.run([
             self.executable,
             str(self.source / "actor.spc"), str(self.source),
-            str(self.source / "actor.sproutes"), "--variant",
+            str(source_routes or self.source / "actor.sproutes"), "--variant",
             str(self.variant / "actor.spc"), str(self.variant),
-            str(self.variant / "actor.sproutes")],
+            str(variant_routes or self.variant / "actor.sproutes")],
             capture_output=True, text=True, check=False)
 
     def test_compatible_variant_checks_both_closures(self):
@@ -95,6 +95,22 @@ class SpriteVariantInspectorTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("invalid PNG pixel data", result.stderr)
                 page.write_bytes(original)
+
+    def test_complete_check_requires_bound_routes_below_each_asset_root(self):
+        outside = self.root / "outside.sproutes"
+        outside.write_bytes((self.source / "actor.sproutes").read_bytes())
+        result = self.run_variant(source_routes=outside)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("route document escapes asset root", result.stderr)
+
+        path = self.variant / "actor.sproutes"
+        routes = json.loads(path.read_text(encoding="utf-8"))
+        routes["version"] = 1
+        del routes["clipDocument"]
+        path.write_text(json.dumps(routes), encoding="utf-8")
+        result = self.run_variant()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("requires bound routes", result.stderr)
 
 
 if __name__ == "__main__":

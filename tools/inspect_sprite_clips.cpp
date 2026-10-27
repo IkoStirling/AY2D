@@ -88,7 +88,19 @@ bool loadRoutes(const std::filesystem::path& routePath,
                 const std::filesystem::path& manifestPath,
                 const std::filesystem::path& root,
                 const ayt::ay2d::SpriteClipSet2D& set,
-                ayt::ay2d::SpriteClipMap2D& map) {
+                ayt::ay2d::SpriteClipMap2D& map,
+                bool requireBound = false) {
+    if (requireBound) {
+        std::error_code ec;
+        const auto physical = std::filesystem::canonical(routePath, ec);
+        const auto relative = ec ? std::filesystem::path{} :
+            std::filesystem::relative(physical, root, ec);
+        if (ec || relative.empty() || relative.is_absolute() ||
+            *relative.begin() == "..") {
+            std::cerr << "route document escapes asset root\n";
+            return false;
+        }
+    }
     std::string routeSource;
     if (!readBounded(routePath, 256u * 1024u, routeSource)) {
         std::cerr << "cannot read bounded routes\n";
@@ -99,6 +111,10 @@ bool loadRoutes(const std::filesystem::path& routePath,
     if (!ayt::ay2d::editor::parseSpriteClipRouteDocument2D(
             routeSource, routeData, &error)) {
         std::cerr << "invalid routes: " << error << '\n';
+        return false;
+    }
+    if (requireBound && routeData.clipDocument.empty()) {
+        std::cerr << "complete variant check requires bound routes\n";
         return false;
     }
     if (!routeData.clipDocument.empty()) {
@@ -155,7 +171,8 @@ int main(int argc, char** argv) {
     std::size_t routes = 0;
     ayt::ay2d::SpriteClipMap2D sourceMap;
     if (hasRoutes) {
-        if (!loadRoutes(argv[3], argv[1], root, set, sourceMap)) return 1;
+        if (!loadRoutes(argv[3], argv[1], root, set, sourceMap,
+                        fullVariant)) return 1;
         routes = sourceMap.size();
     }
     if (compareArt) {
@@ -194,7 +211,7 @@ int main(int argc, char** argv) {
         if (!validatePages(variant, variantRoot)) return 1;
         ayt::ay2d::SpriteClipMap2D variantMap;
         if (!loadRoutes(argv[7], argv[5], variantRoot,
-                        variant, variantMap)) return 1;
+                        variant, variantMap, true)) return 1;
         if (!sourceMap.sameRoutes(variantMap)) {
             std::cerr << "variant action routes differ\n";
             return 1;
