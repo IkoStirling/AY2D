@@ -465,6 +465,17 @@ TEST_CASE(sequence_snapshot_checks_queued_followup_timeline) {
     CHECK(restored.advanceUs(300000).startedQueuedOneShot);
     CHECK(restored.player().clip()->name == "turn");
     CHECK(restored.mirrorX());
+    auto repaintedArt = set;
+    repaintedArt.pages[0].texturePath = "textures/repainted.png";
+    CHECK(ayt::ay2d::spriteClipArtSwapCompatible2D(set, repaintedArt));
+    SpriteClipSequence2D repainted;
+    CHECK(repainted.restore(repaintedArt, state));
+    CHECK(repainted.queuedClipName() == "turn");
+    CHECK(repainted.advanceUs(300000).startedQueuedOneShot);
+    CHECK(repainted.player().clip()->name == "turn");
+    CHECK(repainted.mirrorX());
+    CHECK(repainted.advanceUs(300000).returnedToBase);
+    CHECK(repainted.player().clip()->name == "walk/south");
     auto changed = set;
     changed.clips.back().frames[0].durationMs += 1;
     CHECK_FALSE(restored.restore(changed, state));
