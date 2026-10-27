@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pack metadata.json PNG-sequence ZIPs into AliyatSpriteClips2D v1.
+"""Pack metadata.json PNG-sequence ZIPs or directories into AliyatSpriteClips2D v1.
 
-Requires Pillow. The source ZIPs are read without extracting arbitrary paths.
+Requires Pillow. ZIPs are read without extraction; directories reject links.
 The output directory must be new, so an import failure cannot replace an
 existing game's assets. An optional authoring sidecar preserves timing, pivots,
 cues and sockets across reimports; source metadata does not contain them.
@@ -106,47 +106,102 @@ def apply_annotations(clips: list[dict], annotations: dict):
             raise ValueError(f"Annotated clip duration exceeds one hour: {name}")
 
 
-def source_frames(archives: list[Path], selected: set[str], rotations: bool):
+def source_frames(sources: list[Path], selected: set[str], rotations: bool):
     result = []
     seen = set()
-    for archive in archives:
-        with zipfile.ZipFile(archive) as reader:
-            infos = reader.infolist()
-            if len(infos) > 16384 or sum(entry.file_size for entry in infos) > MAX_SOURCE_BYTES:
-                raise ValueError(f"ZIP budget exceeded: {archive}")
-            members = {}
-            for entry in infos:
-                if not safe_member(entry.filename) or entry.filename in members or \
-                        entry.file_size > MAX_FRAME_BYTES:
-                    raise ValueError(f"Unsafe or oversized ZIP member: {entry.filename}")
-                members[entry.filename] = entry
-            if "metadata.json" not in members:
-                raise ValueError(f"Missing metadata.json: {archive}")
-            metadata = json.loads(reader.read("metadata.json"))
-            for state in metadata.get("states", []):
-                folder = state["folder"]
-                groups = state["frames"]
-                for action, directions in groups["animations"].items():
-                    for direction, names in directions.items():
-                        clip = f"{folder}/{action}/{direction}"
-                        if selected and clip not in selected:
-                            continue
-                        if clip in seen:
-                            raise ValueError(f"Duplicate clip: {clip}")
-                        seen.add(clip)
-                        result.append((clip, [reader.read(members[name]) for name in names
-                                              if name in members]))
-                        if len(result[-1][1]) != len(names):
-                            raise ValueError(f"Missing frame in {clip}")
-                if rotations:
-                    for direction, name in groups["rotations"].items():
-                        clip = f"{folder}/rotation/{direction}"
-                        if selected and clip not in selected:
-                            continue
-                        if clip in seen or name not in members:
-                            raise ValueError(f"Duplicate clip or missing rotation: {clip}")
-                        seen.add(clip)
-                        result.append((clip, [reader.read(name)]))
+    frame_count = 0
+
+    def append_clips(metadata: dict, read_member):
+        nonlocal frame_count
+        if not isinstance(metadata, dict) or \
+                not isinstance(metadata.get("states"), list):
+            raise ValueError("Invalid frame source metadata")
+        for state in metadata.get("states", []):
+            folder = state["folder"]
+            groups = state["frames"]
+            for action, directions in groups["animations"].items():
+                for direction, names in directions.items():
+                    clip = f"{folder}/{action}/{direction}"
+                    if selected and clip not in selected:
+                        continue
+                    if clip in seen:
+                        raise ValueError(f"Duplicate clip: {clip}")
+                    if not valid_name(clip) or not isinstance(names, list) or \
+                            not 1 <= len(names) <= 4096 or \
+                            len(result) >= 256 or \
+                            len(names) > 16384 - frame_count:
+                        raise ValueError(f"Clip or frame budget exceeded: {clip}")
+                    seen.add(clip)
+                    result.append((clip, [read_member(name) for name in names]))
+                    frame_count += len(names)
+            if rotations:
+                for direction, name in groups["rotations"].items():
+                    clip = f"{folder}/rotation/{direction}"
+                    if selected and clip not in selected:
+                        continue
+                    if clip in seen:
+                        raise ValueError(f"Duplicate clip: {clip}")
+                    if not valid_name(clip) or len(result) >= 256 or \
+                            frame_count >= 16384:
+                        raise ValueError(f"Clip or frame budget exceeded: {clip}")
+                    seen.add(clip)
+                    result.append((clip, [read_member(name)]))
+                    frame_count += 1
+
+    for source in sources:
+        if source.is_dir():
+            if source.is_symlink():
+                raise ValueError(f"Linked frame directory is not allowed: {source}")
+            root = source.resolve(strict=True)
+            total_bytes = 0
+
+            def read_directory_member(name: str) -> bytes:
+                nonlocal total_bytes
+                if not safe_member(name):
+                    raise ValueError(f"Unsafe frame path: {name}")
+                path = root
+                for part in Path(name).parts:
+                    path = path / part
+                    if path.is_symlink():
+                        raise ValueError(f"Linked frame path is not allowed: {name}")
+                if not path.is_file():
+                    raise ValueError(f"Missing frame: {name}")
+                size = path.stat().st_size
+                if size > MAX_FRAME_BYTES or size > MAX_SOURCE_BYTES - total_bytes:
+                    raise ValueError(f"Frame directory budget exceeded: {name}")
+                with path.open("rb") as reader:
+                    payload = reader.read(size + 1)
+                if len(payload) != size:
+                    raise ValueError(f"Frame changed during read: {name}")
+                total_bytes += size
+                return payload
+
+            metadata = json.loads(read_directory_member("metadata.json"))
+            append_clips(metadata, read_directory_member)
+        else:
+            with zipfile.ZipFile(source) as reader:
+                infos = reader.infolist()
+                if len(infos) > 16384 or \
+                        sum(entry.file_size for entry in infos) > MAX_SOURCE_BYTES:
+                    raise ValueError(f"ZIP budget exceeded: {source}")
+                members = {}
+                for entry in infos:
+                    if not safe_member(entry.filename) or \
+                            entry.filename in members or \
+                            entry.file_size > MAX_FRAME_BYTES:
+                        raise ValueError(
+                            f"Unsafe or oversized ZIP member: {entry.filename}")
+                    members[entry.filename] = entry
+                if "metadata.json" not in members:
+                    raise ValueError(f"Missing metadata.json: {source}")
+
+                def read_zip_member(name: str) -> bytes:
+                    if name not in members:
+                        raise ValueError(f"Missing frame: {name}")
+                    return reader.read(members[name])
+
+                metadata = json.loads(read_zip_member("metadata.json"))
+                append_clips(metadata, read_zip_member)
     missing = selected - seen
     if missing:
         raise ValueError(f"Unknown clip selection: {', '.join(sorted(missing))}")
@@ -269,7 +324,8 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archives", type=Path, nargs="+")
+    parser.add_argument("archives", type=Path, nargs="+",
+                        help="metadata.json PNG-frame ZIPs or directories")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--asset-prefix", required=True,
                         help="project asset-root-relative path of atlas pages")

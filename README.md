@@ -98,7 +98,7 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 具名像素动画使用 `AY2D/SpriteClip2D.h` 的 `SpriteClipSet2D` 与
 `SpriteClipPlayer2D`：逐帧时长、任意图集矩形、原始画布与透明裁切偏移、脚底等
 枢轴、入帧提示及具名挂点均为独立数据。`AY2DSpriteClipCodec` 严格读写实验性
-`.spc` JSON；`tools/import_sprite_clips.py` 可把带 `metadata.json` 的 PNG 帧 ZIP
+`.spc` JSON；`tools/import_sprite_clips.py` 可把带 `metadata.json` 的 PNG 帧 ZIP 或同结构目录
 打成图集和文档；可选 `--annotations` JSON 边车保留重导入时的逐帧时长、枢轴、
 入帧提示和挂点；`--atlas-size` 可在 512/1024/2048/4096 像素页间选择，
 默认 2048，以便更高分辨率帧重导入；`AY2D_SpriteClipInspect` 检查页引用；

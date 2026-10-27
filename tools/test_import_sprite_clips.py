@@ -79,6 +79,45 @@ class ImportSpriteClipsTests(unittest.TestCase):
             self.assertEqual(result["clips"][0]["frames"][0]["rect"][2], 2050)
             self.assertEqual(result["pages"][0]["width"], 2054)
 
+    def test_png_frame_directory_matches_zip_and_rejects_traversal(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            name = "actor/idle/south/000.png"
+            archive = root / "actor.zip"
+            self.make_zip(archive, name)
+            source = root / "frames"
+            (source / "actor/idle/south").mkdir(parents=True)
+            with zipfile.ZipFile(archive) as reader:
+                (source / "metadata.json").write_bytes(
+                    reader.read("metadata.json"))
+                (source / name).write_bytes(reader.read(name))
+            zipped = root / "zip-output"
+            directory = root / "directory-output"
+            import_clips([archive], zipped, "textures/actor", "actor",
+                         83, set(), False, set())
+            import_clips([source], directory, "textures/actor", "actor",
+                         83, set(), False, set())
+            self.assertEqual((zipped / "actor.spc").read_bytes(),
+                             (directory / "actor.spc").read_bytes())
+            self.assertEqual((zipped / "actor_page_000.png").read_bytes(),
+                             (directory / "actor_page_000.png").read_bytes())
+            metadata = json.loads((source / "metadata.json").read_text())
+            metadata["states"][0]["frames"]["animations"]["idle"]["south"] = [
+                "../outside.png"]
+            (source / "metadata.json").write_text(json.dumps(metadata))
+            bad_output = root / "bad-output"
+            with self.assertRaisesRegex(ValueError, "Unsafe frame path"):
+                import_clips([source], bad_output, "textures/actor", "actor",
+                             83, set(), False, set())
+            self.assertFalse(bad_output.exists())
+            metadata["states"][0]["frames"]["animations"]["idle"]["south"] = [
+                "actor/idle/south/missing.png"]
+            (source / "metadata.json").write_text(json.dumps(metadata))
+            with self.assertRaisesRegex(ValueError, "Missing frame"):
+                import_clips([source], bad_output, "textures/actor", "actor",
+                             83, set(), False, set())
+            self.assertFalse(bad_output.exists())
+
     def test_path_traversal_rejected_without_publishing(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
