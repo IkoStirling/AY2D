@@ -34,7 +34,8 @@ bool adjacentAndOpen(const FacilityNode2D& from,
 } // namespace
 
 FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
-    std::span<const FacilityTransportEdge2D> supplied) noexcept {
+    std::span<const FacilityTransportEdge2D> supplied,
+    bool captureTransfers) noexcept {
     FacilityStep2D report;
     report.tick = _tick;
     report.topologyRevision = _topologyRevision;
@@ -117,8 +118,13 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
             std::greater<SearchEntry>> queue;
         std::size_t pushes = 0;
         bool exhausted = false;
-        const auto pull = [&](std::size_t sink, std::uint64_t wanted) {
+        const auto pull = [&](std::size_t sink, std::uint64_t wanted,
+                              bool toStorage) {
             std::uint64_t moved = std::min(wanted, supply[sink]);
+            if (captureTransfers && moved)
+                report.transfers.push_back({_nodes[sink].id,
+                    _nodes[sink].id, static_cast<std::uint32_t>(moved),
+                    toStorage});
             supply[sink] -= moved;
             wanted -= moved;
             while (wanted) {
@@ -167,6 +173,10 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
                 supply[source] -= amount;
                 wanted -= amount;
                 moved += amount;
+                if (captureTransfers)
+                    report.transfers.push_back({_nodes[source].id,
+                        _nodes[sink].id, static_cast<std::uint32_t>(amount),
+                        toStorage});
                 ++pushes;
             }
             return moved;
@@ -181,10 +191,11 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
                 : _nodes[a].priority > _nodes[b].priority;
         });
         for (const auto i : consumers) {
-            const auto amount = pull(i, _nodes[i].demand);
+            const auto amount = pull(i, _nodes[i].demand, false);
             if (exhausted) {
                 report.error = FacilityError2D::Capacity;
                 report.nodes.clear();
+                report.transfers.clear();
                 return report;
             }
             report.nodes[i].delivered = static_cast<std::uint32_t>(amount);
@@ -193,10 +204,11 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
             report.delivered += amount;
         }
         for (std::size_t i = 0; i < count; ++i) {
-            const auto amount = pull(i, _nodes[i].storageCapacity);
+            const auto amount = pull(i, _nodes[i].storageCapacity, true);
             if (exhausted) {
                 report.error = FacilityError2D::Capacity;
                 report.nodes.clear();
+                report.transfers.clear();
                 return report;
             }
             candidate[i].stored = static_cast<std::uint32_t>(amount);
@@ -208,6 +220,7 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
             + report.storedAfter + report.spilled) {
             report.error = FacilityError2D::Invalid;
             report.nodes.clear();
+            report.transfers.clear();
             return report;
         }
         _nodes.swap(candidate);
@@ -217,6 +230,7 @@ FacilityStep2D FacilityNetwork2D::stepTransport(std::uint64_t nextTick,
     } catch (const std::bad_alloc&) {
         report.error = FacilityError2D::Capacity;
         report.nodes.clear();
+        report.transfers.clear();
         return report;
     }
 }

@@ -99,4 +99,51 @@ TEST_CASE(joint_checkpoint_restores_inventory_heat_ports_and_owners)
           MixtureFacilityCheckpointStatus2D::InvalidState);
 }
 
+TEST_CASE(directed_checkpoint_restores_valve_and_stored_heat_for_next_tick)
+{
+    MatterMixture2D matter;
+    FacilityNetwork2D facility;
+    const std::array<std::uint32_t, 1> species{11};
+    CHECK(matter.initialize(2, 1, species) == MatterError2D::None);
+    CHECK(facility.initialize(2, 1) == FacilityError2D::None);
+    FacilityNode2D source;
+    source.id = 10; source.cell = {0, 0}; source.resource = 11;
+    source.ports = 2; source.storageCapacity = 5; source.stored = 5;
+    FacilityNode2D sink;
+    sink.id = 20; sink.cell = {1, 0}; sink.resource = 11;
+    sink.ports = 8;
+    CHECK(facility.upsert(source) == FacilityError2D::None);
+    CHECK(facility.upsert(sink) == FacilityError2D::None);
+    MixtureFacilityLayout2D layout;
+    layout.directed = true;
+    layout.ports = {
+        {10, {0, 0}, 11, MatterFacilityChannel2D::Gas,
+            MatterFacilityDirection2D::Intake, 0},
+        {20, {1, 0}, 11, MatterFacilityChannel2D::Gas,
+            MatterFacilityDirection2D::Outlet, 5}};
+    layout.edges = {{10, 20, 5}};
+    MixtureFacilityHeatLedger2D heat{0, {{10, 20}}};
+    std::vector<std::uint8_t> bytes;
+    CHECK(encodeMixtureFacilityHeatCheckpoint2D(
+        matter, facility, layout, heat, bytes) ==
+          MixtureFacilityCheckpointStatus2D::None);
+    MatterMixture2D loadedMatter;
+    FacilityNetwork2D loadedFacility;
+    MixtureFacilityLayout2D loadedLayout;
+    MixtureFacilityHeatLedger2D loadedHeat;
+    CHECK(restoreMixtureFacilityHeatCheckpoint2D(bytes,
+        loadedMatter, loadedFacility, loadedLayout, loadedHeat) ==
+          MixtureFacilityCheckpointStatus2D::None);
+    CHECK(loadedLayout.directed && loadedLayout.edges.size() == 1);
+    MixtureFacilityOptions2D options;
+    options.directed = loadedLayout.directed;
+    options.edges = loadedLayout.edges;
+    CHECK(exchangeMixtureFacilityWithHeat2D(loadedMatter, loadedFacility,
+        loadedHeat, 1, loadedLayout.ports, options).error ==
+          MatterFacilityError2D::None);
+    CHECK(loadedHeat.entries.empty());
+    CHECK(loadedMatter.cell({1, 0})->heat == 20);
+    CHECK(loadedMatter.cell({1, 0})->gas[0] == 5);
+}
+
 TEST_SUITE_END

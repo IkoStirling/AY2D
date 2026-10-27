@@ -6544,19 +6544,23 @@ untrusted content. The older `AYMF` format remains readable by its own API.
 `exchangeMixtureFacilityWithHeat2D` keeps per-node stored heat in a separate
 `MixtureFacilityHeatLedger2D`. It first validates exact ledger coverage of
 nonempty storage at the shared tick, then prepares the ordinary mass exchange
-on private copies with zero transfer heat. For each undirected resource bus it
-combines old stored energy and intake energy, distributes integer energy in
-stable node order according to delivered and retained mass, and verifies the
-cell heat bounds and energy balance before swapping matter, facility and ledger.
-The caller supplies signed `heatPerUnit` for new intake only. Directed routes
-are rejected until mass provenance is available; this prevents ambiguous heat
-assignment among outlets. The older exchange still rejects nonzero transfer
-heat when storage capacity exists.
+on private copies with zero transfer heat. Each undirected resource bus combines
+old stored energy and intake energy and distributes integer energy in stable
+node order according to delivered and retained mass. For directed routes,
+`stepTransport` optionally records every local or routed source-to-destination
+pull in exact settlement order, including whether it serves demand or storage.
+The heat ledger combines each source node's old stored heat and current intake
+heat, then partitions that source's remaining energy by each recorded mass pull.
+This preserves source provenance through junctions and valves without changing
+the route solver. Both paths verify cell heat bounds, stored-heat bounds and
+global energy balance before swapping matter, facility and ledger. The caller
+supplies signed `heatPerUnit` for new intake only. The older two-owner exchange
+still rejects nonzero transfer heat when storage capacity exists.
 
 `MixtureFacilityHeatCheckpoint2D` adds a bounded `AYMH`/version-1 wrapper
 around `AYML`. It stores the sorted thermal ledger alongside the nested layout,
 including the tick. Encode and restore validate exact stored-node coverage,
-limits and undirected topology, then restore all four values together. The
+limits and optional directed topology, then restore all four values together. The
 checksum detects accidental corruption, while the game owns atomic file
 replacement, content rules and external receipts. `AYMF` and `AYML` remain
 readable through their respective APIs.

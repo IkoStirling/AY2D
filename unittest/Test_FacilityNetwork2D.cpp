@@ -161,7 +161,7 @@ TEST_SUITE(FacilityNetwork2DSuite)
         const std::array<FacilityTransportEdge2D, 3> edges{{
             {1, 2, 60}, {2, 3, 60}, {3, 4, 60}
         }};
-        const auto first = network.stepTransport(1, edges);
+        const auto first = network.stepTransport(1, edges, true);
         CHECK(first.error == FacilityError2D::None);
         CHECK_INT_EQ(1u, first.networkCount);
         CHECK_INT_EQ(50u, first.nodes[2].delivered);
@@ -170,6 +170,14 @@ TEST_SUITE(FacilityNetwork2DSuite)
         CHECK_INT_EQ(40u, first.spilled);
         CHECK(first.storedBefore + first.generated == first.delivered
             + first.storedAfter + first.spilled);
+        CHECK(first.transfers.size() == 2);
+        CHECK(first.transfers[0].sourceId == 1 &&
+              first.transfers[0].destinationId == 3 &&
+              first.transfers[0].amount == 50 &&
+              !first.transfers[0].toStorage);
+        CHECK(first.transfers[1].sourceId == 1 &&
+              first.transfers[1].destinationId == 4 &&
+              first.transfers[1].amount == 10);
 
         // A one-way valve with only the reverse path blocks the source.
         const std::array<FacilityTransportEdge2D, 1> reverse{{{2, 1, 100}}};
@@ -177,6 +185,7 @@ TEST_SUITE(FacilityNetwork2DSuite)
         CHECK(second.error == FacilityError2D::None);
         CHECK_INT_EQ(0u, second.delivered);
         CHECK_INT_EQ(100u, second.spilled);
+        CHECK(second.transfers.empty());
     }
 
     TEST_CASE(TransportInputOrderAndInvalidEdges) {

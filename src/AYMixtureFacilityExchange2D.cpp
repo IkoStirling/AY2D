@@ -117,7 +117,8 @@ MixtureFacilityResult2D exchangeMixtureFacility2D(
             }
         }
         result.facility=options.directed
-            ? stagedFacility.stepTransport(nextTick,options.edges)
+            ? stagedFacility.stepTransport(nextTick,options.edges,
+                options.captureTransfers)
             : stagedFacility.step(nextTick);
         if (result.facility.error!=FacilityError2D::None) {
             result.error=MatterFacilityError2D::Facility;

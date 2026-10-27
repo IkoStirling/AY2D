@@ -55,6 +55,15 @@ struct FacilityNodeFlow2D {
     std::uint32_t storedAfter = 0;
 };
 
+/// One exact source-to-destination allocation made by stepTransport. The
+/// source is a node's combined old inventory and current production; a game
+/// that tracks a carried property can split that source in stable pull order.
+struct FacilityTransfer2D {
+    std::uint64_t sourceId = 0, destinationId = 0;
+    std::uint32_t amount = 0;
+    bool toStorage = false;
+};
+
 struct FacilityStep2D {
     FacilityError2D error = FacilityError2D::None;
     std::uint64_t tick = 0, topologyRevision = 0;
@@ -62,6 +71,7 @@ struct FacilityStep2D {
     std::uint64_t generated = 0, delivered = 0;
     std::uint64_t storedBefore = 0, storedAfter = 0, spilled = 0;
     std::vector<FacilityNodeFlow2D> nodes; // Ascending node ID.
+    std::vector<FacilityTransfer2D> transfers; // Opt-in directed provenance.
 };
 
 /// A directed per-tick route between two adjacent nodes with reciprocal
@@ -99,8 +109,11 @@ public:
     /// Invalid edges or route budget exhaustion leave nodes/tick unchanged.
     /// Supplied edges are caller-owned and do not advance topologyRevision or
     /// appear in snapshot(); persist/rebuild them with game facility content.
+    /// captureTransfers records the exact pull order, including local supply.
+    /// Its bounded trace is for carried properties such as stored heat.
     [[nodiscard]] FacilityStep2D stepTransport(std::uint64_t nextTick,
-        std::span<const FacilityTransportEdge2D> edges) noexcept;
+        std::span<const FacilityTransportEdge2D> edges,
+        bool captureTransfers = false) noexcept;
     [[nodiscard]] FacilitySnapshot2D snapshot() const;
     /// Validate every node before replacing any live state.
     [[nodiscard]] FacilityError2D restore(const FacilitySnapshot2D& state) noexcept;

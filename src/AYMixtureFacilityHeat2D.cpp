@@ -18,6 +18,10 @@ struct HeatBus {
     std::int64_t sourceHeat = 0;
     std::vector<HeatRecipient> recipients;
 };
+struct HeatSource {
+    std::uint64_t remainingMass = 0;
+    std::int64_t remainingHeat = 0;
+};
 bool validLedger(const FacilitySnapshot2D& before,
                  const MixtureFacilityHeatLedger2D& ledger) noexcept {
     if (ledger.tick != before.tick) return false;
@@ -54,7 +58,7 @@ MixtureFacilityResult2D exchangeMixtureFacilityWithHeat2D(
         result.error = MatterFacilityError2D::InvalidTick;
         return result;
     }
-    if (options.directed || !options.edges.empty() ||
+    if ((!options.directed && !options.edges.empty()) ||
         options.heatPerUnit < -kMaximumHeatPerUnit ||
         options.heatPerUnit > kMaximumHeatPerUnit) {
         result.error = MatterFacilityError2D::Invalid;
@@ -78,13 +82,13 @@ MixtureFacilityResult2D exchangeMixtureFacilityWithHeat2D(
         FacilityNetwork2D stagedFacility = facility;
         const auto inputHeatPerUnit = options.heatPerUnit;
         options.heatPerUnit = 0; // Mass routing first; heat stays private.
+        options.captureTransfers = options.directed;
         result = exchangeMixtureFacility2D(stagedMatter, stagedFacility,
             nextTick, ports, options);
         if (result.error != MatterFacilityError2D::None) return result;
         result.storedHeatBefore = oldTotalHeat;
 
         std::map<std::uint64_t, const FacilityNodeFlow2D*> flows;
-        std::map<std::uint64_t, HeatBus> buses;
         for (std::size_t i = 0; i < result.facility.nodes.size(); ++i) {
             const auto& flow = result.facility.nodes[i];
             if (i >= before.nodes.size() || before.nodes[i].id != flow.id ||
@@ -93,74 +97,134 @@ MixtureFacilityResult2D exchangeMixtureFacilityWithHeat2D(
                 return result;
             }
             flows.emplace(flow.id, &flow);
-            auto& bus = buses[flow.networkId];
-            bus.sourceMass += before.nodes[i].stored;
-            if (before.nodes[i].stored)
-                bus.sourceHeat += storedHeat.at(flow.id);
-            if (flow.storedAfter)
-                bus.recipients.push_back({flow.id, flow.storedAfter, true});
-        }
-        for (const auto& port : ports) {
-            const auto found = flows.find(port.nodeId);
-            if (found == flows.end()) {
-                result.error = MatterFacilityError2D::Imbalanced;
-                return result;
-            }
-            const auto& flow = *found->second;
-            auto& bus = buses.at(flow.networkId);
-            if (port.direction == MatterFacilityDirection2D::Intake) {
-                bus.sourceMass += flow.generated;
-                const auto carried = std::int64_t(flow.generated) *
-                    inputHeatPerUnit;
-                bus.sourceHeat += carried;
-                result.conduitHeatMoved += static_cast<std::uint64_t>(
-                    carried < 0 ? -carried : carried);
-            } else if (flow.delivered) {
-                bus.recipients.push_back({flow.id, flow.delivered, false});
-            }
         }
 
         std::map<std::uint64_t, std::int64_t> outletHeat;
         MixtureFacilityHeatLedger2D candidate;
         candidate.tick = nextTick;
-        for (auto& [networkId, bus] : buses) {
-            (void)networkId;
-            std::sort(bus.recipients.begin(), bus.recipients.end(),
-                [](const auto& a, const auto& b) {
-                    return a.nodeId == b.nodeId ? a.storage < b.storage
-                        : a.nodeId < b.nodeId;
-                });
-            std::uint64_t recipientMass = 0;
-            for (const auto& recipient : bus.recipients)
-                recipientMass += recipient.amount;
-            if (recipientMass != bus.sourceMass ||
-                (!recipientMass && bus.sourceHeat)) {
-                result.error = MatterFacilityError2D::Imbalanced;
-                return result;
+        if (options.directed) {
+            std::map<std::uint64_t, HeatSource> sources;
+            std::map<std::uint64_t, std::uint64_t> outletMass, storageMass;
+            std::map<std::uint64_t, std::int64_t> storageHeat;
+            for (const auto& node : before.nodes) {
+                const auto& flow = *flows.at(node.id);
+                const auto carried = std::int64_t(flow.generated) *
+                    inputHeatPerUnit;
+                result.conduitHeatMoved += static_cast<std::uint64_t>(
+                    carried < 0 ? -carried : carried);
+                sources.emplace(node.id, HeatSource{
+                    std::uint64_t(node.stored) + flow.generated,
+                    (node.stored ? storedHeat.at(node.id) : 0) + carried});
             }
-            auto remainingMass = recipientMass;
-            auto remainingHeat = bus.sourceHeat;
-            for (const auto& recipient : bus.recipients) {
-                const auto amount = std::int64_t(recipient.amount);
-                const auto share = remainingHeat / std::int64_t(remainingMass)
-                    * amount + (remainingHeat % std::int64_t(remainingMass))
-                    * amount / std::int64_t(remainingMass);
-                remainingMass -= recipient.amount;
-                remainingHeat -= share;
-                if (recipient.storage) {
-                    candidate.entries.push_back({recipient.nodeId, share});
-                    result.storedHeatAfter += share;
+            for (const auto& transfer : result.facility.transfers) {
+                const auto from = sources.find(transfer.sourceId);
+                if (from == sources.end() || !flows.contains(transfer.destinationId)
+                    || !transfer.amount ||
+                    transfer.amount > from->second.remainingMass) {
+                    result.error = MatterFacilityError2D::Imbalanced;
+                    return result;
+                }
+                auto& source = from->second;
+                const auto amount = std::int64_t(transfer.amount);
+                const auto mass = std::int64_t(source.remainingMass);
+                const auto share = source.remainingHeat / mass * amount +
+                    (source.remainingHeat % mass) * amount / mass;
+                source.remainingMass -= transfer.amount;
+                source.remainingHeat -= share;
+                if (transfer.toStorage) {
+                    storageMass[transfer.destinationId] += transfer.amount;
+                    storageHeat[transfer.destinationId] += share;
                 } else {
-                    outletHeat.emplace(recipient.nodeId, share);
+                    outletMass[transfer.destinationId] += transfer.amount;
+                    outletHeat[transfer.destinationId] += share;
                 }
             }
-            if (remainingMass || remainingHeat) {
-                result.error = MatterFacilityError2D::Imbalanced;
-                return result;
+            for (const auto& [nodeId, source] : sources)
+                if (source.remainingMass || source.remainingHeat) {
+                    result.error = MatterFacilityError2D::Imbalanced;
+                    return result;
+                }
+            for (const auto& flow : result.facility.nodes) {
+                if (outletMass[flow.id] != flow.delivered ||
+                    storageMass[flow.id] != flow.storedAfter) {
+                    result.error = MatterFacilityError2D::Imbalanced;
+                    return result;
+                }
+                if (flow.storedAfter) {
+                    const auto heat = storageHeat[flow.id];
+                    candidate.entries.push_back({flow.id, heat});
+                    result.storedHeatAfter += heat;
+                }
             }
+        } else {
+            std::map<std::uint64_t, HeatBus> buses;
+            for (std::size_t i = 0; i < before.nodes.size(); ++i) {
+                const auto& node = before.nodes[i];
+                const auto& flow = result.facility.nodes[i];
+                auto& bus = buses[flow.networkId];
+                bus.sourceMass += node.stored;
+                if (node.stored) bus.sourceHeat += storedHeat.at(node.id);
+                if (flow.storedAfter)
+                    bus.recipients.push_back({flow.id, flow.storedAfter, true});
+            }
+            for (const auto& port : ports) {
+                const auto found = flows.find(port.nodeId);
+                if (found == flows.end()) {
+                    result.error = MatterFacilityError2D::Imbalanced;
+                    return result;
+                }
+                const auto& flow = *found->second;
+                auto& bus = buses.at(flow.networkId);
+                if (port.direction == MatterFacilityDirection2D::Intake) {
+                    bus.sourceMass += flow.generated;
+                    const auto carried = std::int64_t(flow.generated) *
+                        inputHeatPerUnit;
+                    bus.sourceHeat += carried;
+                    result.conduitHeatMoved += static_cast<std::uint64_t>(
+                        carried < 0 ? -carried : carried);
+                } else if (flow.delivered) {
+                    bus.recipients.push_back({flow.id, flow.delivered, false});
+                }
+            }
+            for (auto& [networkId, bus] : buses) {
+                (void)networkId;
+                std::sort(bus.recipients.begin(), bus.recipients.end(),
+                    [](const auto& a, const auto& b) {
+                        return a.nodeId == b.nodeId ? a.storage < b.storage
+                            : a.nodeId < b.nodeId;
+                    });
+                std::uint64_t recipientMass = 0;
+                for (const auto& recipient : bus.recipients)
+                    recipientMass += recipient.amount;
+                if (recipientMass != bus.sourceMass ||
+                    (!recipientMass && bus.sourceHeat)) {
+                    result.error = MatterFacilityError2D::Imbalanced;
+                    return result;
+                }
+                auto remainingMass = recipientMass;
+                auto remainingHeat = bus.sourceHeat;
+                for (const auto& recipient : bus.recipients) {
+                    const auto amount = std::int64_t(recipient.amount);
+                    const auto share = remainingHeat / std::int64_t(remainingMass)
+                        * amount + (remainingHeat % std::int64_t(remainingMass))
+                        * amount / std::int64_t(remainingMass);
+                    remainingMass -= recipient.amount;
+                    remainingHeat -= share;
+                    if (recipient.storage) {
+                        candidate.entries.push_back({recipient.nodeId, share});
+                        result.storedHeatAfter += share;
+                    } else {
+                        outletHeat.emplace(recipient.nodeId, share);
+                    }
+                }
+                if (remainingMass || remainingHeat) {
+                    result.error = MatterFacilityError2D::Imbalanced;
+                    return result;
+                }
+            }
+            std::sort(candidate.entries.begin(), candidate.entries.end(),
+                [](const auto& a, const auto& b) { return a.nodeId < b.nodeId; });
         }
-        std::sort(candidate.entries.begin(), candidate.entries.end(),
-            [](const auto& a, const auto& b) { return a.nodeId < b.nodeId; });
 
         std::int64_t intakeHeat = 0, deliveredHeat = 0;
         for (const auto& port : ports) {
@@ -186,6 +250,10 @@ MixtureFacilityResult2D exchangeMixtureFacilityWithHeat2D(
         if (result.storedHeatBefore + intakeHeat !=
             result.storedHeatAfter + deliveredHeat) {
             result.error = MatterFacilityError2D::Imbalanced;
+            return result;
+        }
+        if (!validLedger(stagedFacility.snapshot(), candidate)) {
+            result.error = MatterFacilityError2D::Invalid;
             return result;
         }
         matter.swapState(stagedMatter);

@@ -69,7 +69,7 @@ MixtureFacilityCheckpointStatus2D encodeMixtureFacilityHeatCheckpoint2D(
     const MixtureFacilityLayout2D& layout,
     const MixtureFacilityHeatLedger2D& heatLedger,
     std::vector<std::uint8_t>& out) noexcept {
-    if (layout.directed || matter.tick() != facility.tick() ||
+    if (matter.tick() != facility.tick() ||
         !validateMixtureFacilityHeatLedger2D(facility, heatLedger))
         return MixtureFacilityCheckpointStatus2D::InvalidState;
     try {
@@ -154,7 +154,7 @@ MixtureFacilityCheckpointStatus2D restoreMixtureFacilityHeatCheckpoint2D(
             stagedHeat.entries.push_back({nodeId,
                 std::bit_cast<std::int64_t>(heatBits)});
         }
-        if (cursor.position != bytes.size() - 8 || stagedLayout.directed ||
+        if (cursor.position != bytes.size() - 8 ||
             stagedMatter.tick() != tick ||
             !validateMixtureFacilityHeatLedger2D(stagedFacility, stagedHeat))
             return MixtureFacilityCheckpointStatus2D::InvalidState;

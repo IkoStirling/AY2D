@@ -22,6 +22,7 @@ struct MixtureFacilityOptions2D {
     bool directed = false;
     std::span<const FacilityTransportEdge2D> edges{};
     std::int64_t heatPerUnit = 0;
+    bool captureTransfers = false; // Opt-in directed source trace.
 };
 struct MixtureFacilityResult2D {
     MatterFacilityError2D error = MatterFacilityError2D::None;
@@ -65,11 +66,10 @@ struct MixtureFacilityHeatLedger2D {
     std::uint64_t nextTick, std::span<const MixtureFacilityPort2D> ports,
     MixtureFacilityOptions2D options = {}) noexcept;
 
-/// Atomic grid/network/stored-heat step for an undirected mixing bus. The
-/// incoming heatPerUnit belongs to newly pumped mass; existing inventory
-/// retains its own heat. Each connected bus mixes energy by mass, then assigns
-/// exact integer shares to outlets and remaining storage in stable node order.
-/// Directed routes require source-provenance accounting and are rejected here.
+/// Atomic grid/network/stored-heat step. The incoming heatPerUnit belongs to
+/// newly pumped mass; existing inventory retains its own heat. Undirected
+/// buses mix by connected component. Directed routes use exact ordered source
+/// transfers and distribute each source's energy across its destinations.
 /// Failure preserves all three owners. The Host persists the ledger with the
 /// same tick as the grid/network and owns file-level atomicity.
 [[nodiscard]] MixtureFacilityResult2D exchangeMixtureFacilityWithHeat2D(

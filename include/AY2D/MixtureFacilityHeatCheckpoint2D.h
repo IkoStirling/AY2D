@@ -6,7 +6,7 @@ namespace ayt::ay2d {
 
 /// AYMH v1 wraps one AYML layout checkpoint and the exact stored-heat ledger.
 /// All four values share one tick and restore atomically. Directed layouts
-/// are rejected until route-provenance heat transport is available. The Host
+/// retain their author-supplied valve edges for traced heat transport. The Host
 /// still owns atomic file replacement and external operation receipts.
 [[nodiscard]] MixtureFacilityCheckpointStatus2D encodeMixtureFacilityHeatCheckpoint2D(
     const MatterMixture2D& matter, const FacilityNetwork2D& facility,
