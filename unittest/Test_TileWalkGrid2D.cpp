@@ -240,4 +240,56 @@ TEST_SUITE(TileWalkGrid2DSuite)
         CHECK(validated.generation == 88);
     }
 
+    TEST_CASE(WeightedRouteAvoidsExpensiveCellsAndRespectsTemporaryWalls) {
+        Tilemap map;
+        map.cols = 3; map.rows = 2;
+        TileEditJournal2D journal(map);
+        TileWalkGrid2D grid;
+        CHECK(grid.build(journal) == TileWalkStatus2D::Ok);
+        const std::vector<TileWalkCellCost2D> costs{{{1, 0}, 9}};
+        std::vector<TileCoord> path{{99, 99}};
+        std::uint64_t total = 77;
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {2, 0}, costs,
+            {}, 6, path, total) == TileWalkStatus2D::Ok);
+        CHECK(total == 4 && path.size() == 5);
+        CHECK(path[1].x == 0 && path[1].y == 1);
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {2, 0}, costs,
+            std::vector<TileCoord>{{1, 1}}, 6, path, total)
+            == TileWalkStatus2D::Ok);
+        CHECK(total == 10 && path.size() == 3);
+        CHECK(path[1].x == 1 && path[1].y == 0);
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {2, 0}, costs,
+            {}, 1, path, total) == TileWalkStatus2D::BudgetExceeded);
+        CHECK(total == 10 && path.size() == 3);
+    }
+
+    TEST_CASE(WeightedRouteRejectsBadCostsAndOldSnapshots) {
+        Tilemap map;
+        map.cols = map.rows = 2;
+        TileEditJournal2D journal(map);
+        TileWalkGrid2D grid;
+        CHECK(grid.build(journal) == TileWalkStatus2D::Ok);
+        std::vector<TileCoord> path{{88, 88}};
+        std::uint64_t total = 44;
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {1, 1},
+            std::vector<TileWalkCellCost2D>{{{1, 0}, 0}}, {}, 4,
+            path, total) == TileWalkStatus2D::Invalid);
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {1, 1},
+            std::vector<TileWalkCellCost2D>{{{1, 0}, 2}, {{1, 0}, 3}}, {}, 4,
+            path, total) == TileWalkStatus2D::Invalid);
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {1, 1},
+            {}, std::vector<TileCoord>{{2, 0}}, 4,
+            path, total) == TileWalkStatus2D::Invalid);
+        CHECK(path.size() == 1 && path[0].x == 88 && total == 44);
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {1, 1},
+            {}, {}, 4, path, total) == TileWalkStatus2D::Ok);
+        CHECK(total == 2 && path.size() == 3);
+        CHECK(path[1].x == 1 && path[1].y == 0); // Row-major tie.
+        CHECK(journal.apply(journal.token(), {{{0, 1}, 0, 1}})
+            == TileEditStatus2D::Ok);
+        CHECK(grid.findLeastCostPath(journal, {0, 0}, {1, 1},
+            {}, {}, 4, path, total) == TileWalkStatus2D::Stale);
+        CHECK(total == 2 && path.size() == 3);
+    }
+
 TEST_SUITE_END

@@ -633,6 +633,15 @@ only preserves passability and cardinal continuity, not optimality. It does
 not move an actor or predict future obstacle changes. Output token and plan
 stay unchanged on any failure.
 
+The optional `findLeastCostPath` accepts at most 4096 per-cell entering-cost
+overrides (1..255; default 1) and the same bounded transient blockers. It
+uses Dijkstra's search with row-major cost ties and stable cardinal expansion.
+The start contributes zero cost. A stale grid is rejected before working
+storage is built; failures preserve both path and total cost. Costs are
+query-local game policy, not journaled Tilemap state. This path currently
+models one-cell occupancy only and allocates O(map cells) distance, parent,
+mask and cost storage plus a bounded-by-edges frontier.
+
 ## 6. World limits, chunking & streaming
 
 ### 6.1 Two map sizes

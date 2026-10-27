@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <limits>
 #include <new>
+#include <queue>
 
 namespace ayt::ay2d {
 namespace {
@@ -264,6 +265,107 @@ TileWalkStatus2D TileWalkGrid2D::validateRemainingPath(
         }
         validatedToken = _token;
         return TileWalkStatus2D::Ok;
+    } catch (const std::bad_alloc&) {
+        return TileWalkStatus2D::Capacity;
+    }
+}
+
+TileWalkStatus2D TileWalkGrid2D::findLeastCostPath(
+    const TileEditJournal2D& journal, TileCoord start, TileCoord goal,
+    std::span<const TileWalkCellCost2D> costOverrides,
+    std::span<const TileCoord> temporaryBlocked, std::size_t maxVisited,
+    std::vector<TileCoord>& out, std::uint64_t& totalCost) const noexcept {
+    if (!maxVisited || maxVisited > kMaxCells || costOverrides.size() > 4096
+        || temporaryBlocked.size() > 4096)
+        return TileWalkStatus2D::Invalid;
+    try {
+        const auto status = currentStatus(journal);
+        if (status != TileWalkStatus2D::Ok) return status;
+        const auto inside = [&](TileCoord c) noexcept {
+            return c.x >= 0 && c.y >= 0 && static_cast<std::uint32_t>(c.x) < _cols
+                && static_cast<std::uint32_t>(c.y) < _rows;
+        };
+        if (!inside(start) || !inside(goal)) return TileWalkStatus2D::Invalid;
+        const auto index = [&](TileCoord c) noexcept {
+            return static_cast<std::size_t>(c.y) * _cols
+                + static_cast<std::uint32_t>(c.x);
+        };
+        std::vector<std::uint8_t> blocked = _blocked;
+        for (const auto cell : temporaryBlocked) {
+            if (!inside(cell)) return TileWalkStatus2D::Invalid;
+            blocked[index(cell)] = 1;
+        }
+        std::vector<std::uint8_t> costs(_blocked.size(), 1);
+        std::vector<std::size_t> positions;
+        positions.reserve(costOverrides.size());
+        for (const auto& overrideCost : costOverrides) {
+            if (!inside(overrideCost.cell) || !overrideCost.enteringCost)
+                return TileWalkStatus2D::Invalid;
+            const auto position = index(overrideCost.cell);
+            costs[position] = overrideCost.enteringCost;
+            positions.push_back(position);
+        }
+        std::sort(positions.begin(), positions.end());
+        if (std::adjacent_find(positions.begin(), positions.end()) != positions.end())
+            return TileWalkStatus2D::Invalid;
+        const auto first = index(start), last = index(goal);
+        if (blocked[first] || blocked[last]) return TileWalkStatus2D::NoPath;
+
+        struct Node {
+            std::uint64_t cost;
+            std::uint32_t cell;
+        };
+        const auto greaterNode = [](Node a, Node b) noexcept {
+            return a.cost == b.cost ? a.cell > b.cell : a.cost > b.cost;
+        };
+        std::priority_queue<Node, std::vector<Node>, decltype(greaterNode)>
+            frontier(greaterNode);
+        std::vector<std::uint64_t> distance(_blocked.size(),
+            std::numeric_limits<std::uint64_t>::max());
+        std::vector<std::int32_t> parent(_blocked.size(), -1);
+        std::vector<std::uint8_t> settled(_blocked.size());
+        distance[first] = 0;
+        parent[first] = static_cast<std::int32_t>(first);
+        frontier.push({0, static_cast<std::uint32_t>(first)});
+        std::size_t visited = 0;
+        while (!frontier.empty() && visited < maxVisited) {
+            const auto node = frontier.top();
+            frontier.pop();
+            if (settled[node.cell] || node.cost != distance[node.cell]) continue;
+            settled[node.cell] = 1;
+            ++visited;
+            if (node.cell == last) {
+                std::vector<TileCoord> result;
+                for (auto i = node.cell;; i = static_cast<std::uint32_t>(parent[i])) {
+                    result.push_back({static_cast<std::int32_t>(i % _cols),
+                        static_cast<std::int32_t>(i / _cols)});
+                    if (i == first) break;
+                }
+                std::reverse(result.begin(), result.end());
+                out.swap(result);
+                totalCost = node.cost;
+                return TileWalkStatus2D::Ok;
+            }
+            const auto x = node.cell % _cols, y = node.cell / _cols;
+            const auto visit = [&](std::size_t next) {
+                if (blocked[next] || settled[next]) return;
+                const auto candidate = node.cost + costs[next];
+                if (candidate >= distance[next]) return;
+                distance[next] = candidate;
+                parent[next] = static_cast<std::int32_t>(node.cell);
+                frontier.push({candidate, static_cast<std::uint32_t>(next)});
+            };
+            if (x) visit(node.cell - 1);
+            if (y) visit(node.cell - _cols);
+            if (x + 1 < _cols) visit(node.cell + 1);
+            if (y + 1 < _rows) visit(node.cell + _cols);
+        }
+        while (!frontier.empty()
+            && (settled[frontier.top().cell]
+                || frontier.top().cost != distance[frontier.top().cell]))
+            frontier.pop();
+        return frontier.empty() ? TileWalkStatus2D::NoPath
+            : TileWalkStatus2D::BudgetExceeded;
     } catch (const std::bad_alloc&) {
         return TileWalkStatus2D::Capacity;
     }

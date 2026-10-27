@@ -29,6 +29,12 @@ struct TileWalkPlan2D {
     std::vector<TileCoord> cells;
 };
 
+/// Entering cost for one otherwise passable cell. Unlisted cells cost one.
+struct TileWalkCellCost2D {
+    TileCoord cell{};
+    std::uint8_t enteringCost = 1;
+};
+
 /// Bounded four-neighbor, unit-cost navigation over one exclusively edited
 /// Tilemap. This is a cell route, not a character controller or jump planner.
 /// The journal and its Tilemap must outlive this cache. Rebuild explicitly
@@ -80,6 +86,17 @@ public:
         const TileEditJournal2D& journal, const TileWalkPlan2D& plan,
         std::size_t fromWaypoint, std::span<const TileCoord> temporaryBlocked,
         TileEditToken2D& validatedToken) const noexcept;
+
+    /// Minimum total entering cost for a one-cell actor; the start costs zero.
+    /// Up to 4096 distinct cell overrides may assign cost 1..255, with up to
+    /// 4096 query-local temporary blockers. Equal-cost ties use row-major
+    /// frontier order and then left/up/right/down neighbor order. maxVisited
+    /// bounds settled cells; failure preserves both out and totalCost.
+    [[nodiscard]] TileWalkStatus2D findLeastCostPath(
+        const TileEditJournal2D& journal, TileCoord start, TileCoord goal,
+        std::span<const TileWalkCellCost2D> costOverrides,
+        std::span<const TileCoord> temporaryBlocked, std::size_t maxVisited,
+        std::vector<TileCoord>& out, std::uint64_t& totalCost) const noexcept;
 
     [[nodiscard]] TileEditToken2D token() const noexcept { return _token; }
     [[nodiscard]] std::uint32_t cols() const noexcept { return _cols; }
