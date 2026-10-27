@@ -64,6 +64,14 @@ clip as a shared Y coordinate. It rejects mixed canvas heights, ignores fully
 transparent frames when locating the baseline, and allows authored frame
 annotations to override the result. It is a placement suggestion, not motion
 extraction; actions with intentional vertical travel need manual review.
+For resolution changes, the importer can retarget from an earlier bounded
+`.spc` by exact clip name and frame index. It copies loop, timing and cues,
+scales pivot/socket X and Y by each frame's new-to-old logical canvas ratio
+with integer rounding away from zero at ties, and then applies a new annotation
+sidecar as an override. Missing names, frame-count mismatches, oversized
+coordinates or invalid reference data fail before publishing. Corresponding
+frame order and pose meaning are an authoring responsibility; this is not
+automatic animation retiming or visual feature matching.
 The optional Resource adapter decodes a loose or Pak `.spc` document into an
 immutable set plus sorted page paths. The player borrows that set, so owners
 must clear/rebind players before unloading a resource. The package inspector

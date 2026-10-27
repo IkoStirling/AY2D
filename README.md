@@ -104,6 +104,9 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 默认 2048，以便更高分辨率帧重导入；`AY2D_SpriteClipInspect` 检查页引用；
 可选 `--pivot-visible-bottom` 将同一片段的枢轴 Y 设为该片段最低可见像素，
 避免透明底边使角色悬空；显式逐帧标注仍优先，跳跃等动作应人工检查。
+素材重绘为更高像素时，可用 `--retarget-from <旧.spc>` 按每帧新旧画布尺寸
+转移时长、循环、提示，并缩放枢轴与挂点；片段名和帧数必须对应，新的
+`--annotations` 可在转移后覆盖不合适的坐标。
 `tools/preview_sprite_clips.py` 可按共同枢轴导出透明 APNG 逐帧预览。游戏负责动作选择、视觉实体、
 图片加载与发布。可选 `AY2DSpriteClipResources` 将 `.spc` 注册到 ResourceManager，
 从 loose 或 Pak 字节取得已校验的片段及排序的图集路径；

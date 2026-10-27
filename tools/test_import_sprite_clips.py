@@ -161,6 +161,57 @@ class ImportSpriteClipsTests(unittest.TestCase):
                              pivot_visible_bottom=True)
             self.assertFalse(rejected.exists())
 
+    def test_retarget_scales_positions_and_preserves_timing_and_cues(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            name = "actor/idle/south/000.png"
+            old_zip = root / "old.zip"
+            self.make_zip(old_zip, name)
+            annotations = root / "old-annotations.json"
+            annotations.write_text(json.dumps({
+                "format": "AliyatSpriteClipAnnotations2D", "version": 1,
+                "clips": {"actor/idle/south": {"loop": False, "frames": {
+                    "0": {"durationMs": 250, "pivot": [3, 6],
+                          "cues": ["blink"], "sockets": {"hand": [5, 4]}}}}}}))
+            old_output = root / "old-output"
+            import_clips([old_zip], old_output, "textures/actor", "actor",
+                         100, set(), False, set(), annotations)
+            new_zip = root / "new.zip"
+            metadata = {"states": [{"folder": "actor", "frames": {
+                "animations": {"idle": {"south": [name]}},
+                "rotations": {}}}]}
+            payload = io.BytesIO()
+            Image.new("RGBA", (16, 16), (255, 0, 0, 255)).save(
+                payload, format="PNG")
+            with zipfile.ZipFile(new_zip, "w") as writer:
+                writer.writestr("metadata.json", json.dumps(metadata))
+                writer.writestr(name, payload.getvalue())
+            result = import_clips([new_zip], root / "new-output",
+                                  "textures/actor", "actor", 100, set(),
+                                  False, set(), retarget_from=old_output / "actor.spc")
+            clip = result["clips"][0]
+            frame = clip["frames"][0]
+            self.assertFalse(clip["loop"])
+            self.assertEqual(frame["durationMs"], 250)
+            self.assertEqual(frame["pivot"], [6, 12])
+            self.assertEqual(frame["cues"], ["blink"])
+            self.assertEqual(frame["sockets"], {"hand": [10, 8]})
+            rejected = root / "rejected"
+            with self.assertRaisesRegex(ValueError, "omit --once"):
+                import_clips([new_zip], rejected, "textures/actor", "actor",
+                             100, set(), False, {"actor/idle/south"},
+                             retarget_from=old_output / "actor.spc")
+            self.assertFalse(rejected.exists())
+            mismatch = root / "mismatch.spc"
+            old_document = json.loads((old_output / "actor.spc").read_text())
+            old_document["clips"][0]["frames"].append(
+                old_document["clips"][0]["frames"][0])
+            mismatch.write_text(json.dumps(old_document))
+            with self.assertRaisesRegex(ValueError, "frame count mismatch"):
+                import_clips([new_zip], rejected, "textures/actor", "actor",
+                             100, set(), False, set(), retarget_from=mismatch)
+            self.assertFalse(rejected.exists())
+
     def test_path_traversal_rejected_without_publishing(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)

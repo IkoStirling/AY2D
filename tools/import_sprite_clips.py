@@ -5,6 +5,8 @@ Requires Pillow. ZIPs are read without extraction; directories reject links.
 The output directory must be new, so an import failure cannot replace an
 existing game's assets. An optional authoring sidecar preserves timing, pivots,
 cues and sockets across reimports; source metadata does not contain them.
+`--retarget-from` transfers timing and scaled coordinates from an older .spc
+when corresponding frames are exported at a different resolution.
 """
 
 from __future__ import annotations
@@ -49,6 +51,49 @@ def read_annotations(path: Path | None) -> dict:
     return data["clips"]
 
 
+def read_retarget_reference(path: Path | None) -> dict:
+    if path is None:
+        return {}
+    if path.stat().st_size > 8 * 1024 * 1024:
+        raise ValueError("Retarget reference exceeds 8 MiB")
+    document = json.loads(path.read_text(encoding="utf-8"))
+    clips = document.get("clips") if isinstance(document, dict) else None
+    if not isinstance(document, dict) or \
+            document.get("format") != "AliyatSpriteClips2D" or \
+            type(document.get("version")) is not int or \
+            document["version"] != 1 or not isinstance(clips, list) or \
+            not 1 <= len(clips) <= 256:
+        raise ValueError("Invalid sprite clip retarget reference")
+    indexed = {}
+    for clip in clips:
+        if not isinstance(clip, dict) or not valid_name(clip.get("name")) or \
+                clip["name"] in indexed or type(clip.get("loop")) is not bool or \
+                not isinstance(clip.get("frames"), list) or \
+                not 1 <= len(clip["frames"]) <= 4096:
+            raise ValueError("Invalid reference clip")
+        for frame in clip["frames"]:
+            if not isinstance(frame, dict) or not isinstance(frame.get("canvas"), list) or \
+                    len(frame["canvas"]) != 2 or \
+                    any(type(value) is not int or not 1 <= value <= 8192
+                        for value in frame["canvas"]) or \
+                    not signed_pair(frame.get("pivot")) or \
+                    type(frame.get("durationMs")) is not int or \
+                    not 1 <= frame["durationMs"] <= 60000:
+                raise ValueError("Invalid reference frame")
+            cues = frame.get("cues", [])
+            sockets = frame.get("sockets", {})
+            if not isinstance(cues, list) or len(cues) > 16 or \
+                    not all(valid_name(cue) for cue in cues) or \
+                    not isinstance(sockets, dict) or len(sockets) > 16 or \
+                    not all(valid_name(name) and signed_pair(point)
+                                for name, point in sockets.items()):
+                raise ValueError("Invalid reference cues or sockets")
+        if sum(frame["durationMs"] for frame in clip["frames"]) > 3600000:
+            raise ValueError("Reference clip duration exceeds one hour")
+        indexed[clip["name"]] = clip
+    return indexed
+
+
 def valid_name(value: object) -> bool:
     return isinstance(value, str) and 0 < len(value) <= 96 and "\0" not in value
 
@@ -56,6 +101,38 @@ def valid_name(value: object) -> bool:
 def signed_pair(value: object) -> bool:
     return isinstance(value, list) and len(value) == 2 and all(
         type(item) is int and -8192 <= item <= 16384 for item in value)
+
+
+def retarget_coordinate(value: int, old_size: int, new_size: int) -> int:
+    magnitude = (abs(value) * new_size + old_size // 2) // old_size
+    return magnitude if value >= 0 else -magnitude
+
+
+def apply_retarget_reference(clips: list[dict], reference: dict):
+    """Transfer by clip name and frame index, scaling pixel coordinates."""
+    for clip in clips:
+        name = clip["name"]
+        old_clip = reference.get(name)
+        if old_clip is None or len(old_clip["frames"]) != len(clip["frames"]):
+            raise ValueError(f"Retarget clip or frame count mismatch: {name}")
+        clip["loop"] = old_clip["loop"]
+        for old, new in zip(old_clip["frames"], clip["frames"]):
+            old_w, old_h = old["canvas"]
+            new_w, new_h = new["canvas"]
+            def scale(point: list[int]) -> list[int]:
+                return [retarget_coordinate(point[0], old_w, new_w),
+                        retarget_coordinate(point[1], old_h, new_h)]
+            new["pivot"] = scale(old["pivot"])
+            new["durationMs"] = old["durationMs"]
+            if "cues" in old:
+                new["cues"] = list(old["cues"])
+            if "sockets" in old:
+                new["sockets"] = {key: scale(point)
+                                  for key, point in old["sockets"].items()}
+            if not signed_pair(new["pivot"]) or \
+                    any(not signed_pair(point)
+                        for point in new.get("sockets", {}).values()):
+                raise ValueError(f"Retargeted coordinates exceed format: {name}")
 
 
 def apply_annotations(clips: list[dict], annotations: dict):
@@ -234,7 +311,8 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
                  rotations: bool, once: set[str],
                  annotations: Path | None = None,
                  atlas_size: int = DEFAULT_ATLAS_SIZE,
-                 pivot_visible_bottom: bool = False):
+                 pivot_visible_bottom: bool = False,
+                 retarget_from: Path | None = None):
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
     if not safe_member(prefix) or not re.fullmatch(r"[a-zA-Z0-9_-]+", basename):
@@ -243,7 +321,10 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
         raise ValueError("Duration must be 1..60000 ms")
     if atlas_size not in ALLOWED_ATLAS_SIZES:
         raise ValueError("Atlas size must be 512, 1024, 2048 or 4096")
+    if retarget_from is not None and (once or pivot_visible_bottom):
+        raise ValueError("Retargeting owns loop and pivot defaults; omit --once and --pivot-visible-bottom")
     authoring = read_annotations(annotations)
+    reference = read_retarget_reference(retarget_from)
     clips = source_frames(archives, selected, rotations)
     if once - {name for name, _ in clips}:
         raise ValueError("--once names an unselected clip")
@@ -322,6 +403,8 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
             authored.append({"name": name, "loop": name not in once,
                              "frames": frames})
         flush()
+        if retarget_from is not None:
+            apply_retarget_reference(authored, reference)
         apply_annotations(authored, authoring)
         document = {"format": "AliyatSpriteClips2D", "version": 1,
                     "pages": pages, "clips": authored}
@@ -348,6 +431,8 @@ def main():
                         help="maximum square atlas page size (default: 2048)")
     parser.add_argument("--pivot-visible-bottom", action="store_true",
                         help="use each clip's lowest visible alpha pixel as a shared pivot Y")
+    parser.add_argument("--retarget-from", type=Path,
+                        help="transfer timing, cues and scaled pivots/sockets from an older .spc")
     parser.add_argument("--clip", action="append", default=[],
                         help="select a named state/action/direction; repeatable")
     parser.add_argument("--once", action="append", default=[],
@@ -359,7 +444,8 @@ def main():
     result = import_clips(args.archives, args.output, args.asset_prefix,
                           args.basename, args.duration_ms, set(args.clip),
                           args.rotations, set(args.once), args.annotations,
-                          args.atlas_size, args.pivot_visible_bottom)
+                          args.atlas_size, args.pivot_visible_bottom,
+                          args.retarget_from)
     print(f"Wrote {len(result['clips'])} clips, "
           f"{sum(len(c['frames']) for c in result['clips'])} frames, "
           f"{len(result['pages'])} atlas pages to {args.output}")
