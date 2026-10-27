@@ -68,18 +68,18 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
     const auto source=tree.root/"source";
     const auto output=tree.root/"package";
     fs::create_directory(source);
-    write(source/"avatars/face.aypuppet.json",document());
+    write(source/"avatars/face.pup",document());
     write(source/"textures/base.png",png());
     write(source/"textures/blink.png",png());
     editor::ParametricSpritePackageReport2D report;
     std::string error;
     CHECK(editor::inspectParametricSpritePackage2D(source,
-        "avatars/face.aypuppet.json", report, error));
+        "avatars/face.pup", report, error));
     CHECK_FALSE(fs::exists(output));
     CHECK_INT_EQ(report.outputPaths.size(),3);
-    CHECK(report.outputPaths[0]=="avatars/face.aypuppet.json");
+    CHECK(report.outputPaths[0]=="avatars/face.pup");
     editor::ParametricSpritePackageReport2D packaged;
-    CHECK(editor::packageParametricSprite2D(source,"avatars/face.aypuppet.json",
+    CHECK(editor::packageParametricSprite2D(source,"avatars/face.pup",
                                             output,packaged,error));
     CHECK(error.empty());
     CHECK_INT_EQ(packaged.textureCount,2);
@@ -89,7 +89,7 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
     CHECK(read(output/"textures/blink.png")==png());
     ParametricSpriteRig2D restored;
     CHECK(editor::loadParametricSpriteDocument2D(
-        read(output/"avatars/face.aypuppet.json"),restored,error));
+        read(output/"avatars/face.pup"),restored,error));
     CHECK_INT_EQ(restored.layer(0).variants.size(),1);
     CHECK_INT_EQ(restored.layerCount(),2);
     CHECK_INT_EQ(restored.presetCount(),1);

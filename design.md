@@ -59,7 +59,8 @@ It rejects
 unknown keys, oversized documents, malformed bindings and
 absolute/traversal texture paths, then atomically loads the validated rig.
 Saving writes authored defaults rather than live tracking values. Asset
-Pak registration and full project publishing remain pipeline responsibilities.
+ProjectBuild may publish canonical `.pup` documents and their validated raw
+texture closure into loose/Pak output; runtime rig acquisition remains Host work.
 
 `packageParametricSprite2D` closes the local authoring dependency boundary for
 one puppet. It parses and canonicalizes the document, deduplicates base and
@@ -74,7 +75,7 @@ GPU-ready texture import or conversion.
 decode checks without writing an output tree. Its sorted project-relative
 closure includes the source document and all deduplicated textures; this is
 read-only validation, not a durable content identity if files later change.
-The canonical project authoring suffix is `.aypuppet.json`.
+The canonical project authoring suffix is `.pup`; its bytes remain JSON.
 The `AY2D_PuppetPack` console target exposes the same validated directory
 publication boundary to content authors without requiring an editor Host.
 
