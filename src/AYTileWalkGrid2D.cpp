@@ -194,9 +194,9 @@ TileWalkStatus2D TileWalkGrid2D::findPathForFootprint(
             for (std::uint32_t x = 0; x + footprint.width <= _cols; ++x) {
                 const auto right = x + footprint.width, bottom = y + footprint.height;
                 const auto total = prefix[static_cast<std::size_t>(bottom) * stride + right]
+                    + prefix[static_cast<std::size_t>(y) * stride + x]
                     - prefix[static_cast<std::size_t>(y) * stride + right]
-                    - prefix[static_cast<std::size_t>(bottom) * stride + x]
-                    + prefix[static_cast<std::size_t>(y) * stride + x];
+                    - prefix[static_cast<std::size_t>(bottom) * stride + x];
                 anchorBlocked[static_cast<std::size_t>(y) * _cols + x] = total != 0;
             }
         return route(anchorBlocked, _cols, _rows, start, goal, maxVisited, out);
