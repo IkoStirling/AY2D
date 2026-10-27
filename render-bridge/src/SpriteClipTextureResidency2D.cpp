@@ -13,14 +13,10 @@ constexpr std::uint64_t kMaxImageBytes = 64ull * 1024 * 1024;
 constexpr std::uint64_t kMaxSetBytes = 256ull * 1024 * 1024;
 }
 
-bool createSpriteClipGpuPageSet2D(
-    render::Renderer& renderer, const SpriteClipResource2D& document,
+bool measureSpriteClipGpuPages2D(
+    const SpriteClipResource2D& document,
     const std::vector<SpriteClipPageLease2D>& cpuPages,
-    SpriteClipGpuPageSet2D& out, std::string& error) {
-    if (!out.pages.empty()) {
-        error = "GPU page destination must be empty";
-        return false;
-    }
+    std::uint64_t& outBytes, std::string& error) {
     const auto& expected = document.pagePaths();
     if (!document.isLoaded() || expected.empty() ||
         cpuPages.size() != expected.size()) {
@@ -52,9 +48,30 @@ bool createSpriteClipGpuPageSet2D(
         }
         total += bytes;
     }
+    outBytes = total;
+    error.clear();
+    return true;
+}
+
+bool createSpriteClipGpuPageSet2D(
+    render::Renderer& renderer, const SpriteClipResource2D& document,
+    const std::vector<SpriteClipPageLease2D>& cpuPages,
+    SpriteClipGpuPageSet2D& out, std::string& error,
+    std::uint64_t maxRgba8Bytes) {
+    if (!out.pages.empty() || out.rgba8Bytes != 0) {
+        error = "GPU page destination must be empty";
+        return false;
+    }
+    std::uint64_t total = 0;
+    if (!measureSpriteClipGpuPages2D(document, cpuPages, total, error))
+        return false;
+    if (total > maxRgba8Bytes) {
+        error = "Sprite clip GPU page set exceeds caller budget";
+        return false;
+    }
     SpriteClipGpuPageSet2D candidate;
     try {
-        candidate.pages.reserve(expected.size());
+        candidate.pages.reserve(cpuPages.size());
         for (const auto& lease : cpuPages) {
             std::string path = lease.logicalPath;
             const auto& image = *lease.texture;
@@ -72,7 +89,8 @@ bool createSpriteClipGpuPageSet2D(
         error = "GPU page set allocation failed";
         return false;
     }
-    out.pages.swap(candidate.pages);
+    candidate.rgba8Bytes = total;
+    out.swap(candidate);
     error.clear();
     return true;
 }
@@ -91,6 +109,7 @@ void releaseSpriteClipGpuPageSet2D(render::Renderer& renderer,
                                    SpriteClipGpuPageSet2D& set) noexcept {
     for (auto& page : set.pages) renderer.destroyTexture(page.handle);
     set.pages.clear();
+    set.rgba8Bytes = 0;
 }
 
 } // namespace ayt::ay2d::renderbridge

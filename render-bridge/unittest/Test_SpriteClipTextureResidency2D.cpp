@@ -46,11 +46,19 @@ TEST_CASE(complete_atlas_can_be_staged_replaced_and_released) {
     auto clipDocument = document();
     auto cpu = cpuPages();
     CHECK(clipDocument.isLoaded());
-    SpriteClipGpuPageSet2D current;
     std::string error;
+    std::uint64_t bytes = 999;
+    CHECK(measureSpriteClipGpuPages2D(clipDocument, cpu, bytes, error));
+    CHECK(bytes == 32);
+    SpriteClipGpuPageSet2D current;
+    CHECK_FALSE(createSpriteClipGpuPageSet2D(
+        renderer, clipDocument, cpu, current, error, 31));
+    CHECK(current.pages.empty());
+    CHECK(current.rgba8Bytes == 0);
     CHECK(createSpriteClipGpuPageSet2D(renderer, clipDocument, cpu, current, error));
     CHECK(error.empty());
     CHECK(current.pages.size() == 2);
+    CHECK(current.rgba8Bytes == 32);
     const auto old = findSpriteClipGpuPage2D(current, "actor/a.png");
     CHECK(old.isValid());
     CHECK_FALSE(findSpriteClipGpuPage2D(current, "actor/missing.png").isValid());
@@ -61,6 +69,9 @@ TEST_CASE(complete_atlas_can_be_staged_replaced_and_released) {
     std::swap(cpu[0], cpu[1]);
     CHECK_FALSE(createSpriteClipGpuPageSet2D(renderer, clipDocument, cpu, staged, error));
     CHECK(staged.pages.empty());
+    CHECK(staged.rgba8Bytes == 0);
+    CHECK_FALSE(measureSpriteClipGpuPages2D(clipDocument, cpu, bytes, error));
+    CHECK(bytes == 32);
     std::swap(cpu[0], cpu[1]);
     auto* image = static_cast<ayt::resource::Texture*>(cpu[0].texture.get());
     image->_format = ayt::resource::TextureFormat::RGB8;
@@ -72,13 +83,17 @@ TEST_CASE(complete_atlas_can_be_staged_replaced_and_released) {
     CHECK(staged.pages.empty());
     image->_width = 2;
     CHECK(createSpriteClipGpuPageSet2D(renderer, clipDocument, cpu, staged, error));
+    CHECK(staged.rgba8Bytes == 32);
     CHECK(findSpriteClipGpuPage2D(staged, "actor/a.png").id != old.id);
     current.swap(staged);
+    CHECK(current.rgba8Bytes == 32);
+    CHECK(staged.rgba8Bytes == 32);
     CHECK(findSpriteClipGpuPage2D(current, "actor/a.png").isValid());
     releaseSpriteClipGpuPageSet2D(renderer, staged);
     releaseSpriteClipGpuPageSet2D(renderer, current);
     releaseSpriteClipGpuPageSet2D(renderer, current);
     CHECK(current.pages.empty());
+    CHECK(current.rgba8Bytes == 0);
     renderer.shutdown();
 }
 

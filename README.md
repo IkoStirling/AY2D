@@ -122,6 +122,9 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 与 Sprite，待旧帧不再使用旧页时释放旧 GPU 页；此入口不处理 Pak 键。
 可选 `AY2DSpriteClipGpu` 把完整 CPU 页集合分阶段上传为独占 GPU 贴图；
 游戏先重绑视觉 Sprite 的 `residentAlbedoTextureId`，在旧帧退出后释放旧页组。
+上传前可用 `measureSpriteClipGpuPages2D` 核对闭包并取得基础级 RGBA8 字节数；
+页组保留该字节数，调用方可传入较小的单组上限，并把正在退休的旧页计入
+自己的瞬时预算。该值不包括 mip、驱动开销或其他贴图。
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。
 动作/朝向路线可使用版本 2 的 `.sproutes` 文档，写明依赖的项目相对 `.spc` 路径。
 `SpriteClipRouteResource2D` 从散文件或 Pak 读入已校验的路线结构，再按目标
