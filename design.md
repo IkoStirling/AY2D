@@ -35,6 +35,9 @@ texture path, local transform size and offset. The gameplay actor owns its
 physics transform. A game must choose one presentation writer per Sprite;
 the old regular-grid SpriteAnimationSystem remains independent. The importer
 packs PNG sequences into bounded atlas pages and emits the canonical format.
+The importer defaults to 2048-pixel square packing and explicitly supports
+512, 1024 and 4096-pixel limits; a larger source frame must request a page
+that fits, without changing the runtime clip format or world-unit scale.
 The optional Resource adapter decodes a loose or Pak `.spc` document into an
 immutable set plus sorted page paths. The player borrows that set, so owners
 must clear/rebind players before unloading a resource. The package inspector

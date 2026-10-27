@@ -53,6 +53,32 @@ class ImportSpriteClipsTests(unittest.TestCase):
                 import_clips([archive], output, "textures/actor", "actor",
                              83, set(), False, set())
 
+    def test_larger_page_accepts_high_resolution_frame_without_changing_default(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            archive = root / "wide.zip"
+            name = "actor/idle/south/000.png"
+            metadata = {"states": [{"folder": "actor", "frames": {
+                "animations": {"idle": {"south": [name]}}, "rotations": {}}}]}
+            payload = io.BytesIO()
+            Image.new("RGBA", (2050, 4), (255, 0, 0, 255)).save(
+                payload, format="PNG")
+            with zipfile.ZipFile(archive, "w") as writer:
+                writer.writestr("metadata.json", json.dumps(metadata))
+                writer.writestr(name, payload.getvalue())
+            output = root / "output"
+            with self.assertRaisesRegex(ValueError, "exceeds atlas page"):
+                import_clips([archive], output, "textures/actor", "actor",
+                             100, set(), False, set())
+            self.assertFalse(output.exists())
+            with self.assertRaisesRegex(ValueError, "Atlas size"):
+                import_clips([archive], output, "textures/actor", "actor",
+                             100, set(), False, set(), atlas_size=3000)
+            result = import_clips([archive], output, "textures/actor", "actor",
+                                  100, set(), False, set(), atlas_size=4096)
+            self.assertEqual(result["clips"][0]["frames"][0]["rect"][2], 2050)
+            self.assertEqual(result["pages"][0]["width"], 2054)
+
     def test_path_traversal_rejected_without_publishing(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)

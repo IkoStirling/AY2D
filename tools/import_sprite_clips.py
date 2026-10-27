@@ -20,7 +20,8 @@ from pathlib import Path, PurePosixPath
 
 from PIL import Image
 
-MAX_PAGE = 2048
+DEFAULT_ATLAS_SIZE = 2048
+ALLOWED_ATLAS_SIZES = (512, 1024, 2048, 4096)
 MAX_FRAME_BYTES = 32 * 1024 * 1024
 MAX_SOURCE_BYTES = 512 * 1024 * 1024
 PADDING = 2
@@ -176,13 +177,16 @@ def extrude(page: Image.Image, image: Image.Image, x: int, y: int):
 def import_clips(archives: list[Path], output: Path, prefix: str,
                  basename: str, duration_ms: int, selected: set[str],
                  rotations: bool, once: set[str],
-                 annotations: Path | None = None):
+                 annotations: Path | None = None,
+                 atlas_size: int = DEFAULT_ATLAS_SIZE):
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
     if not safe_member(prefix) or not re.fullmatch(r"[a-zA-Z0-9_-]+", basename):
         raise ValueError("Asset prefix or basename is unsafe")
     if not 1 <= duration_ms <= 60000:
         raise ValueError("Duration must be 1..60000 ms")
+    if atlas_size not in ALLOWED_ATLAS_SIZES:
+        raise ValueError("Atlas size must be 512, 1024, 2048 or 4096")
     authoring = read_annotations(annotations)
     clips = source_frames(archives, selected, rotations)
     if once - {name for name, _ in clips}:
@@ -198,7 +202,7 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
     try:
         pages = []
         authored = []
-        page = Image.new("RGBA", (MAX_PAGE, MAX_PAGE), (0, 0, 0, 0))
+        page = Image.new("RGBA", (atlas_size, atlas_size), (0, 0, 0, 0))
         cursor_x = cursor_y = row_height = used_x = used_y = 0
 
         def flush():
@@ -212,7 +216,7 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
             page.crop((0, 0, used_x, used_y)).save(staging / filename, optimize=True)
             pages.append({"texture": f"{prefix}/{filename}",
                           "width": used_x, "height": used_y})
-            page = Image.new("RGBA", (MAX_PAGE, MAX_PAGE), (0, 0, 0, 0))
+            page = Image.new("RGBA", (atlas_size, atlas_size), (0, 0, 0, 0))
             cursor_x = cursor_y = row_height = used_x = used_y = 0
 
         for name, images in clips:
@@ -230,12 +234,12 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
                 crop = original.crop(bounds)
                 width, height = crop.size
                 padded_w, padded_h = width + 2 * PADDING, height + 2 * PADDING
-                if padded_w > MAX_PAGE or padded_h > MAX_PAGE:
+                if padded_w > atlas_size or padded_h > atlas_size:
                     raise ValueError(f"Frame exceeds atlas page in {name}")
-                if cursor_x + padded_w > MAX_PAGE:
+                if cursor_x + padded_w > atlas_size:
                     cursor_y += row_height
                     cursor_x = row_height = 0
-                if cursor_y + padded_h > MAX_PAGE:
+                if cursor_y + padded_h > atlas_size:
                     flush()
                 extrude(page, crop, cursor_x, cursor_y)
                 x, y = cursor_x + PADDING, cursor_y + PADDING
@@ -271,6 +275,9 @@ def main():
                         help="project asset-root-relative path of atlas pages")
     parser.add_argument("--basename", default="actor")
     parser.add_argument("--duration-ms", type=int, default=100)
+    parser.add_argument("--atlas-size", type=int, default=DEFAULT_ATLAS_SIZE,
+                        choices=ALLOWED_ATLAS_SIZES,
+                        help="maximum square atlas page size (default: 2048)")
     parser.add_argument("--clip", action="append", default=[],
                         help="select a named state/action/direction; repeatable")
     parser.add_argument("--once", action="append", default=[],
@@ -281,7 +288,8 @@ def main():
     args = parser.parse_args()
     result = import_clips(args.archives, args.output, args.asset_prefix,
                           args.basename, args.duration_ms, set(args.clip),
-                          args.rotations, set(args.once), args.annotations)
+                          args.rotations, set(args.once), args.annotations,
+                          args.atlas_size)
     print(f"Wrote {len(result['clips'])} clips, "
           f"{sum(len(c['frames']) for c in result['clips'])} frames, "
           f"{len(result['pages'])} atlas pages to {args.output}")
