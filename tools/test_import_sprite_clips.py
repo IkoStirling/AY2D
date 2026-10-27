@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from PIL import Image
+
+from import_sprite_clips import import_clips
+from preview_sprite_clips import render_clip
+
+
+def png() -> bytes:
+    image = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    image.putpixel((2, 3), (255, 0, 0, 255))
+    image.putpixel((5, 6), (255, 0, 0, 255))
+    stream = io.BytesIO()
+    image.save(stream, format="PNG")
+    return stream.getvalue()
+
+
+class ImportSpriteClipsTests(unittest.TestCase):
+    def make_zip(self, path: Path, frame_name: str):
+        metadata = {"states": [{"folder": "actor", "frames": {
+            "animations": {"idle": {"south": [frame_name]}},
+            "rotations": {}}}]}
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("metadata.json", json.dumps(metadata))
+            archive.writestr(frame_name, png())
+
+    def test_trimmed_frame_retains_logical_canvas_and_pivot(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            archive = root / "actor.zip"
+            self.make_zip(archive, "actor/idle/south/000.png")
+            output = root / "output"
+            result = import_clips([archive], output, "textures/actor", "actor",
+                                  83, set(), False, set())
+            frame = result["clips"][0]["frames"][0]
+            self.assertEqual(frame["canvas"], [8, 8])
+            self.assertEqual(frame["trim"], [2, 3])
+            self.assertEqual(frame["rect"][2:], [4, 4])
+            self.assertEqual(frame["pivot"], [4, 7])
+            self.assertEqual(frame["durationMs"], 83)
+            self.assertEqual(result["pages"][0]["texture"],
+                             "textures/actor/actor_page_000.png")
+            self.assertTrue((output / "actor_page_000.png").exists())
+            self.assertTrue((output / "actor.spc").exists())
+            with self.assertRaises(ValueError):
+                import_clips([archive], output, "textures/actor", "actor",
+                             83, set(), False, set())
+
+    def test_path_traversal_rejected_without_publishing(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            archive = root / "bad.zip"
+            self.make_zip(archive, "../bad.png")
+            output = root / "output"
+            with self.assertRaises(ValueError):
+                import_clips([archive], output, "textures/actor", "actor",
+                             100, set(), False, set())
+            self.assertFalse(output.exists())
+
+    def test_annotations_preserve_authored_timing_and_attachment(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            archive = root / "actor.zip"
+            self.make_zip(archive, "actor/idle/south/000.png")
+            annotations = root / "authoring.json"
+            annotations.write_text(json.dumps({
+                "format": "AliyatSpriteClipAnnotations2D", "version": 1,
+                "clips": {"actor/idle/south": {"loop": False, "frames": {
+                    "0": {"durationMs": 250, "pivot": [3, 7],
+                          "cues": ["blink"], "sockets": {"hand": [5, 4]}}}}}
+            }), encoding="utf-8")
+            output = root / "output"
+            result = import_clips([archive], output, "textures/actor", "actor",
+                                  100, set(), False, set(), annotations)
+            clip = result["clips"][0]
+            self.assertFalse(clip["loop"])
+            self.assertEqual(clip["frames"][0]["durationMs"], 250)
+            self.assertEqual(clip["frames"][0]["pivot"], [3, 7])
+            self.assertEqual(clip["frames"][0]["cues"], ["blink"])
+            self.assertEqual(clip["frames"][0]["sockets"], {"hand": [5, 4]})
+
+    def test_invalid_annotations_do_not_publish_assets(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            archive = root / "actor.zip"
+            self.make_zip(archive, "actor/idle/south/000.png")
+            annotations = root / "authoring.json"
+            annotations.write_text(json.dumps({
+                "format": "AliyatSpriteClipAnnotations2D", "version": 1,
+                "clips": {"actor/idle/south": {"frames": {
+                    "1": {"durationMs": 0}}}}
+            }), encoding="utf-8")
+            output = root / "output"
+            with self.assertRaises(ValueError):
+                import_clips([archive], output, "textures/actor", "actor",
+                             100, set(), False, set(), annotations)
+            self.assertFalse(output.exists())
+
+    def test_preview_restores_trimmed_pixels_on_logical_canvas(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            archive = root / "actor.zip"
+            self.make_zip(archive, "actor/idle/south/000.png")
+            imported = root / "Assets" / "textures" / "actor"
+            import_clips([archive], imported, "textures/actor", "actor",
+                         83, set(), False, set())
+            preview = root / "preview.png"
+            count, size = render_clip(imported / "actor.spc", root / "Assets",
+                                      "actor/idle/south", preview)
+            self.assertEqual((count, size), (1, (8, 8)))
+            with Image.open(preview) as image:
+                self.assertEqual(image.getpixel((2, 3)), (255, 0, 0, 255))
+                self.assertEqual(image.getpixel((0, 0)), (0, 0, 0, 0))
+            with self.assertRaises(ValueError):
+                render_clip(imported / "actor.spc", root / "Assets",
+                            "actor/idle/south", preview)
+
+
+if __name__ == "__main__":
+    unittest.main()

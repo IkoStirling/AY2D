@@ -4,6 +4,23 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(pugixml CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
 
+# Runtime-readable JSON codec stays separate from the full editor core.
+add_library(AY2DSpriteClipCodec STATIC src/SpriteClipDocument2D.cpp)
+target_include_directories(AY2DSpriteClipCodec PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(AY2DSpriteClipCodec PUBLIC AY2D
+    PRIVATE nlohmann_json::nlohmann_json)
+target_compile_features(AY2DSpriteClipCodec PUBLIC cxx_std_23)
+if(MSVC)
+    target_compile_options(AY2DSpriteClipCodec PRIVATE /W4 /Zc:__cplusplus)
+    target_compile_definitions(AY2DSpriteClipCodec PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    target_compile_options(AY2DSpriteClipCodec PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(AY2D_SpriteClipInspect ../tools/inspect_sprite_clips.cpp)
+target_link_libraries(AY2D_SpriteClipInspect PRIVATE AY2DSpriteClipCodec)
+target_compile_features(AY2D_SpriteClipInspect PRIVATE cxx_std_23)
+
 add_library(AY2DPuppetCodec STATIC src/ParametricSpriteDocument2D.cpp)
 target_include_directories(AY2DPuppetCodec PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include)

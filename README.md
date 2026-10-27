@@ -95,6 +95,15 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 暂停由调用方冻结时间。无效替换保留原时间轴。它不加载图片、不依赖 ECS/Renderer，
 不处理角色状态或派发玩法事件。验证目标为 `AY2D_FrameSequenceTests`。
 
+具名像素动画使用 `AY2D/SpriteClip2D.h` 的 `SpriteClipSet2D` 与
+`SpriteClipPlayer2D`：逐帧时长、任意图集矩形、原始画布与透明裁切偏移、脚底等
+枢轴、入帧提示及具名挂点均为独立数据。`AY2DSpriteClipCodec` 严格读写实验性
+`.spc` JSON；`tools/import_sprite_clips.py` 可把带 `metadata.json` 的 PNG 帧 ZIP
+打成图集和文档；可选 `--annotations` JSON 边车保留重导入时的逐帧时长、枢轴、
+入帧提示和挂点，`AY2D_SpriteClipInspect` 检查页引用；
+`tools/preview_sprite_clips.py` 可按共同枢轴导出透明 APNG 逐帧预览。游戏负责动作选择、视觉实体、
+图片加载与发布。详细格式和限额见 SDK 的 `2d.animation.sprite-clips`。
+
 `AY2D/MatterBoundaryTransfer2D.h` 可在两个相同 tick 的独立区域之间一次提交
 最多 256 条有向气、液、热输送。它先合并同一格子的所有变化并验证容量和固体
 规则，再写回两个网格；任一连接失败不改变两边。成功报告各区脏块并保持
@@ -343,7 +352,8 @@ ctest --test-dir <build-dir> -R AY2D
 分配检测范围，也支持非整除尺寸（每格至少一像素），缺失像素或全空区间不会变为零帧。
 AYEditor 在此模型上提供原图
 拖选和实时预览，因此编辑器看到的格序、UV 与 `SpriteAnimationComponent` 运行时完全一致；
-不规则切片、逐帧时长、事件和命名片段仍留给后续独立 clip 资产，而不扩张当前组件。
+不规则切片、逐帧时长、提示和命名片段由独立 `SpriteClipSet2D` 支撑；该编辑模型
+目前只处理规则网格，尚无 `.spc` 时间轴界面。
 
 没有图像来源的手工 Tile ID 继续使用确定性占位色；导入的图块则引用共享 PNG
 纹理与各自的像素源矩形，不会为每个图块重复创建纹理。导入配置及来源路径保存在

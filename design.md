@@ -1,5 +1,32 @@
 # AY2D — Design
 
+## Named pixel sprite clips and logical-canvas placement (2026-10-27)
+
+`SpriteClipSet2D` is a CPU-owned, versioned authoring document for named
+frame clips. Each frame references one atlas page and a pixel rectangle,
+duration, a logical untrimmed canvas, trim offset, and a pixel pivot. A frame
+may carry bounded semantic cues and named sockets. Rectangles use top-left
+pixel coordinates; the world remains Y-up. Validation rejects duplicate names,
+unsafe page paths, invalid geometry, oversized documents, and unrepresentable
+timing before replacing any live set. Runtime UVs and visual quad placement
+are derived from the same frame, so trimming cannot move the actor's anchor.
+
+`SpriteClipPlayer2D` borrows an immutable validated set, owns only presentation
+time and a selected clip, and samples its variable-duration timeline. A clip
+switch restarts by default; pause freezes the playhead; once playback holds the
+last frame. Cues report frame entry, including the initial frame and frames
+crossed by a long update. A bounded crossing budget reports overflow rather
+than silently claiming complete cue delivery. Gameplay collision, root motion,
+simulation rollback, and saving the player's clock remain caller-owned.
+
+The optional Entity presenter writes a separate visual Entity's Sprite UV,
+texture path, local transform size and offset. The gameplay actor owns its
+physics transform. A game must choose one presentation writer per Sprite;
+the old regular-grid SpriteAnimationSystem remains independent. The authored
+JSON is a loose resource for this slice; the importer packs PNG sequences into
+bounded atlas pages and emits the canonical format. Texture residency and
+offline Pak cooking are later integration work.
+
 ## Published puppet GPU texture handoff (2026-10-27)
 
 Optional `AY2DPuppetGpu` takes the exact sorted CPU texture leases returned

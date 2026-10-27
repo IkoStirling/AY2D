@@ -18,6 +18,7 @@ add_subdirectory(frame-sequence)
 # CPU implementation files. Header-only types are available to consumers
 # through AY2D's PUBLIC include path.
 set(SRC_FILES
+    src/AYSpriteClip2D.cpp            # named variable-duration pixel sprite clips
     src/AYRoomAssembly2D.cpp           # bounded seeded room graph and tilemap handoff
     src/AYActionClip2D.cpp             # fixed-step authored 2D action clips
     src/AYActionTileBlockers2D.cpp     # local Tilemap blocker extraction for action sweeps

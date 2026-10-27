@@ -1,0 +1,144 @@
+#include <AY2D/SpriteClip2D.h>
+#include <AY2DEditor/SpriteClipDocument2D.h>
+
+#include <AYTest.h>
+
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <vector>
+
+using ayt::ay2d::SpriteClip2D;
+using ayt::ay2d::SpriteClipFrame2D;
+using ayt::ay2d::SpriteClipPage2D;
+using ayt::ay2d::SpriteClipPlayer2D;
+using ayt::ay2d::SpriteClipPose2D;
+using ayt::ay2d::SpriteClipSet2D;
+
+namespace {
+SpriteClipSet2D fixture() {
+    SpriteClipSet2D set;
+    set.pages.push_back(SpriteClipPage2D{"textures/actor.png", 32, 32});
+    SpriteClipFrame2D first;
+    first.page = 0;
+    first.x = 0; first.y = 0; first.width = 10; first.height = 10;
+    first.canvasWidth = 10; first.canvasHeight = 10;
+    first.pivotX = 5; first.pivotY = 9;
+    first.durationMs = 100;
+    first.cues = {"start"};
+    first.sockets = {{"hand", 7, 4}};
+    SpriteClipFrame2D second = first;
+    second.x = 10; second.y = 0;
+    second.width = 6; second.height = 6;
+    second.trimX = 2; second.trimY = 3;
+    second.durationMs = 200;
+    second.cues = {"step"};
+    set.clips.push_back(SpriteClip2D{"walk/south", true, {first, second}});
+    return set;
+}
+} // namespace
+
+TEST_SUITE(AY2DSpriteClip)
+
+TEST_CASE(validated_trimmed_frame_keeps_one_logical_anchor) {
+    const auto set = fixture();
+    CHECK(set.validate());
+    SpriteClipPose2D first, second;
+    CHECK(ayt::ay2d::spriteClipPose2D(set, set.clips[0].frames[0], 1.0f, first));
+    CHECK(ayt::ay2d::spriteClipPose2D(set, set.clips[0].frames[1], 1.0f, second));
+    CHECK_FLOAT_EQ(first.centerX, 0.0f, 1e-6f);
+    CHECK_FLOAT_EQ(first.centerY, 4.0f, 1e-6f);
+    CHECK_FLOAT_EQ(second.centerX, 0.0f, 1e-6f);
+    CHECK_FLOAT_EQ(second.centerY, 3.0f, 1e-6f);
+    CHECK_FLOAT_EQ(second.width, 6.0f, 1e-6f);
+    CHECK_FLOAT_EQ(second.u0, 10.0f / 32.0f, 1e-6f);
+    float x = 0, y = 0;
+    CHECK(ayt::ay2d::spriteClipSocket2D(set.clips[0].frames[1],
+                                         "hand", 1.0f, x, y));
+    CHECK_FLOAT_EQ(x, 2.0f, 1e-6f);
+    CHECK_FLOAT_EQ(y, 5.0f, 1e-6f);
+}
+
+TEST_CASE(variable_duration_loop_emits_initial_and_crossed_cues) {
+    const auto set = fixture();
+    SpriteClipPlayer2D player;
+    CHECK(player.select(set, "walk/south"));
+    std::vector<std::string> cues;
+    auto visit = [&](std::string_view name, std::uint32_t, std::uint64_t cycle) {
+        cues.push_back(std::string(name) + ":" + std::to_string(cycle));
+    };
+    auto result = player.advanceUs(0, visit);
+    CHECK(result.sample.frame == 0);
+    CHECK(result.cueCount == 1);
+    result = player.advanceUs(100000, visit);
+    CHECK(result.sample.frame == 1);
+    result = player.advanceUs(500000, visit);
+    CHECK(result.sample.frame == 0);
+    CHECK(result.sample.cycle == 2);
+    CHECK(cues == std::vector<std::string>({"start:0", "step:0",
+        "start:1", "step:1", "start:2"}));
+    CHECK_FALSE(result.cueOverflow);
+}
+
+TEST_CASE(pause_once_and_failed_switch_preserve_state) {
+    auto set = fixture();
+    set.clips[0].loop = false;
+    SpriteClipPlayer2D player;
+    CHECK(player.select(set, "walk/south"));
+    player.setPlaying(false);
+    CHECK(player.advanceUs(500000).sample.frame == 0);
+    CHECK(player.elapsedUs() == 0);
+    player.setPlaying(true);
+    auto result = player.advanceUs(500000);
+    CHECK(result.sample.frame == 1);
+    CHECK(result.sample.finished);
+    CHECK(player.elapsedUs() == 300000);
+    CHECK_FALSE(player.select(set, "missing"));
+    CHECK(player.elapsedUs() == 300000);
+    CHECK(player.frame() == &set.clips[0].frames[1]);
+}
+
+TEST_CASE(invalid_data_and_json_failure_do_not_replace_live_set) {
+    auto set = fixture();
+    std::string encoded;
+    CHECK(ayt::ay2d::editor::encodeSpriteClipDocument2D(set, encoded));
+    SpriteClipSet2D loaded;
+    CHECK(ayt::ay2d::editor::decodeSpriteClipDocument2D(encoded, loaded));
+    CHECK(loaded.clips.size() == 1);
+    CHECK(loaded.clips[0].frames[1].trimY == 3);
+    CHECK(loaded.clips[0].frames[1].cues[0] == "step");
+    CHECK_FALSE(ayt::ay2d::editor::decodeSpriteClipDocument2D(
+        "{\"format\":\"AliyatSpriteClips2D\",\"version\":2}", loaded));
+    CHECK(loaded.clips.size() == 1);
+    auto negative = encoded;
+    const auto page = negative.find("\"page\": 0");
+    CHECK(page != std::string::npos);
+    negative.replace(page, 9, "\"page\": -4294967296");
+    CHECK_FALSE(ayt::ay2d::editor::decodeSpriteClipDocument2D(negative, loaded));
+    CHECK(loaded.clips.size() == 1);
+    set.pages[0].texturePath = "../escape.png";
+    CHECK_FALSE(set.validate());
+    set.pages[0].texturePath = "textures/";
+    CHECK_FALSE(set.validate());
+    set = fixture();
+    set.clips[0].frames[1].trimX = 8;
+    CHECK_FALSE(set.validate());
+}
+
+TEST_CASE(cue_budget_reports_long_update_overflow) {
+    auto set = fixture();
+    set.clips[0].frames[0].durationMs = 1;
+    set.clips[0].frames[1].durationMs = 1;
+    SpriteClipPlayer2D player;
+    CHECK(player.select(set, "walk/south"));
+    const auto result = player.advanceUs(10000000);
+    CHECK(result.cueOverflow);
+    CHECK(result.sample.frame == 0);
+    CHECK(result.sample.cycle == 5000);
+    const auto saturated = player.advanceUs((std::numeric_limits<std::uint64_t>::max)());
+    CHECK(saturated.cueOverflow);
+    CHECK(player.elapsedUs() == (std::numeric_limits<std::uint64_t>::max)());
+    CHECK(player.advanceUs(1).cueCount == 0);
+}
+
+TEST_SUITE_END
