@@ -31,6 +31,7 @@ add_executable(${TEST_TARGET}
     Test_RoomAssemblyCookTree2D.cpp
     Test_TileEditJournal2D.cpp
     Test_TileWalkGrid2D.cpp
+    Test_TileWalkWorldBlockers2D.cpp
     Test_TileOverlayCheckpoint2D.cpp
     Test_TileMixtureHeatCheckpoint2D.cpp
     Test_TileMatterTransaction2D.cpp

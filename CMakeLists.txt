@@ -23,6 +23,7 @@ set(SRC_FILES
     src/AYActionTileBlockers2D.cpp     # local Tilemap blocker extraction for action sweeps
     src/AYTileEditJournal2D.cpp        # bounded revisioned tile edits
     src/AYTileWalkGrid2D.cpp           # bounded dirty-chunk cardinal routing
+    src/AYTileWalkWorldBlockers2D.cpp  # world AABBs to transient route blockers
     src/AYTileOverlayCheckpoint2D.cpp  # authored-map-relative terrain save overlay
     src/AYTileMixtureHeatCheckpoint2D.cpp # atomic terrain and mixture/facility/heat restore
     src/AYTileMatterTransaction2D.cpp  # atomic terrain and matter publication

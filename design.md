@@ -642,6 +642,14 @@ query-local game policy, not journaled Tilemap state. This path currently
 models one-cell occupancy only and allocates O(map cells) distance, parent,
 mask and cost storage plus a bounded-by-edges frontier.
 
+`rasterizeTileWalkWorldBlockers2D` adapts scene-owned axis-aligned half-open
+world boxes to the same temporary-cell interface. It uses Tilemap's authored
+origin and tile dimensions and the existing AABB-to-cell rounding rule, clips
+to the finite grid, removes duplicates and publishes row-major cells. It
+rejects malformed boxes, invalid map geometry, more than 256 boxes or more
+than 4096 unique covered cells without modifying the old output. The helper
+does not own an Entity query, mutate the map or advance navigation revisions.
+
 ## 6. World limits, chunking & streaming
 
 ### 6.1 Two map sizes
