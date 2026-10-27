@@ -28,6 +28,7 @@ set(SRC_FILES
     src/AYTileMixtureTransaction2D.cpp # atomic terrain and multi-species publication
     src/AYMatterGrid2D.cpp             # conservative finite matter field
     src/AYMatterMixture2D.cpp          # bounded multi-substance gas/liquid/heat field
+    src/AYMixtureChunkImage2D.cpp      # dirty mixture chunks to RGBA8 presentation pixels
     src/AYMixtureSnapshotCodec2D.cpp   # compact versioned mixture save bytes
     src/AYMixtureFacilityCheckpoint2D.cpp # atomic mixture/facility checkpoint
     src/AYMixtureFacilityLayoutCheckpoint2D.cpp # persist conduit bindings and valves
