@@ -126,6 +126,10 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 允许每条路线独立指定水平镜像，缺少精确方向时只使用作者明确给出的
 `Any` 后备路线。配置会核对片段存在和路线唯一性，失败不替换原映射；
 游戏仍决定当前动作和朝向，并拥有播放时钟与中断规则。
+`AY2DSpriteClipCodec` 的 `decodeSpriteClipRouteDocument2D` 还可把独立的
+`AliyatSpriteClipRoutes2D` version 1 JSON 路线表校验后配置为该映射；
+每条记录给出 `action`、`facing`、`clip`、`mirrorX`，不从素材文件名推断动作。
+该文档只定义作者路线，不定义游戏状态机或冲突优先级。
 循环的多方向动画可调用 `SpriteClipPlayer2D::selectLoopPhaseMatched`，按旧片段
 的归一化播放相位进入新片段，保留暂停状态，切换本身不重复派发入帧提示；
 非循环片段继续使用普通 `select` 并由游戏决定重播或中断。

@@ -212,6 +212,7 @@ add_executable(${TEST_TARGET}
     Test_TiledMapExchange.cpp
     Test_SpriteAnimationAuthoring.cpp
     Test_SpriteClip2D.cpp
+    Test_SpriteClipRouteDocument2D.cpp
     Test_SpriteClipResource2D.cpp
     Test_SpriteClipPackage2D.cpp
 )

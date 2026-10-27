@@ -18,6 +18,13 @@ An optional, bounded action/facing map connects game-selected semantic keys to
 clip names and mirror flags. Exact routes win over an explicit Any route; no
 direction is guessed from file names, and failed reconfiguration leaves the
 prior map live. Gameplay owns action selection and transition rules.
+A separate bounded version-1 route JSON can be decoded against the same
+immutable clip set. Its records explicitly carry action, one of nine facing
+values, target clip and horizontal mirror. The codec rejects unknown fields,
+missing clips, duplicate action/facing pairs and oversized documents before
+replacing a live map; encode emits stable route order. This keeps game-authored
+routes out of the generic `.spc` art document. The game still owns action
+semantics, input and transition policy.
 For loop-to-loop directional variants the player can transfer normalized phase
 without firing an entry cue on selection. It retains pause state and rebases the
 new cycle count to zero; ordinary selection still restarts for action changes.

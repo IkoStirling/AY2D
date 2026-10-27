@@ -5,7 +5,9 @@ find_package(pugixml CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
 
 # Runtime-readable JSON codec stays separate from the full editor core.
-add_library(AY2DSpriteClipCodec STATIC src/SpriteClipDocument2D.cpp)
+add_library(AY2DSpriteClipCodec STATIC
+    src/SpriteClipDocument2D.cpp
+    src/SpriteClipRouteDocument2D.cpp)
 target_include_directories(AY2DSpriteClipCodec PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(AY2DSpriteClipCodec PUBLIC AY2D
