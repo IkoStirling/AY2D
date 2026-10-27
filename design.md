@@ -6609,3 +6609,12 @@ readable through their respective APIs.
 独占的 `TileEditJournal2D` 一批原子写入，并重置 generation。旧消费者 token
 收到 `FullRefresh`，由渲染、碰撞和导航 owner 在各自安全边界完成实际重建。
 宿主统一管理此载荷与 AYMH、游戏实体、外部收据的存档槽原子发布和迁移。
+
+`TileMixtureHeatCheckpoint2D` 的 `AYTH` 版本 1 将上述 AYTO 与 AYMH 作为
+两个完整内层记录保存。外层头为 `AYTH`、16 位版本 1、16 位零标记、
+两个 32 位内层长度；其后为两份字节及 64 位 FNV-1a 校验，总长不超过
+68 MiB。编码要求 Tilemap 与 MatterMixture2D 同尺寸，且每个内层都有效。
+恢复先核对外层校验，再将 AYMH 恢复进私有对象并检查尺寸；之后用 AYTO
+在新作者地图的日志上一次原子写入，最终无分配交换网格、设施、布局和
+热账本。解析、身份或编辑失败均不修改任何 live owner。成功后旧瓦片
+token 要求渲染/碰撞/导航全量刷新；宿主仍提供磁盘原子替换与外部收据。
