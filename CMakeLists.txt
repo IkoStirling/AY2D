@@ -36,6 +36,8 @@ set(SRC_FILES
     src/AYFacilityLogic2D.cpp          # delayed cardinal automation signals
     src/AYFacilityMatterExchange2D.cpp # atomic matter pump and conduit step
     src/AYMixtureFacilityExchange2D.cpp # atomic multi-substance conduit step
+    src/AYMixtureFacilityHeat2D.cpp # stored thermal energy through mixing buses
+    src/AYMixtureFacilityHeatCheckpoint2D.cpp # AYMH joint stored-heat checkpoint
     src/AYControlledFacilityExchange2D.cpp # atomic signal-gated conduit step
     src/AYParametricSpriteRig2D.cpp  # bounded layered 2D avatar pose evaluator
     src/AYTrackingParameterMap2D.cpp # backend-neutral capture-channel mapping

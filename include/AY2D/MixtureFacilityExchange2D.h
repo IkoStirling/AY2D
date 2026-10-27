@@ -30,18 +30,52 @@ struct MixtureFacilityResult2D {
     std::array<std::uint64_t,kMaximumMatterSpecies2D> intake{},outlet{};
     std::array<std::uint64_t,kMaximumMatterSpecies2D> storedBefore{},storedAfter{};
     std::uint64_t conduitHeatMoved = 0;
+    std::int64_t storedHeatBefore = 0, storedHeatAfter = 0;
     std::vector<ChunkCoord> dirtyChunks;
 };
+
+/// Thermal energy held by mass in facility storage. Entries are sorted by
+/// node ID and exist exactly for nodes with nonzero stored mass. Heat is signed
+/// and bounded by stored mass times one million abstract energy units.
+struct MixtureFacilityStoredHeat2D {
+    std::uint64_t nodeId = 0;
+    std::int64_t heat = 0;
+    bool operator==(const MixtureFacilityStoredHeat2D&) const = default;
+};
+struct MixtureFacilityHeatLedger2D {
+    std::uint64_t tick = 0;
+    std::vector<MixtureFacilityStoredHeat2D> entries;
+    bool operator==(const MixtureFacilityHeatLedger2D&) const = default;
+};
+
+/// Check tick, exact stored-node coverage, canonical order and per-unit heat
+/// bounds against the facility's current inventory. Does not change either.
+[[nodiscard]] bool validateMixtureFacilityHeatLedger2D(
+    const FacilityNetwork2D& facility,
+    const MixtureFacilityHeatLedger2D& heatLedger) noexcept;
 
 /// One owner-thread atomic step across natural multi-substance movement and
 /// dedicated facility conduits. Every generated unit must be delivered to an
 /// outlet or remain in mapped facility storage of the same species and phase;
-/// otherwise neither owner advances. With storage, heatPerUnit must be zero
-/// until a separate stored-heat state is available.
+/// otherwise neither owner advances. This legacy two-owner entry requires
+/// heatPerUnit == 0 with storage; use the three-owner overload below for heat.
 /// Cells/ports and optional edges are game-authored and borrowed for this call.
 [[nodiscard]] MixtureFacilityResult2D exchangeMixtureFacility2D(
     MatterMixture2D& matter, FacilityNetwork2D& facility,
     std::uint64_t nextTick, std::span<const MixtureFacilityPort2D> ports,
+    MixtureFacilityOptions2D options = {}) noexcept;
+
+/// Atomic grid/network/stored-heat step for an undirected mixing bus. The
+/// incoming heatPerUnit belongs to newly pumped mass; existing inventory
+/// retains its own heat. Each connected bus mixes energy by mass, then assigns
+/// exact integer shares to outlets and remaining storage in stable node order.
+/// Directed routes require source-provenance accounting and are rejected here.
+/// Failure preserves all three owners. The Host persists the ledger with the
+/// same tick as the grid/network and owns file-level atomicity.
+[[nodiscard]] MixtureFacilityResult2D exchangeMixtureFacilityWithHeat2D(
+    MatterMixture2D& matter, FacilityNetwork2D& facility,
+    MixtureFacilityHeatLedger2D& heatLedger, std::uint64_t nextTick,
+    std::span<const MixtureFacilityPort2D> ports,
     MixtureFacilityOptions2D options = {}) noexcept;
 
 } // namespace ayt::ay2d

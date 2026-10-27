@@ -42,6 +42,8 @@ add_executable(${TEST_TARGET}
     Test_FacilityLogic2D.cpp
     Test_FacilityMatterExchange2D.cpp
     Test_MixtureFacilityExchange2D.cpp
+    Test_MixtureFacilityHeat2D.cpp
+    Test_MixtureFacilityHeatCheckpoint2D.cpp
     Test_ControlledFacilityExchange2D.cpp
     Test_ParametricSpriteRig2D.cpp
     Test_TrackingParameterMap2D.cpp
