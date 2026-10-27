@@ -25,6 +25,13 @@ bool lessChunk(ChunkCoord a, ChunkCoord b) noexcept {
 bool equalChunk(ChunkCoord a, ChunkCoord b) noexcept {
     return a.x == b.x && a.y == b.y;
 }
+bool addChecked(std::int64_t& target, std::int64_t value) noexcept {
+    if ((value > 0 && target > std::numeric_limits<std::int64_t>::max() - value) ||
+        (value < 0 && target < std::numeric_limits<std::int64_t>::min() - value))
+        return false;
+    target += value;
+    return true;
+}
 }
 
 bool MatterMixture2D::inRange(TileCoord coord) const noexcept {
@@ -69,7 +76,8 @@ const MixtureCell2D* MatterMixture2D::cell(TileCoord coord) const noexcept {
 
 MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
                                     std::span<const MixturePhaseRule2D> rules,
-                                    std::span<const MixtureMembrane2D> membranes) noexcept {
+                                    std::span<const MixtureMembrane2D> membranes,
+                                    std::span<const MixtureReactionRule2D> reactions) noexcept {
     const auto fail = [&](MatterError2D error) {
         MixtureStep2D rejected; rejected.error = error; rejected.tick = _tick;
         return rejected;
@@ -78,7 +86,7 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
         (gravity.x != 0 && gravity.y != 0) ||
         gravity.x < -1 || gravity.x > 1 || gravity.y < -1 || gravity.y > 1 ||
         (!rules.empty() && rules.size() != _speciesCount) ||
-        membranes.size() > 65536)
+        membranes.size() > 65536 || reactions.size() > kMaxReactions)
         return fail(MatterError2D::Invalid);
     if (_tick == std::numeric_limits<std::uint64_t>::max() || nextTick != _tick + 1)
         return fail(MatterError2D::InvalidTick);
@@ -89,6 +97,41 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
             rule.condenseBelow < -1'000'000 || rule.evaporateAbove > 1'000'000 ||
             !rule.latentEnergy || rule.latentEnergy > maxMass ||
             !rule.maxUnitsPerCell || rule.maxUnitsPerCell > maxMass)
+            return fail(MatterError2D::Invalid);
+    }
+    const auto validSide = [&](const std::array<MixtureReactionTerm2D,2>& side) {
+        std::uint32_t units = 0;
+        bool ended = false;
+        std::pair<std::uint32_t,std::uint8_t> previous{};
+        for (const auto& term : side) {
+            if (!term.speciesId) {
+                if (term.units || term.phase != MixturePhase2D::Gas) return 0u;
+                ended = true;
+                continue;
+            }
+            const auto key = std::pair{term.speciesId,
+                static_cast<std::uint8_t>(term.phase)};
+            if (ended || term.units == 0 || term.units > 4 ||
+                term.phase > MixturePhase2D::Liquid ||
+                (previous.first && key <= previous)) return 0u;
+            bool known = false;
+            for (std::uint32_t s = 0; s < _speciesCount; ++s)
+                known |= _speciesIds[s] == term.speciesId;
+            if (!known) return 0u;
+            previous = key;
+            units += term.units;
+        }
+        return units <= 4 ? units : 0u;
+    };
+    for (std::size_t r = 0; r < reactions.size(); ++r) {
+        const auto& reaction = reactions[r];
+        const auto inputUnits = validSide(reaction.inputs);
+        if (!reaction.id || (r && reaction.id <= reactions[r-1].id) ||
+            !inputUnits || inputUnits != validSide(reaction.outputs) ||
+            !reaction.maxReactionsPerCell ||
+            reaction.maxReactionsPerCell > maxMass ||
+            reaction.heatPerReaction < -1'000'000 ||
+            reaction.heatPerReaction > 1'000'000)
             return fail(MatterError2D::Invalid);
     }
     try {
@@ -219,6 +262,71 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
                 }
             }
         }
+        for (std::size_t i = 0; i < count && !reactions.empty(); ++i) {
+            auto& cell = candidate[i];
+            if (cell.solid) continue;
+            for (std::size_t r = 0; r < reactions.size(); ++r) {
+                const auto& reaction = reactions[r];
+                std::uint32_t times = reaction.maxReactionsPerCell;
+                std::int32_t gasChange = 0, liquidChange = 0;
+                std::int64_t latentChange = 0;
+                const auto visit = [&](const MixtureReactionTerm2D& term,
+                                       std::int32_t sign) {
+                    if (!term.speciesId) return;
+                    std::uint32_t slot = 0;
+                    while (_speciesIds[slot] != term.speciesId) ++slot;
+                    const auto amount = std::int32_t(term.units) * sign;
+                    if (term.phase == MixturePhase2D::Gas) {
+                        gasChange += amount;
+                        if (!rules.empty()) latentChange +=
+                            std::int64_t(amount) * rules[slot].latentEnergy;
+                    } else liquidChange += amount;
+                    if (sign < 0) times = std::min(times,
+                        (term.phase == MixturePhase2D::Gas ? cell.gas[slot] :
+                            cell.liquid[slot]) / term.units);
+                };
+                for (const auto& term : reaction.inputs) visit(term,-1);
+                for (const auto& term : reaction.outputs) visit(term,1);
+                if (gasChange > 0) times = std::min(times,
+                    (maxMass - gasTotal[i]) / std::uint32_t(gasChange));
+                if (liquidChange > 0) times = std::min(times,
+                    (maxMass - liquidTotal[i]) / std::uint32_t(liquidChange));
+                const auto heatPerRun = reaction.heatPerReaction - latentChange;
+                if (heatPerRun > 0) times = std::uint32_t(std::min(
+                    std::int64_t(times), (maxHeat - cell.heat) / heatPerRun));
+                if (heatPerRun < 0) times = std::uint32_t(std::min(
+                    std::int64_t(times), (cell.heat + maxHeat) / -heatPerRun));
+                if (!times) continue;
+                const auto chemicalHeat = std::int64_t(times) *
+                    reaction.heatPerReaction;
+                if (!addChecked(report.reactionHeat,chemicalHeat))
+                    return fail(MatterError2D::Conservation);
+                for (const auto& term : reaction.inputs) {
+                    if (!term.speciesId) continue;
+                    std::uint32_t slot = 0;
+                    while (_speciesIds[slot] != term.speciesId) ++slot;
+                    (term.phase == MixturePhase2D::Gas ? cell.gas[slot] :
+                        cell.liquid[slot]) -= term.units * times;
+                    report.speciesDelta[slot] -=
+                        std::int64_t(term.units) * times;
+                }
+                for (const auto& term : reaction.outputs) {
+                    if (!term.speciesId) continue;
+                    std::uint32_t slot = 0;
+                    while (_speciesIds[slot] != term.speciesId) ++slot;
+                    (term.phase == MixturePhase2D::Gas ? cell.gas[slot] :
+                        cell.liquid[slot]) += term.units * times;
+                    report.speciesDelta[slot] +=
+                        std::int64_t(term.units) * times;
+                }
+                gasTotal[i] = std::uint32_t(std::int64_t(gasTotal[i]) +
+                    std::int64_t(gasChange) * times);
+                liquidTotal[i] = std::uint32_t(std::int64_t(liquidTotal[i]) +
+                    std::int64_t(liquidChange) * times);
+                cell.heat += std::int64_t(times) * heatPerRun;
+                report.reacted[r] += times;
+            }
+        }
         std::array<std::uint64_t, kMaximumMatterSpecies2D> beforeMass{}, afterMass{};
         std::int64_t beforeEnergy = 0, afterEnergy = 0;
         for (std::size_t i = 0; i < count; ++i) {
@@ -238,7 +346,10 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
             report.dirtyChunks.push_back({std::int32_t(x / MatterGrid2D::kDirtyChunkWidth),
                 std::int32_t(y / MatterGrid2D::kDirtyChunkWidth)});
         }
-        if (beforeMass != afterMass || beforeEnergy != afterEnergy)
+        for (std::uint32_t s = 0; s < _speciesCount; ++s)
+            if (std::int64_t(afterMass[s]) - std::int64_t(beforeMass[s]) !=
+                report.speciesDelta[s]) return fail(MatterError2D::Conservation);
+        if (afterEnergy - beforeEnergy != report.reactionHeat)
             return fail(MatterError2D::Conservation);
         std::sort(report.dirtyChunks.begin(),report.dirtyChunks.end(),lessChunk);
         report.dirtyChunks.erase(std::unique(report.dirtyChunks.begin(),

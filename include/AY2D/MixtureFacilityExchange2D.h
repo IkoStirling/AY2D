@@ -19,6 +19,7 @@ struct MixtureFacilityOptions2D {
     TileCoord gravity{0,1};
     std::span<const MixturePhaseRule2D> phaseRules{};
     std::span<const MixtureMembrane2D> membranes{};
+    std::span<const MixtureReactionRule2D> reactions{};
     bool directed = false;
     std::span<const FacilityTransportEdge2D> edges{};
     std::int64_t heatPerUnit = 0;

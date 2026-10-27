@@ -135,4 +135,105 @@ TEST_CASE(invalid_membrane_keeps_entire_mixture_tick_unchanged) {
     CHECK(grid.checksum()==before && grid.tick()==0);
 }
 
+TEST_CASE(stoichiometric_reaction_converts_species_and_accounts_for_chemical_and_latent_heat) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,3> ids{10,20,30};
+    CHECK(grid.initialize(1,1,ids)==MatterError2D::None);
+    MixtureCell2D initial;
+    initial.gas[0]=6; initial.liquid[1]=4;
+    CHECK(grid.setCell({0,0},initial)==MatterError2D::None);
+    const std::array<MixturePhaseRule2D,3> phase{{
+        {10,-100,100,5,1},{20,-100,100,1,1},{30,-100,100,1,1}}};
+    MixtureReactionRule2D reaction;
+    reaction.id=7;
+    reaction.inputs={MixtureReactionTerm2D{10,MixturePhase2D::Gas,1},
+                     MixtureReactionTerm2D{20,MixturePhase2D::Liquid,1}};
+    reaction.outputs={MixtureReactionTerm2D{30,MixturePhase2D::Gas,2},{}};
+    reaction.maxReactionsPerCell=5;
+    reaction.heatPerReaction=3;
+    const std::array reactions{reaction};
+    const auto step=grid.step(1,{0,1},phase,{},reactions);
+    CHECK(step.error==MatterError2D::None);
+    CHECK(step.reacted[0]==4 && step.reactionHeat==12);
+    CHECK(step.speciesDelta[0]==-4 && step.speciesDelta[1]==-4 &&
+          step.speciesDelta[2]==8);
+    const auto& cell=*grid.cell({0,0});
+    CHECK(cell.gas[0]==2 && cell.liquid[1]==0 && cell.gas[2]==8);
+    CHECK(cell.heat==24); // 3 chemical + 3 released latent units per run.
+    CHECK(step.changedCells==1 && step.dirtyChunks.size()==1);
+}
+
+TEST_CASE(reactions_are_bounded_by_inputs_capacity_heat_and_stable_rule_order) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,3> ids{1,2,3};
+    CHECK(grid.initialize(1,1,ids)==MatterError2D::None);
+    MixtureCell2D initial;
+    initial.gas[0]=4;
+    initial.heat=MatterGrid2D::kMaxHeat-3;
+    CHECK(grid.setCell({0,0},initial)==MatterError2D::None);
+    MixtureReactionRule2D first;
+    first.id=1;
+    first.inputs={MixtureReactionTerm2D{1,MixturePhase2D::Gas,1},{}};
+    first.outputs={MixtureReactionTerm2D{2,MixturePhase2D::Gas,1},{}};
+    first.maxReactionsPerCell=4;
+    first.heatPerReaction=2;
+    MixtureReactionRule2D second=first;
+    second.id=2;
+    second.inputs={MixtureReactionTerm2D{2,MixturePhase2D::Gas,1},{}};
+    second.outputs={MixtureReactionTerm2D{3,MixturePhase2D::Gas,1},{}};
+    second.heatPerReaction=0;
+    const std::array reactions{first,second};
+    const auto step=grid.step(1,{0,1},{},{},reactions);
+    CHECK(step.error==MatterError2D::None);
+    CHECK(step.reacted[0]==1 && step.reacted[1]==1);
+    CHECK(grid.cell({0,0})->gas[0]==3 && grid.cell({0,0})->gas[1]==0 &&
+          grid.cell({0,0})->gas[2]==1);
+    CHECK(grid.cell({0,0})->heat==MatterGrid2D::kMaxHeat-1);
+    CHECK(step.speciesDelta[0]==-1 && step.speciesDelta[2]==1);
+}
+
+TEST_CASE(invalid_reaction_recipe_preserves_grid_and_tick) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,2> ids{1,2};
+    CHECK(grid.initialize(1,1,ids)==MatterError2D::None);
+    MixtureCell2D initial; initial.gas[0]=10;
+    CHECK(grid.setCell({0,0},initial)==MatterError2D::None);
+    MixtureReactionRule2D recipe;
+    recipe.id=1;
+    recipe.inputs={MixtureReactionTerm2D{1,MixturePhase2D::Gas,1},{}};
+    recipe.outputs={MixtureReactionTerm2D{2,MixturePhase2D::Gas,2},{}};
+    recipe.maxReactionsPerCell=10;
+    const auto before=grid.checksum();
+    const std::array badMass{recipe};
+    CHECK(grid.step(1,{0,1},{},{},badMass).error==MatterError2D::Invalid);
+    recipe.outputs[0].units=1;
+    recipe.inputs[0].speciesId=99;
+    const std::array badId{recipe};
+    CHECK(grid.step(1,{0,1},{},{},badId).error==MatterError2D::Invalid);
+    CHECK(grid.checksum()==before && grid.tick()==0);
+}
+
+TEST_CASE(reaction_respects_destination_phase_capacity) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,2> ids{1,2};
+    CHECK(grid.initialize(1,1,ids)==MatterError2D::None);
+    MixtureCell2D initial;
+    initial.gas[0]=MatterGrid2D::kMaxMass;
+    initial.liquid[1]=8;
+    CHECK(grid.setCell({0,0},initial)==MatterError2D::None);
+    MixtureReactionRule2D recipe;
+    recipe.id=1;
+    recipe.inputs={MixtureReactionTerm2D{2,MixturePhase2D::Liquid,1},{}};
+    recipe.outputs={MixtureReactionTerm2D{1,MixturePhase2D::Gas,1},{}};
+    recipe.maxReactionsPerCell=8;
+    const std::array reactions{recipe};
+    CHECK(grid.step(1,{0,1},{},{},reactions).reacted[0]==0);
+    initial.gas[0]-=2;
+    CHECK(grid.setCell({0,0},initial)==MatterError2D::None);
+    const auto accepted=grid.step(2,{0,1},{},{},reactions);
+    CHECK(accepted.error==MatterError2D::None && accepted.reacted[0]==2);
+    CHECK(grid.cell({0,0})->gas[0]==MatterGrid2D::kMaxMass);
+    CHECK(grid.cell({0,0})->liquid[1]==6);
+}
+
 TEST_SUITE_END

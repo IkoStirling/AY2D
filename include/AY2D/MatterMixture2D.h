@@ -25,6 +25,27 @@ struct MixturePhaseRule2D {
     std::uint32_t latentEnergy = 0, maxUnitsPerCell = 0;
 };
 
+enum class MixturePhase2D : std::uint8_t { Gas, Liquid };
+
+/// One stoichiometric term. A zero species ID marks an unused trailing slot.
+/// Units are mass units per reaction, not a rate or a chemical mole count.
+struct MixtureReactionTerm2D {
+    std::uint32_t speciesId = 0;
+    MixturePhase2D phase = MixturePhase2D::Gas;
+    std::uint8_t units = 0;
+};
+
+/// At most two inputs and two outputs, with equal total mass (1..4 units).
+/// Terms on each side are sorted by species ID then phase, without duplicates.
+/// Rule IDs are strictly increasing in a step; earlier rules may feed later
+/// rules in that step. heatPerReaction is declared external chemical energy.
+struct MixtureReactionRule2D {
+    std::uint32_t id = 0;
+    std::array<MixtureReactionTerm2D, 2> inputs{}, outputs{};
+    std::uint32_t maxReactionsPerCell = 0;
+    std::int64_t heatPerReaction = 0;
+};
+
 /// Override one adjacent natural-flow edge, oriented from west/north a to
 /// east/south b. Unlisted edges stay fully open. Capacities apply separately
 /// to each species and channel in each direction; heat conductance is in
@@ -50,6 +71,11 @@ struct MixtureStep2D {
     std::uint64_t tick = 0;
     std::array<std::uint64_t, kMaximumMatterSpecies2D> gasMoved{}, liquidMoved{};
     std::array<std::uint64_t, kMaximumMatterSpecies2D> evaporated{}, condensed{};
+    /// Ordered like the supplied reactions; summed chemical energy excludes
+    /// the internal latent-heat adjustment when phase rules are supplied.
+    std::array<std::uint64_t, 16> reacted{};
+    std::array<std::int64_t, kMaximumMatterSpecies2D> speciesDelta{};
+    std::int64_t reactionHeat = 0;
     std::uint64_t heatMoved = 0;
     std::uint32_t changedCells = 0;
     std::vector<ChunkCoord> dirtyChunks;
@@ -62,6 +88,7 @@ struct MixtureStep2D {
 class MatterMixture2D {
 public:
     static constexpr std::uint32_t kMaxSpecies = 4;
+    static constexpr std::uint32_t kMaxReactions = 16;
     static constexpr std::uint32_t kMaxHeatCapacity = 1'000'000;
 
     [[nodiscard]] MatterError2D initialize(std::uint32_t cols, std::uint32_t rows,
@@ -72,9 +99,13 @@ public:
     /// order. Temperatures use integer heat / heatCapacity. All rules and
     /// bounds are checked before mutation; failure preserves every cell/tick.
     /// Optional membranes bound directional flow on authored adjacent edges.
+    /// Optional reactions run after transport and phase change, in ascending
+    /// ID order on each non-solid cell. Their mass and heat accounting is part
+    /// of this same atomic tick. Rules are borrowed for the call only.
     [[nodiscard]] MixtureStep2D step(std::uint64_t nextTick, TileCoord gravity,
                                      std::span<const MixturePhaseRule2D> rules = {},
-                                     std::span<const MixtureMembrane2D> membranes = {}) noexcept;
+                                     std::span<const MixtureMembrane2D> membranes = {},
+                                     std::span<const MixtureReactionRule2D> reactions = {}) noexcept;
     [[nodiscard]] MixtureSnapshot2D snapshot() const;
     [[nodiscard]] MatterError2D restore(const MixtureSnapshot2D& state) noexcept;
     /// Publish a fully validated candidate without allocation on the same owner.

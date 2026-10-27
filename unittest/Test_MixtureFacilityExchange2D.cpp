@@ -134,6 +134,35 @@ TEST_CASE(membranes_block_natural_leakage_while_conduit_pumps) {
     CHECK(matter.cell({1,0})->gas[0]==20);
     CHECK(matter.cell({3,0})->liquid[1]==10);
 }
+TEST_CASE(reaction_and_facility_route_share_one_atomic_tick) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    setup(matter,facility);
+    const std::array<MixtureMembrane2D,3> barriers{{
+        {{0,0},{1,0},0,0,0,0,0},
+        {{1,0},{2,0},0,0,0,0,0},
+        {{2,0},{3,0},0,0,0,0,0}}};
+    MixtureReactionRule2D recipe;
+    recipe.id=1;
+    recipe.inputs={MixtureReactionTerm2D{11,MixturePhase2D::Gas,1},{}};
+    recipe.outputs={MixtureReactionTerm2D{22,MixturePhase2D::Liquid,1},{}};
+    recipe.maxReactionsPerCell=5;
+    const std::array reactions{recipe};
+    MixtureFacilityOptions2D options;
+    options.membranes=barriers;
+    options.reactions=reactions;
+    const auto beforeMatter=matter.checksum(), beforeFacility=facility.checksum();
+    CHECK(exchangeMixtureFacility2D(matter,facility,1,ports(5),options).error==
+          MatterFacilityError2D::Imbalanced);
+    CHECK(matter.checksum()==beforeMatter && facility.checksum()==beforeFacility);
+    const auto result=exchangeMixtureFacility2D(matter,facility,1,ports(),options);
+    CHECK(result.error==MatterFacilityError2D::None);
+    CHECK(result.matter.reacted[0]==5 && result.matter.speciesDelta[0]==-5 &&
+          result.matter.speciesDelta[1]==5);
+    CHECK(matter.cell({0,0})->gas[0]==75 &&
+          matter.cell({0,0})->liquid[1]==5);
+    CHECK(matter.cell({1,0})->gas[0]==20 &&
+          matter.cell({3,0})->liquid[1]==10);
+}
 TEST_CASE(buffered_conduit_survives_closed_outlet_and_later_drains) {
     MatterMixture2D matter; FacilityNetwork2D facility;
     const std::array<std::uint32_t,1> species{11};
