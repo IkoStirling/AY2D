@@ -174,6 +174,10 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 
 若只有角色帧素材而尚无背景或完整编辑器，可运行
 `tools/sprite_clip_workbench.py <角色.spc> --asset-root <Assets> --output <新文件.html>`。
+也可运行 `tools/contact_sheet_sprite_clips.py <角色.spc> --asset-root <Assets>
+--output <新文件.png>`，为每个片段并排绘制首帧、中帧、末帧，统一按枢轴对齐；
+这是无需场景或浏览器的静态审阅图。输出限制为 64 Mi 像素、单轴 16384 像素，
+仅写入不存在的新文件，源图集与文档不变。
 工具完整解码并校验引用的 PNG，生成可离线打开的单文件工作台；可逐片段播放、
 逐帧查看共同枢轴与相邻帧、调整时长/枢轴/提示/挂点，再导出与导入器兼容的
 `AliyatSpriteClipAnnotations2D` 边车 JSON；枢轴或时长也可批量应用到当前片段。
