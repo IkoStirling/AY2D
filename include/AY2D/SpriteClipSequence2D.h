@@ -10,23 +10,28 @@ namespace ayt::ay2d {
 
 struct SpriteClipSequenceAdvance2D {
     SpriteClipAdvance2D playback{};
+    bool startedQueuedOneShot = false;
     bool returnedToBase = false;
 };
 
 /// Saveable presentation state for the base/one-shot controller. Both the
 /// active clip and return loop are bound to timing/cue fingerprints.
 struct SpriteClipSequenceSnapshot2D {
-    std::uint32_t version = 1;
+    std::uint32_t version = 2;
     std::string baseClipName;
     std::uint64_t baseTimelineFingerprint = 0;
     SpriteClipPlaybackSnapshot2D playback;
     bool baseMirrorX = false;
     bool activeMirrorX = false;
     bool oneShotActive = false;
+    std::string queuedClipName;
+    std::uint64_t queuedTimelineFingerprint = 0;
+    bool queuedMirrorX = false;
 };
 
-/// Presentation-only loop plus temporary one-shot player. Gameplay selects
-/// both clips, owns interruption policy and keeps the immutable set alive.
+/// Presentation-only loop plus temporary one-shot player with one explicit
+/// queued follow-up. Gameplay selects clips, owns priority/interruption policy
+/// and keeps the immutable set alive.
 /// This does not drive simulation, hit boxes or authoritative events.
 class SpriteClipSequence2D {
 public:
@@ -44,6 +49,12 @@ public:
     [[nodiscard]] bool playOnce(std::string_view clipName,
                                 bool mirrorX = false,
                                 bool interrupt = false);
+
+    /// Queue one non-loop clip after the active one-shot and before the base.
+    /// A busy queue or absent active one-shot rejects without changing state.
+    /// A successful interrupting playOnce clears the queued follow-up.
+    [[nodiscard]] bool queueOnce(std::string_view clipName,
+                                 bool mirrorX = false);
 
     /// Advance the one-shot for up to its remaining duration, then enter the
     /// latest base and spend any remaining time there. Cues from both clips
@@ -66,6 +77,8 @@ public:
     [[nodiscard]] bool playing() const noexcept { return player_.playing(); }
     [[nodiscard]] bool mirrorX() const noexcept { return activeMirrorX_; }
     [[nodiscard]] bool oneShotActive() const noexcept { return oneShotActive_; }
+    [[nodiscard]] std::string_view queuedClipName() const noexcept
+    { return queuedClipName_; }
     [[nodiscard]] std::string_view baseClipName() const noexcept
     { return baseClipName_; }
 
@@ -76,6 +89,8 @@ private:
     bool baseMirrorX_ = false;
     bool activeMirrorX_ = false;
     bool oneShotActive_ = false;
+    std::string queuedClipName_;
+    bool queuedMirrorX_ = false;
 };
 
 } // namespace ayt::ay2d

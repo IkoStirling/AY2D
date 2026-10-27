@@ -393,6 +393,85 @@ TEST_CASE(sequence_snapshot_restores_mid_one_shot_and_return_route) {
     CHECK(repainted.player().clip()->name == "pickup");
 }
 
+TEST_CASE(sequence_queues_one_followup_before_returning_to_latest_base) {
+    auto set = fixture();
+    auto pickup = set.clips.front();
+    pickup.name = "pickup";
+    pickup.loop = false;
+    pickup.frames[0].durationMs = 100;
+    pickup.frames[1].durationMs = 100;
+    pickup.frames[0].cues = {"reach"};
+    pickup.frames[1].cues = {"hold"};
+    set.clips.push_back(pickup);
+    auto turn = pickup;
+    turn.name = "turn";
+    turn.frames[0].cues = {"turn-start"};
+    turn.frames[1].cues = {"turn-end"};
+    set.clips.push_back(turn);
+    CHECK(set.validate());
+    SpriteClipSequence2D sequence;
+    CHECK(sequence.setBase(set, "walk/south"));
+    CHECK_FALSE(sequence.queueOnce("turn"));
+    CHECK(sequence.playOnce("pickup"));
+    CHECK(sequence.queueOnce("turn", true));
+    CHECK_FALSE(sequence.queueOnce("pickup"));
+    CHECK(sequence.queuedClipName() == "turn");
+    std::vector<std::string> cues;
+    auto visit = [&](std::string_view cue, std::uint32_t,
+                     std::uint64_t) { cues.emplace_back(cue); };
+    const auto result = sequence.advanceUs(450000, visit);
+    CHECK(result.startedQueuedOneShot);
+    CHECK(result.returnedToBase);
+    CHECK(result.playback.cueCount == 5);
+    CHECK(sequence.queuedClipName().empty());
+    CHECK_FALSE(sequence.oneShotActive());
+    CHECK(sequence.player().clip()->name == "walk/south");
+    CHECK(sequence.player().elapsedUs() == 50000);
+    CHECK(cues == std::vector<std::string>({"reach", "hold",
+        "turn-start", "turn-end", "start"}));
+
+    CHECK(sequence.playOnce("pickup"));
+    CHECK(sequence.queueOnce("turn"));
+    CHECK(sequence.playOnce("turn", true, true));
+    CHECK(sequence.queuedClipName().empty());
+}
+
+TEST_CASE(sequence_snapshot_checks_queued_followup_timeline) {
+    auto set = fixture();
+    auto once = set.clips.front();
+    once.name = "pickup";
+    once.loop = false;
+    set.clips.push_back(once);
+    once.name = "turn";
+    set.clips.push_back(once);
+    SpriteClipSequence2D sequence;
+    CHECK(sequence.setBase(set, "walk/south"));
+    CHECK(sequence.playOnce("pickup"));
+    CHECK(sequence.queueOnce("turn", true));
+    SpriteClipSequenceSnapshot2D state;
+    CHECK(sequence.snapshot(state));
+    CHECK(state.version == 2);
+    CHECK(state.queuedClipName == "turn");
+    SpriteClipSequence2D restored;
+    CHECK(restored.restore(set, state));
+    CHECK(restored.queuedClipName() == "turn");
+    CHECK(restored.advanceUs(300000).startedQueuedOneShot);
+    CHECK(restored.player().clip()->name == "turn");
+    CHECK(restored.mirrorX());
+    auto changed = set;
+    changed.clips.back().frames[0].durationMs += 1;
+    CHECK_FALSE(restored.restore(changed, state));
+    CHECK(restored.queuedClipName().empty());
+    CHECK(restored.player().clip()->name == "turn");
+    auto old = state;
+    old.version = 1;
+    old.queuedClipName.clear();
+    old.queuedTimelineFingerprint = 0;
+    old.queuedMirrorX = false;
+    CHECK(restored.restore(set, old));
+    CHECK(restored.queuedClipName().empty());
+}
+
 TEST_CASE(invalid_data_and_json_failure_do_not_replace_live_set) {
     auto set = fixture();
     std::string encoded;
