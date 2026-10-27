@@ -593,6 +593,26 @@ does not own GPU upload, physics body rebuild, navigation graph publication,
 file persistence or deterministic Session inputs. Those consumers use dirty
 chunks at their own quiescent boundary and publish their own revisions.
 
+## 5B. Tile walkability cache and cardinal routing
+
+`TileWalkGrid2D` borrows the same exclusive `TileEditJournal2D` as its source.
+It samples effective per-tile collision flags into a bounded byte-per-cell
+walkability cache (at most 1,048,576 cells). The caller chooses the blocker
+mask; by default only `Solid` blocks. Journal revisions refresh only affected
+32x32 chunks. Lost history, generation change and dimension change rebuild the
+whole cache. External tile mutation rejects synchronization until the owner
+resets its journal baseline. Collision flag table changes have no tile-ID
+revision and therefore require an explicit full `build`.
+
+A query rejects stale tokens and searches unit-cost cardinal neighbors in
+left/up/right/down order. It publishes a complete shortest cell route only on
+success; invalid endpoints, blocked endpoints, exhausted work budget and memory
+failure leave the caller's route unchanged. Per-query parent storage is O(map
+cells), so callers should request paths on demand rather than every frame.
+This cache does not model actor clearance, platformer jumps, moving blockers,
+portals or room-to-room graph traversal. Those belong to higher-level movement
+and navigation policies.
+
 ## 6. World limits, chunking & streaming
 
 ### 6.1 Two map sizes
