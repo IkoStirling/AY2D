@@ -16,6 +16,21 @@ namespace fs = std::filesystem;
 using namespace ayt::ay2d;
 
 namespace {
+static constexpr unsigned char kPng[] = {
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0xA9, 0xF1, 0x9E, 0x7E, 0x00, 0x00, 0x00,
+    0x4F, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x44, 0x00, 0xBB, 0xFF,
+    0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00,
+    0xFF, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00,
+    0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0xFF,
+    0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF,
+    0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF,
+    0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0x3C, 0x40, 0x1F, 0xE1,
+    0x52, 0xED, 0xFF, 0xA2, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44,
+    0xAE, 0x42, 0x60, 0x82,
+};
+
 std::string document() {
     SpriteClipSet2D set;
     set.pages.push_back({"textures/actor-b.png", 32, 32});
@@ -27,6 +42,19 @@ std::string document() {
     frame.pivotX = 8; frame.pivotY = 15;
     frame.cues = {"blink"};
     set.clips.push_back({"idle/south", true, {frame}});
+    std::string bytes;
+    if (!editor::encodeSpriteClipDocument2D(set, bytes)) return {};
+    return bytes;
+}
+
+std::string pageDocument(std::string path, std::uint32_t width = 4) {
+    SpriteClipSet2D set;
+    set.pages.push_back({std::move(path), width, 4});
+    SpriteClipFrame2D frame;
+    frame.width = frame.height = 4;
+    frame.canvasWidth = frame.canvasHeight = 4;
+    frame.pivotX = 2; frame.pivotY = 3;
+    set.clips.push_back({"idle", true, {frame}});
     std::string bytes;
     if (!editor::encodeSpriteClipDocument2D(set, bytes)) return {};
     return bytes;
@@ -104,6 +132,48 @@ TEST_CASE(loose_and_pak_bytes_preserve_validated_clips_and_page_identity) {
     CHECK(fromPak && fromPak->pagePaths().size() == 2);
     CHECK(loader.loadFromBinary(nullptr, 1) == nullptr);
     ayt::resource::ResourceManager::instance().unloadAll();
+}
+
+TEST_CASE(page_acquisition_is_complete_and_checks_decoded_dimensions) {
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = fs::temp_directory_path() /
+        ("ay-sprite-pages-" + std::to_string(nonce));
+    fs::create_directories(root / "textures");
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() { std::error_code ignored; fs::remove_all(root, ignored); }
+    } cleanup{root};
+    {
+        std::ofstream out(root / "textures/actor.png", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(kPng), sizeof(kPng));
+        CHECK(out.good());
+    }
+    SpriteClipResource2D document;
+    CHECK(document.loadFromBytes(pageDocument("textures/actor.png")));
+    auto& manager = ayt::resource::ResourceManager::instance();
+    std::vector<SpriteClipPageLease2D> pages;
+    std::string error;
+    CHECK(acquireSpriteClipPages2D(manager, document, root.string(), pages, error));
+    CHECK(error.empty());
+    CHECK(pages.size() == 1);
+    CHECK(pages[0].logicalPath == "textures/actor.png");
+    CHECK(pages[0].texture && pages[0].texture->getWidth() == 4);
+    const auto original = pages[0].texture;
+
+    SpriteClipResource2D wrongSize;
+    CHECK(wrongSize.loadFromBytes(pageDocument("textures/actor.png", 5)));
+    CHECK_FALSE(acquireSpriteClipPages2D(manager, wrongSize, root.string(), pages, error));
+    CHECK_FALSE(error.empty());
+    CHECK(pages.size() == 1 && pages[0].texture == original);
+
+    SpriteClipResource2D missing;
+    CHECK(missing.loadFromBytes(pageDocument("textures/missing.png")));
+    CHECK_FALSE(acquireSpriteClipPages2D(manager, missing, root.string(), pages, error));
+    CHECK(pages.size() == 1 && pages[0].texture == original);
+    CHECK_FALSE(acquireSpriteClipPages2D(manager, document, "", pages, error));
+    CHECK(pages.size() == 1 && pages[0].texture == original);
+    pages.clear();
+    manager.unloadAll();
 }
 
 TEST_SUITE_END

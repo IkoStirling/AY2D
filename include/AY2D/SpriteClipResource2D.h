@@ -3,6 +3,7 @@
 #include <AY2D/SpriteClip2D.h>
 #include <AYResource/IResource.h>
 #include <AYResource/IResourceLoader.h>
+#include <AYResource/assetsDefs/ITexture.h>
 
 #include <cstddef>
 #include <functional>
@@ -10,6 +11,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace ayt::resource { class ResourceManager; }
 
 namespace ayt::ay2d {
 
@@ -50,5 +53,21 @@ public:
 /// Register on the owning Host thread after ResourceRegistry bootstrap and
 /// before concurrent loads. Registration does not acquire atlas images.
 [[nodiscard]] bool registerSpriteClipResource2D();
+
+struct SpriteClipPageLease2D {
+    std::string logicalPath;
+    std::shared_ptr<resource::ITexture> texture;
+};
+
+/// Acquire and validate every atlas page before replacing out. A mounted
+/// package uses logical keys; loose assets resolve beneath assetRoot. Failure
+/// leaves existing leases untouched, although ResourceManager may cache a
+/// successfully loaded prefix. Call on the ResourceManager owner thread.
+[[nodiscard]] bool acquireSpriteClipPages2D(
+    resource::ResourceManager& manager,
+    const SpriteClipResource2D& document,
+    const std::string& assetRoot,
+    std::vector<SpriteClipPageLease2D>& out,
+    std::string& error);
 
 } // namespace ayt::ay2d

@@ -104,6 +104,8 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 `tools/preview_sprite_clips.py` 可按共同枢轴导出透明 APNG 逐帧预览。游戏负责动作选择、视觉实体、
 图片加载与发布。可选 `AY2DSpriteClipResources` 将 `.spc` 注册到 ResourceManager，
 从 loose 或 Pak 字节取得已校验的片段及排序的图集路径；
+`acquireSpriteClipPages2D` 可在角色显示前整组取得 CPU 图集页，逐页核对
+解码尺寸；失败时保留已有页引用，游戏持有返回的租约直到角色退场。
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。
 详细格式和限额见 SDK 的 `2d.animation.sprite-clips`。
 

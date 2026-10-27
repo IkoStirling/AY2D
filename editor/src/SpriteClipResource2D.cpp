@@ -3,6 +3,7 @@
 
 #include <AYAssetFormat/AssetFormat.h>
 #include <AYResource/ResourceRegistry.h>
+#include <AYResource/ResourceManager.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -106,6 +107,46 @@ bool registerSpriteClipResource2D() {
             asset_format::Id::SpriteClipDocument2D)),
         kResourceType) && resource::ResourceRegistry::registerLoader(
             kResourceType, &makeLoader);
+}
+
+bool acquireSpriteClipPages2D(
+    resource::ResourceManager& manager,
+    const SpriteClipResource2D& document,
+    const std::string& assetRoot,
+    std::vector<SpriteClipPageLease2D>& out,
+    std::string& error) {
+    namespace fs = std::filesystem;
+    if (!document.isLoaded() || document.pagePaths().empty()) {
+        error = "Loaded sprite clip document required";
+        return false;
+    }
+    std::vector<SpriteClipPageLease2D> candidate;
+    candidate.reserve(document.pagePaths().size());
+    for (const auto& logical : document.pagePaths()) {
+        const bool packaged = manager.hasDatabaseResource(logical);
+        if (!packaged && assetRoot.empty()) {
+            error = "Sprite clip page has no package or asset root: " + logical;
+            return false;
+        }
+        const auto key = packaged ? logical :
+            (fs::path(assetRoot) / fs::path(logical)).string();
+        auto texture = manager.load<resource::ITexture>(key);
+        const auto page = std::find_if(document.clips().pages.begin(),
+            document.clips().pages.end(), [&](const SpriteClipPage2D& value) {
+                return value.texturePath == logical;
+            });
+        if (page == document.clips().pages.end() ||
+            !texture || !texture->isLoaded() ||
+            texture->getWidth() != page->width ||
+            texture->getHeight() != page->height) {
+            error = "Sprite clip page unavailable or wrong size: " + logical;
+            return false;
+        }
+        candidate.push_back({logical, std::move(texture)});
+    }
+    out.swap(candidate);
+    error.clear();
+    return true;
 }
 
 } // namespace ayt::ay2d

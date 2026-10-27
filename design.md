@@ -30,6 +30,10 @@ must clear/rebind players before unloading a resource. The package inspector
 fully decodes bounded PNG pages, rejects linked/out-of-root files, and returns
 the Raw closure for ProjectBuild. GPU residency and live atlas replacement
 remain Host responsibilities.
+An optional page acquisition call resolves every page from the mounted
+database or loose asset root, checks decoded dimensions against the document,
+and swaps the complete CPU lease vector only after success. It does not upload
+GPU textures or change a running player's frame.
 
 ## Published puppet GPU texture handoff (2026-10-27)
 
