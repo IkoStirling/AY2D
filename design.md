@@ -31,6 +31,19 @@ Partially advanced regions count as deferred. The host decides which regions
 are candidates and persists target ticks; this kernel neither simulates
 unselected regions nor silently aligns clocks for boundary transfer.
 
+## Multi-region mixture checkpoint (2026-10-27)
+
+`MixtureRegionCheckpoint2D` wraps canonical per-grid `AYM2` snapshots in a
+bounded `AYRC` version-1 record: sorted nonzero region IDs, desired ticks,
+length-delimited snapshot bytes, and a trailing FNV checksum. Encoding rejects
+duplicate owners, unordered IDs and a desired tick behind its grid. Restore
+requires the exact ID set and an existing target of the same dimensions and
+species table for each region. It stages and validates every grid before any
+noexcept swap or desired-tick assignment, so malformed later records cannot
+publish earlier regions. The codec covers at most 256 regions, two million
+decoded cells and 64 MiB of record bytes. File atomicity, content signatures,
+facility state, authoring rules and cross-region links remain host-owned.
+
 ## Parametric layered sprite avatar (2026-10-26)
 
 The CPU-only `ParametricSpriteRig2D` owns validated, bounded authored scalar

@@ -29,6 +29,7 @@ set(SRC_FILES
     src/AYMatterGrid2D.cpp             # conservative finite matter field
     src/AYMatterMixture2D.cpp          # bounded multi-substance gas/liquid/heat field
     src/AYMixtureRegionAdvance2D.cpp   # budgeted atomic active-region stepping
+    src/AYMixtureRegionCheckpoint2D.cpp # atomic multi-region save and restore
     src/AYMixtureChunkImage2D.cpp      # dirty mixture chunks to RGBA8 presentation pixels
     src/AYMixtureSnapshotCodec2D.cpp   # compact versioned mixture save bytes
     src/AYMixtureFacilityCheckpoint2D.cpp # atomic mixture/facility checkpoint
