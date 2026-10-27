@@ -79,6 +79,12 @@ sidecar as an override. Missing names, frame-count mismatches, oversized
 coordinates or invalid reference data fail before publishing. Corresponding
 frame order and pose meaning are an authoring responsibility; this is not
 automatic animation retiming or visual feature matching.
+`evaluateSpritePixelScale2D` keeps the desired world height separate from art
+canvas height and reports the source texel's projected screen footprint under
+an effective orthographic visible span and viewport height. A higher-density
+redraw therefore changes units per source pixel without resizing the gameplay
+actor. The near-integer result measures magnification only; subpixel movement,
+rotation and the chosen filter can still prevent pixel-grid alignment.
 The optional Resource adapter decodes a loose or Pak `.spc` document into an
 immutable set plus sorted page paths. The player borrows that set, so owners
 must clear/rebind players before unloading a resource. The package inspector
