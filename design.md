@@ -1,5 +1,21 @@
 # AY2D — Design
 
+## Authored alpha masks for puppet layers (2026-10-27)
+
+`AliyatPuppet2D` schema 6 adds optional `maskTexture` to a layer. The alpha
+texture shares the selected albedo/variant UV layout, including mesh atlas
+coordinates; the author supplies matching regions. The strict decoder rejects
+the field in older versions and unsafe paths. Rig loading bounds the name;
+offline package inspection, Raw publication closure and runtime texture lists
+include the mask. A rigid layer's presenter copies the path into
+`SpriteComponent::opacityMaskTexturePath`; SpriteRenderSystem chooses the
+two-texture SceneOverlay shader and skips a layer whose mask cannot load.
+For a deforming mesh, the host supplies the active albedo and mask GPU textures
+to `createPuppetMaskedMaterial2D`, then passes the material into the existing
+mesh draw helper. The mask is a static UV coverage image, not a dynamically
+deformed mask layer or stencil hierarchy. WorldLit2D and Retro AA are outside
+this masked shader path.
+
 ## Optional 2D Renderer bridge (2026-10-27)
 
 `AY2DRenderBridge` is a separate target linking the CPU AY2D core to

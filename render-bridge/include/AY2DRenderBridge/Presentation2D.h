@@ -47,6 +47,13 @@ void releasePuppetMeshGpuLayer2D(render::Renderer& renderer,
     const ParametricSpriteRig2D& rig, std::size_t layerIndex,
     const PuppetLayerPose2D& pose) noexcept;
 
+/// Create one exclusive SceneOverlay material for a mesh layer with an
+/// authored alpha mask. Both textures sample the same active UV layout.
+/// The caller destroys the returned material and owns both texture handles.
+[[nodiscard]] render::MaterialHandle createPuppetMaskedMaterial2D(
+    render::Renderer& renderer, render::TextureHandle albedo,
+    render::TextureHandle mask);
+
 /// Upload one 32x32 rasterized mixture chunk to a host-owned dynamic texture.
 /// Existing dynamic handles update in place. An incompatible old handle is
 /// replaced only after a complete new upload succeeds. The handle must be

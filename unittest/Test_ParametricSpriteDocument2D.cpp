@@ -54,7 +54,7 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     invalid = json;
     const auto version = invalid.find("\"version\": 4");
     CHECK(version != std::string::npos);
-    invalid.replace(version, 12, "\"version\": 6");
+    invalid.replace(version, 12, "\"version\": 7");
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK_INT_EQ(rig.parameterCount(), 1);
     invalid = json;
@@ -63,6 +63,29 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     invalid.insert(format, "\"surprise\": true,\n  ");
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK(rig.layer(0).texturePath == "avatar/mouth.png");
+}
+TEST_CASE(version_six_alpha_mask_roundtrip_and_older_schema_rejection) {
+    auto rig=sampleRig();
+    auto layer=rig.layer(0);
+    layer.maskTexturePath="avatar/mouth-mask.png";
+    CHECK(rig.load({{"mouthOpen",0,0,1}},{layer}));
+    std::string json,error;
+    CHECK(editor::saveParametricSpriteDocument2D(rig,json,error));
+    auto document=nlohmann::json::parse(json);
+    CHECK_INT_EQ(document.at("version").get<int>(),6);
+    CHECK(document.at("layers")[0].at("maskTexture")=="avatar/mouth-mask.png");
+    ParametricSpriteRig2D loaded;
+    CHECK(editor::loadParametricSpriteDocument2D(json,loaded,error));
+    CHECK(loaded.layer(0).maskTexturePath==layer.maskTexturePath);
+    document["version"]=5;
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(
+        document.dump(),loaded,error));
+    CHECK(loaded.layer(0).maskTexturePath==layer.maskTexturePath);
+    document["version"]=6;
+    document["layers"][0]["maskTexture"]="../outside.png";
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(
+        document.dump(),loaded,error));
+    CHECK(loaded.layer(0).maskTexturePath==layer.maskTexturePath);
 }
 TEST_CASE(version_four_parent_roundtrip_and_older_compatibility) {
     auto rig = sampleRig();

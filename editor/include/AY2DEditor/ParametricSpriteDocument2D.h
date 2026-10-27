@@ -5,8 +5,8 @@
 
 namespace ayt::ay2d::editor {
 
-/// Strict version-1..5 authoring JSON; saves version 4 for rigid layers or
-/// version 5 when a layer has bounded per-vertex deformation geometry.
+/// Strict version-1..6 authoring JSON; saves version 4 for rigid layers,
+/// version 5 for mesh geometry, or version 6 for any alpha-masked layer.
 /// Parent links, texture variants and partial parameter presets are retained.
 /// Texture paths are project-relative.
 /// Parsing validates a complete candidate and preserves the previous rig on

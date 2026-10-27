@@ -82,7 +82,8 @@ bool loadParametricSpriteDocument2D(const std::string& json,
              root.at("version").get<int>() != 2 &&
              root.at("version").get<int>() != 3 &&
              root.at("version").get<int>() != 4 &&
-             root.at("version").get<int>() != 5))
+             root.at("version").get<int>() != 5 &&
+             root.at("version").get<int>() != 6))
             throw std::runtime_error("unsupported puppet format/version");
         const int version = root.at("version").get<int>();
         if (version < 4 && root.contains("presets"))
@@ -114,13 +115,22 @@ bool loadParametricSpriteDocument2D(const std::string& json,
                 knownKeys(item, {"name", "texture", "position", "rotation",
                     "scale", "opacity", "uv", "renderLayer", "bindings",
                     "parent", "variants"});
-            else
+            else if (version == 5)
                 knownKeys(item, {"name", "texture", "position", "rotation",
                     "scale", "opacity", "uv", "renderLayer", "bindings",
                     "parent", "variants", "mesh"});
+            else
+                knownKeys(item, {"name", "texture", "position", "rotation",
+                    "scale", "opacity", "uv", "renderLayer", "bindings",
+                    "parent", "variants", "mesh", "maskTexture"});
             PuppetLayer2D layer;
             layer.name = name(item.at("name"));
             layer.texturePath = name(item.at("texture"));
+            if (version >= 6 && item.contains("maskTexture")) {
+                layer.maskTexturePath = name(item.at("maskTexture"));
+                if (!relativeTexturePath(layer.maskTexturePath))
+                    throw std::runtime_error("mask texture path is not project-relative");
+            }
             if (version >= 2) layer.parentName = name(item.at("parent"));
             if (!relativeTexturePath(layer.texturePath))
                 throw std::runtime_error("texture path is not project-relative");
@@ -276,10 +286,14 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
     try {
         if (!rig.parameterCount() || !rig.layerCount())
             throw std::runtime_error("empty puppet rig");
-        bool hasMesh=false;
+        bool hasMesh=false,hasMask=false;
         for (std::size_t i=0;i<rig.layerCount();++i)
+        {
             hasMesh |= rig.layer(i).mesh.has_value();
-        Json root = {{"format", "AliyatPuppet2D"}, {"version", hasMesh ? 5 : 4},
+            hasMask |= !rig.layer(i).maskTexturePath.empty();
+        }
+        Json root = {{"format", "AliyatPuppet2D"},
+                     {"version", hasMask ? 6 : (hasMesh ? 5 : 4)},
                      {"parameters", Json::array()}, {"layers", Json::array()},
                      {"presets", Json::array()}};
         for (std::size_t i = 0; i < rig.parameterCount(); ++i) {
@@ -292,6 +306,9 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
             const auto& layer = rig.layer(i);
             if (!relativeTexturePath(layer.texturePath))
                 throw std::runtime_error("texture path is not project-relative");
+            if (!layer.maskTexturePath.empty() &&
+                !relativeTexturePath(layer.maskTexturePath))
+                throw std::runtime_error("mask texture path is not project-relative");
             Json bindings = Json::array();
             for (const auto& binding : layer.bindings)
                 bindings.push_back({
@@ -319,6 +336,8 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
                 {"parent", layer.parentName},
                 {"bindings", std::move(bindings)},
                 {"variants", std::move(variants)}};
+            if (!layer.maskTexturePath.empty())
+                authoredLayer["maskTexture"] = layer.maskTexturePath;
             if (layer.mesh) {
                 Json mesh={{"vertices",Json::array()},
                            {"indices",Json::array()},

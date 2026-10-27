@@ -51,6 +51,7 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
     for (const auto& layer : layers) {
         if (!validName(layer.name) || !layerNames.insert(layer.name).second ||
             layer.texturePath.empty() || layer.texturePath.size() > 1024 ||
+            layer.maskTexturePath.size() > 1024 ||
             layer.renderLayer > 31 || layer.bindings.size() > 32 ||
             layer.variants.size() > 8 ||
             !std::isfinite(layer.x) || !std::isfinite(layer.y) ||

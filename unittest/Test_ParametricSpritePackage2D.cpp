@@ -52,6 +52,7 @@ std::string document() {
     ParametricSpriteRig2D rig;
     PuppetLayer2D face;
     face.name="face"; face.texturePath="textures/base.png";
+    face.maskTexturePath="textures/mask.png";
     face.variants.push_back({0,0.5f,"textures/blink.png"});
     PuppetLayerMesh2D mesh;
     mesh.vertices={{-1,-1,0,0},{1,-1,1,0},{0,1,.5f,1}};
@@ -75,27 +76,30 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
     write(source/"avatars/face.pup",document());
     write(source/"textures/base.png",png());
     write(source/"textures/blink.png",png());
+    write(source/"textures/mask.png",png());
     editor::ParametricSpritePackageReport2D report;
     std::string error;
     CHECK(editor::inspectParametricSpritePackage2D(source,
         "avatars/face.pup", report, error));
     CHECK_FALSE(fs::exists(output));
-    CHECK_INT_EQ(report.outputPaths.size(),3);
+    CHECK_INT_EQ(report.outputPaths.size(),4);
     CHECK(report.outputPaths[0]=="avatars/face.pup");
     editor::ParametricSpritePackageReport2D packaged;
     CHECK(editor::packageParametricSprite2D(source,"avatars/face.pup",
                                             output,packaged,error));
     CHECK(error.empty());
-    CHECK_INT_EQ(packaged.textureCount,2);
+    CHECK_INT_EQ(packaged.textureCount,3);
     CHECK(packaged.outputPaths==report.outputPaths);
-    CHECK_INT_EQ(packaged.decodedRgbaBytes,128);
+    CHECK_INT_EQ(packaged.decodedRgbaBytes,192);
     CHECK(read(output/"textures/base.png")==png());
     CHECK(read(output/"textures/blink.png")==png());
+    CHECK(read(output/"textures/mask.png")==png());
     ParametricSpriteRig2D restored;
     CHECK(editor::loadParametricSpriteDocument2D(
         read(output/"avatars/face.pup"),restored,error));
     CHECK_INT_EQ(restored.layer(0).variants.size(),1);
     CHECK(restored.layer(0).mesh.has_value());
+    CHECK(restored.layer(0).maskTexturePath=="textures/mask.png");
     CHECK_INT_EQ(restored.layer(0).mesh->vertices.size(),3);
     CHECK_INT_EQ(restored.layerCount(),2);
     CHECK_INT_EQ(restored.presetCount(),1);

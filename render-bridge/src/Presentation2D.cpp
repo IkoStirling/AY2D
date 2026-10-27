@@ -1,4 +1,5 @@
 #include <AY2DRenderBridge/Presentation2D.h>
+#include <AYRenderer/TilemapShaderSources.h>
 
 #include <cmath>
 #include <limits>
@@ -17,6 +18,18 @@ const std::string* activePuppetMeshTexture2D(
         return nullptr;
     return pose.variantIndex < 0 ? &layer.texturePath
         : &layer.variants[static_cast<std::size_t>(pose.variantIndex)].texturePath;
+}
+
+render::MaterialHandle createPuppetMaskedMaterial2D(
+    render::Renderer& renderer, render::TextureHandle albedo,
+    render::TextureHandle mask) {
+    if (!albedo.isValid() || !mask.isValid()) return {};
+    auto material=renderer.createMaterialFromPhoskia(
+        render::kPuppetMasked2DPhoskiaSource);
+    if (!material.isValid()) return {};
+    renderer.setMaterialTexture(material,"albedoMap",albedo);
+    renderer.setMaterialTexture(material,"maskMap",mask);
+    return material;
 }
 
 bool syncPuppetMeshGpuLayer2D(

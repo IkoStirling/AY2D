@@ -147,6 +147,8 @@ bool preparePackage(const fs::path& sourceRoot,
     for (std::size_t i=0;i<rig.layerCount();++i) {
         const auto& layer=rig.layer(i);
         textures.insert(layer.texturePath);
+        if (!layer.maskTexturePath.empty())
+            textures.insert(layer.maskTexturePath);
         for (const auto& variant:layer.variants)
             textures.insert(variant.texturePath);
     }

@@ -8,6 +8,41 @@ using namespace ayt::ay2d::renderbridge;
 
 TEST_SUITE(Presentation2DBridge)
 
+TEST_CASE(masked_puppet_material_requires_both_textures_and_draws_mesh) {
+    ayt::render::Renderer renderer;
+    ayt::render::InitDesc desc;
+    desc.backend=ayt::render::Backend::Noop;
+    CHECK(renderer.initialize(desc));
+    const std::uint8_t white[4]={255,255,255,255};
+    auto albedo=renderer.createTextureFromRgba8(1,1,white);
+    auto mask=renderer.createTextureFromRgba8(1,1,white);
+    CHECK(albedo.isValid() && mask.isValid());
+    CHECK_FALSE(createPuppetMaskedMaterial2D(renderer,{},mask).isValid());
+    CHECK_FALSE(createPuppetMaskedMaterial2D(renderer,albedo,{}).isValid());
+    auto material=createPuppetMaskedMaterial2D(renderer,albedo,mask);
+    CHECK(material.isValid());
+    if (material.isValid()) {
+        auto quad=renderer.createUnitQuad();
+        CHECK(quad.isValid());
+        ayt::render::DrawPayload2D payload;
+        ayt::render::DrawItem item;
+        item.mesh=quad;
+        item.material=material;
+        item.payload=&payload;
+        ayt::render::RenderScene scene;
+        scene.add(item);
+        renderer.beginFrame({});
+        renderer.render(scene);
+        renderer.endFrame();
+        CHECK(renderer.getFrameStats().drawCalls==1);
+        renderer.destroyMesh(quad);
+        renderer.destroyMaterial(material);
+    }
+    renderer.destroyTexture(mask);
+    renderer.destroyTexture(albedo);
+    renderer.shutdown();
+}
+
 TEST_CASE(puppet_mesh_updates_in_place_and_replaces_changed_topology) {
     ayt::render::Renderer renderer;
     ayt::render::InitDesc desc;

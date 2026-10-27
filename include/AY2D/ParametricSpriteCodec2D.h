@@ -7,7 +7,7 @@
 
 namespace ayt::ay2d {
 
-/// Decode bounded AliyatPuppet2D authoring JSON (versions 1–4) into a
+/// Decode bounded AliyatPuppet2D authoring JSON (versions 1–6) into a
 /// candidate rig. Failure preserves the caller's rig and reports why.
 /// This runtime-safe codec does not read files or acquire texture resources.
 [[nodiscard]] bool decodeParametricSpriteDocument2D(

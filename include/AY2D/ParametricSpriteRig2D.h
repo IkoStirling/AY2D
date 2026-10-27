@@ -58,6 +58,9 @@ struct PuppetLayerMesh2D {
 struct PuppetLayer2D {
     std::string name;
     std::string texturePath;
+    /// Optional alpha coverage texture sharing the active albedo UV layout.
+    /// Empty keeps the ordinary unmasked Sprite material.
+    std::string maskTexturePath;
     float x = 0.0f, y = 0.0f, rotation = 0.0f;
     float scaleX = 1.0f, scaleY = 1.0f, opacity = 1.0f;
     float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;

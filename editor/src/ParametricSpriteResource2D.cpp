@@ -51,6 +51,8 @@ bool ParametricSpriteResource2D::loadFromBytes(std::string_view bytes,
     for (std::size_t i = 0; i < candidate.layerCount(); ++i) {
         const auto& layer = candidate.layer(i);
         paths.push_back(layer.texturePath);
+        if (!layer.maskTexturePath.empty())
+            paths.push_back(layer.maskTexturePath);
         for (const auto& variant : layer.variants)
             paths.push_back(variant.texturePath);
     }

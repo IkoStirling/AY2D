@@ -22,6 +22,7 @@ std::string authoredDocument() {
     PuppetLayer2D face;
     face.name = "face";
     face.texturePath = "textures/base.png";
+    face.maskTexturePath = "textures/mask.png";
     face.variants.push_back({0, 0.5f, "textures/blink.png"});
     PuppetLayer2D shadow;
     shadow.name = "shadow";
@@ -45,9 +46,10 @@ TEST_CASE(loose_and_pak_bytes_preserve_validated_rig_and_texture_identity)
     ParametricSpriteResource2D resource;
     CHECK(resource.loadFromBytes(bytes, "avatars/face.pup"));
     CHECK(resource.rig().layerCount() == 2);
-    CHECK(resource.texturePaths().size() == 2);
+    CHECK(resource.texturePaths().size() == 3);
     CHECK(resource.texturePaths()[0] == "textures/base.png");
     CHECK(resource.texturePaths()[1] == "textures/blink.png");
+    CHECK(resource.texturePaths()[2] == "textures/mask.png");
     CHECK(resource.sizeInBytes() == bytes.size());
     auto retained = resource.rig();
     CHECK_FALSE(resource.loadFromBytes("{", "avatars/face.pup"));
@@ -108,7 +110,7 @@ TEST_CASE(loose_and_pak_bytes_preserve_validated_rig_and_texture_identity)
         loader.loadFromBinary(packed.data(), packed.size()));
     CHECK(fromPak != nullptr);
     CHECK(fromPak && fromPak->rig().layerCount() == 2);
-    CHECK(fromPak && fromPak->texturePaths().size() == 2);
+    CHECK(fromPak && fromPak->texturePaths().size() == 3);
     CHECK(loader.loadFromBinary(nullptr, 1) == nullptr);
     std::vector<ParametricSpriteTextureLease2D> leases{{"keep", {}}};
     auto& manager = ayt::resource::ResourceManager::instance();
