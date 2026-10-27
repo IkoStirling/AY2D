@@ -7,6 +7,7 @@
 #include <AYResource/Loader/TextureLoader.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -263,6 +264,20 @@ bool stageLooseSpriteClipBundle2D(
         if (expected > kMaxDecodedPageBytes ||
             expected > kMaxDecodedTotalBytes - decodedTotal) {
             error = "Atlas PNG exceeds decoded pixel budget: " + logical;
+            return false;
+        }
+        const auto pngU32 = [&](std::size_t offset) {
+            return (std::uint32_t(image[offset]) << 24) |
+                   (std::uint32_t(image[offset + 1]) << 16) |
+                   (std::uint32_t(image[offset + 2]) << 8) |
+                   std::uint32_t(image[offset + 3]);
+        };
+        if (image.size() < 24 || pngU32(8) != 13 ||
+            image[12] != 'I' || image[13] != 'H' ||
+            image[14] != 'D' || image[15] != 'R' ||
+            pngU32(16) != found->width ||
+            pngU32(20) != found->height) {
+            error = "Atlas PNG header differs from document: " + logical;
             return false;
         }
         auto texture = std::dynamic_pointer_cast<resource::ITexture>(
