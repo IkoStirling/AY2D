@@ -112,6 +112,10 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 从 loose 或 Pak 字节取得已校验的片段及排序的图集路径；
 `acquireSpriteClipPages2D` 可在角色显示前整组取得 CPU 图集页，逐页核对
 解码尺寸；失败时保留已有页引用，游戏持有返回的租约直到角色退场。
+制作期刷新 loose 素材可调用 `stageLooseSpriteClipBundle2D`，绕过已缓存的
+ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解码或尺寸
+有一项失败就保留旧文档和 CPU 页。宿主仍需先上传新的 GPU 页，再切换播放器
+与 Sprite，待旧帧不再使用旧页时释放旧 GPU 页；此入口不处理 Pak 键。
 可选 `AY2DSpriteClipGpu` 把完整 CPU 页集合分阶段上传为独占 GPU 贴图；
 游戏先重绑视觉 Sprite 的 `residentAlbedoTextureId`，在旧帧退出后释放旧页组。
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。

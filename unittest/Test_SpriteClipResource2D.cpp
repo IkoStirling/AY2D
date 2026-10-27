@@ -176,4 +176,60 @@ TEST_CASE(page_acquisition_is_complete_and_checks_decoded_dimensions) {
     manager.unloadAll();
 }
 
+TEST_CASE(loose_authoring_stage_replaces_only_complete_decoded_bundle) {
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = fs::temp_directory_path() /
+        ("ay-sprite-stage-" + std::to_string(nonce));
+    fs::create_directories(root / "textures");
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() { std::error_code ignored; fs::remove_all(root, ignored); }
+    } cleanup{root};
+    const auto manifest = root / "hero.spc";
+    const auto image = root / "textures/actor.png";
+    const auto writeDocument = [&](std::uint32_t width) {
+        std::ofstream out(manifest, std::ios::binary | std::ios::trunc);
+        const auto bytes = pageDocument("textures/actor.png", width);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    const auto writeImage = [&](const unsigned char* bytes, std::size_t size) {
+        std::ofstream out(image, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes),
+                  static_cast<std::streamsize>(size));
+        return out.good();
+    };
+    CHECK(writeDocument(4));
+    CHECK(writeImage(kPng, sizeof(kPng)));
+    std::shared_ptr<SpriteClipResource2D> loaded;
+    std::vector<SpriteClipPageLease2D> pages;
+    std::string error;
+    CHECK(stageLooseSpriteClipBundle2D(root.string(), "hero.spc",
+                                      loaded, pages, error));
+    CHECK(error.empty());
+    CHECK(loaded && loaded->clips().find("idle"));
+    CHECK(pages.size() == 1);
+    CHECK(pages[0].texture && pages[0].texture->getMipmapSize(0) == 64);
+    const auto original = loaded;
+    const auto originalTexture = pages[0].texture;
+
+    CHECK(writeDocument(5));
+    CHECK_FALSE(stageLooseSpriteClipBundle2D(root.string(), "hero.spc",
+                                            loaded, pages, error));
+    CHECK(loaded == original && pages[0].texture == originalTexture);
+    CHECK(writeDocument(4));
+    static constexpr unsigned char corrupt[]{137, 80, 78, 71, 13, 10, 26, 10};
+    CHECK(writeImage(corrupt, sizeof(corrupt)));
+    CHECK_FALSE(stageLooseSpriteClipBundle2D(root.string(), "hero.spc",
+                                            loaded, pages, error));
+    CHECK(loaded == original && pages[0].texture == originalTexture);
+    CHECK(writeImage(kPng, sizeof(kPng)));
+    CHECK_FALSE(stageLooseSpriteClipBundle2D(root.string(), "../hero.spc",
+                                            loaded, pages, error));
+    CHECK(loaded == original && pages[0].texture == originalTexture);
+    CHECK(stageLooseSpriteClipBundle2D(root.string(), "hero.spc",
+                                      loaded, pages, error));
+    CHECK(loaded != original && pages[0].texture != originalTexture);
+}
+
 TEST_SUITE_END

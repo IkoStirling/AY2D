@@ -82,6 +82,13 @@ An optional page acquisition call resolves every page from the mounted
 database or loose asset root, checks decoded dimensions against the document,
 and swaps the complete CPU lease vector only after success. It does not upload
 GPU textures or change a running player's frame.
+For loose authoring refresh, `stageLooseSpriteClipBundle2D` reads a document
+and every referenced PNG directly, bypassing old ResourceManager cache entries.
+It rejects linked/out-of-root files, bounds compressed and decoded data,
+requires exact RGBA8 page dimensions, and replaces both outputs only after the
+complete bundle succeeds. It neither publishes to ResourceManager nor changes
+live GPU bindings or the player. The host must stage a new GPU set and switch
+visual state at a frame boundary, retaining old handles until prior frames end.
 The optional `AY2DSpriteClipGpu` bridge uploads an exact, sorted CPU lease
 closure to an exclusively owned Renderer texture set. It validates every
 logical path, decoded RGBA8 base mip, document dimension and 256 MiB total

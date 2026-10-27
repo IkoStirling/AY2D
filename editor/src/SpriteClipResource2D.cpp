@@ -4,15 +4,56 @@
 #include <AYAssetFormat/AssetFormat.h>
 #include <AYResource/ResourceRegistry.h>
 #include <AYResource/ResourceManager.h>
+#include <AYResource/Loader/TextureLoader.h>
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 
 namespace ayt::ay2d {
 namespace {
 constexpr std::size_t kMaxDocumentBytes = 8u * 1024u * 1024u;
+constexpr std::size_t kMaxPageBytes = 16u * 1024u * 1024u;
+constexpr std::size_t kMaxPageTotalBytes = 64u * 1024u * 1024u;
+constexpr std::uint64_t kMaxDecodedPageBytes = 64ull * 1024 * 1024;
+constexpr std::uint64_t kMaxDecodedTotalBytes = 256ull * 1024 * 1024;
 constexpr const char* kResourceType = "SpriteClipDocument2D";
+
+bool ordinaryFileBelow(const std::filesystem::path& root,
+                       const std::filesystem::path& relative,
+                       std::filesystem::path& found) {
+    namespace fs = std::filesystem;
+    if (relative.empty() || relative.is_absolute() ||
+        relative.has_root_name() || relative.has_root_directory()) return false;
+    fs::path current = root;
+    std::error_code ec;
+    for (const auto& part : relative) {
+        if (part.empty() || part == "." || part == "..") return false;
+        current /= part;
+        const auto status = fs::symlink_status(current, ec);
+        if (ec || fs::is_symlink(status)) return false;
+    }
+    if (!fs::is_regular_file(fs::symlink_status(current, ec)) || ec)
+        return false;
+    found = std::move(current);
+    return true;
+}
+
+bool readBounded(const std::filesystem::path& path, std::size_t maximum,
+                 std::vector<unsigned char>& bytes) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size > maximum) return false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    std::vector<unsigned char> candidate(static_cast<std::size_t>(size));
+    if (!input.read(reinterpret_cast<char*>(candidate.data()),
+                    static_cast<std::streamsize>(size)) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) return false;
+    bytes.swap(candidate);
+    return true;
+}
 
 std::unique_ptr<resource::IResourceLoader> makeLoader() {
     return std::make_unique<SpriteClipResourceLoader2D>();
@@ -145,6 +186,101 @@ bool acquireSpriteClipPages2D(
         candidate.push_back({logical, std::move(texture)});
     }
     out.swap(candidate);
+    error.clear();
+    return true;
+}
+
+bool stageLooseSpriteClipBundle2D(
+    const std::string& assetRoot, const std::string& documentRelative,
+    std::shared_ptr<SpriteClipResource2D>& outDocument,
+    std::vector<SpriteClipPageLease2D>& outPages,
+    std::string& error) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path root(assetRoot);
+    const auto rootStatus = fs::symlink_status(root, ec);
+    if (ec || !fs::is_directory(rootStatus) || fs::is_symlink(rootStatus)) {
+        error = "Asset root is not an ordinary directory";
+        return false;
+    }
+    if (!asset_format::isCanonicalPath(documentRelative,
+            asset_format::Id::SpriteClipDocument2D)) {
+        error = "Sprite clip document path must use canonical .spc suffix";
+        return false;
+    }
+    fs::path documentPath;
+    if (!ordinaryFileBelow(root, fs::path(documentRelative), documentPath)) {
+        error = "Sprite clip document is missing or linked";
+        return false;
+    }
+    std::vector<unsigned char> bytes;
+    if (!readBounded(documentPath, kMaxDocumentBytes, bytes)) {
+        error = "Sprite clip document exceeds 8 MiB or changed during read";
+        return false;
+    }
+    auto document = std::make_shared<SpriteClipResource2D>();
+    if (!document->loadFromBytes(std::string_view(
+            reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+            documentRelative)) {
+        error = "Sprite clip document cannot be decoded";
+        return false;
+    }
+    std::vector<SpriteClipPageLease2D> pages;
+    pages.reserve(document->pagePaths().size());
+    resource::TextureLoader loader;
+    std::size_t compressedTotal = 0;
+    std::uint64_t decodedTotal = 0;
+    for (const auto& logical : document->pagePaths()) {
+        fs::path physical;
+        if (!ordinaryFileBelow(root, fs::path(logical), physical) ||
+            physical.extension() != ".png") {
+            error = "Atlas PNG is missing, linked or outside asset root: " + logical;
+            return false;
+        }
+        std::vector<unsigned char> image;
+        if (!readBounded(physical, kMaxPageBytes, image) ||
+            image.size() > kMaxPageTotalBytes - compressedTotal) {
+            error = "Atlas PNG exceeds compressed byte budget: " + logical;
+            return false;
+        }
+        compressedTotal += image.size();
+        constexpr unsigned char signature[]{137, 80, 78, 71, 13, 10, 26, 10};
+        if (image.size() < sizeof(signature) ||
+            !std::equal(std::begin(signature), std::end(signature), image.begin())) {
+            error = "Atlas page is not PNG: " + logical;
+            return false;
+        }
+        auto found = std::find_if(document->clips().pages.begin(),
+            document->clips().pages.end(), [&](const SpriteClipPage2D& page) {
+                return page.texturePath == logical;
+            });
+        if (found == document->clips().pages.end()) {
+            error = "Atlas page is absent from document: " + logical;
+            return false;
+        }
+        const std::uint64_t expected =
+            std::uint64_t(found->width) * found->height * 4u;
+        if (expected > kMaxDecodedPageBytes ||
+            expected > kMaxDecodedTotalBytes - decodedTotal) {
+            error = "Atlas PNG exceeds decoded pixel budget: " + logical;
+            return false;
+        }
+        auto texture = std::dynamic_pointer_cast<resource::ITexture>(
+            loader.loadFromBinary(image.data(), image.size()));
+        if (!texture || !texture->isLoaded() ||
+            texture->getWidth() != found->width ||
+            texture->getHeight() != found->height ||
+            texture->getFormat() != resource::TextureFormat::RGBA8 ||
+            !texture->getMipmapData(0) ||
+            texture->getMipmapSize(0) != expected) {
+            error = "Atlas PNG decode or dimensions failed: " + logical;
+            return false;
+        }
+        decodedTotal += expected;
+        pages.push_back({logical, std::move(texture)});
+    }
+    outDocument.swap(document);
+    outPages.swap(pages);
     error.clear();
     return true;
 }
