@@ -81,7 +81,9 @@ DrawItem 生命周期，并在 Renderer 关闭前释放网格。
 的项目相对贴图路径。游戏复制 Rig 后设置实时参数，可用
 `acquireParametricSpriteTextures2D` 在 ResourceManager 中整组取得 CPU 贴图
 引用；任一贴图失败不替换调用方已有引用。角色资源卸载不会改写已复制的 Rig。
-GPU 纹理驻留与 Sprite 实体仍由游戏负责。
+可选 `AY2DPuppetGpu` 将完整 RGBA8 CPU 贴图集合分阶段上传为独占的 Renderer
+句柄，按逻辑路径查找；上传失败释放新建句柄且不改变现有套件。游戏先绑定新
+Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周期与跨帧退休。
 命令行工具 `AY2D_PuppetPack <项目源目录> <相对角色 JSON> <新输出目录>`
 调用同一发布入口，输出文件数、去重贴图数和解码 RGBA 字节数；失败返回非零值。
 

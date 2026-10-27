@@ -1,5 +1,18 @@
 # AY2D — Design
 
+## Published puppet GPU texture handoff (2026-10-27)
+
+Optional `AY2DPuppetGpu` takes the exact sorted CPU texture leases returned
+for one loaded `.pup` document. It checks every project-relative logical path,
+loaded RGBA8 base mip, dimensions and byte budgets before creating exclusive
+Renderer textures. A failed preflight or upload clears staged handles and
+leaves the caller's current set untouched. The host stages a new set, rebinds
+its Sprite/mesh materials, then releases the old set; GPU handles are never
+silently shared by a path-only cache. A set does not own Renderer lifetime.
+The bridge supports already loaded CPU assets from loose or Pak. Automatic
+Sprite Entity binding, live GPU texture leases and cross-frame retirement are
+still host work.
+
 ## Authored alpha masks for puppet layers (2026-10-27)
 
 `AliyatPuppet2D` schema 6 adds optional `maskTexture` to a layer. The alpha
