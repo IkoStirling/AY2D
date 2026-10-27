@@ -14,6 +14,7 @@ using ayt::ay2d::SpriteClip2D;
 using ayt::ay2d::SpriteClipFrame2D;
 using ayt::ay2d::SpriteClipPage2D;
 using ayt::ay2d::SpriteClipPlayer2D;
+using ayt::ay2d::SpriteClipPlaybackSnapshot2D;
 using ayt::ay2d::SpriteClipPose2D;
 using ayt::ay2d::SpriteClipSet2D;
 
@@ -191,6 +192,52 @@ TEST_CASE(pause_once_and_failed_switch_preserve_state) {
     CHECK_FALSE(player.select(set, "missing"));
     CHECK(player.elapsedUs() == 300000);
     CHECK(player.frame() == &set.clips[0].frames[1]);
+}
+
+TEST_CASE(playback_snapshot_restores_clock_without_repeating_cues) {
+    auto set = fixture();
+    SpriteClipPlayer2D original;
+    SpriteClipPlaybackSnapshot2D state;
+    state.clipName = "sentinel";
+    CHECK_FALSE(original.snapshot(state));
+    CHECK(state.clipName == "sentinel");
+    CHECK(original.select(set, "walk/south"));
+    CHECK(original.snapshot(state));
+    SpriteClipPlayer2D restored;
+    CHECK(restored.restore(set, state));
+    CHECK(restored.advanceUs(0).cueCount == 1);
+    CHECK(restored.advanceUs(0).cueCount == 0);
+
+    CHECK(original.advanceUs(150000).sample.frame == 1);
+    original.setPlaying(false);
+    CHECK(original.snapshot(state));
+    CHECK(restored.restore(set, state));
+    CHECK(restored.elapsedUs() == 150000);
+    CHECK(restored.sample().frame == 1);
+    CHECK_FALSE(restored.playing());
+    CHECK(restored.advanceUs(100000).cueCount == 0);
+    CHECK(restored.elapsedUs() == 150000);
+    restored.setPlaying(true);
+    CHECK(restored.advanceUs(150000).sample.cycle == 1);
+    CHECK(restored.elapsedUs() == 300000);
+
+    auto changedTiming = set;
+    changedTiming.clips[0].frames[1].durationMs = 201;
+    CHECK_FALSE(restored.restore(changedTiming, state));
+    CHECK(restored.elapsedUs() == 300000);
+    auto changedCue = set;
+    changedCue.clips[0].frames[1].cues = {"different"};
+    CHECK_FALSE(restored.restore(changedCue, state));
+    CHECK(restored.clip() == &set.clips[0]);
+    auto changedArt = set;
+    changedArt.pages[0].texturePath = "textures/repainted.png";
+    SpriteClipPlayer2D repainted;
+    CHECK(repainted.restore(changedArt, state));
+    CHECK(repainted.elapsedUs() == 150000);
+    CHECK(repainted.frame() == &changedArt.clips[0].frames[1]);
+    state.version = 2;
+    CHECK_FALSE(repainted.restore(set, state));
+    CHECK(repainted.elapsedUs() == 150000);
 }
 
 TEST_CASE(invalid_data_and_json_failure_do_not_replace_live_set) {

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <unordered_set>
+#include <utility>
 
 namespace ayt::ay2d {
 namespace {
@@ -37,6 +38,30 @@ bool validName(std::string_view value) noexcept {
 std::uint64_t saturatingAdd(std::uint64_t a, std::uint64_t b) noexcept {
     return b > (std::numeric_limits<std::uint64_t>::max)() - a
         ? (std::numeric_limits<std::uint64_t>::max)() : a + b;
+}
+
+std::uint64_t timelineFingerprint(const SpriteClip2D& clip) noexcept {
+    std::uint64_t value = 14695981039346656037ull;
+    const auto byte = [&](std::uint8_t part) {
+        value = (value ^ part) * 1099511628211ull;
+    };
+    const auto integer = [&](std::uint64_t number) {
+        for (unsigned i = 0; i < 8; ++i) {
+            byte(static_cast<std::uint8_t>(number));
+            number >>= 8;
+        }
+    };
+    byte(clip.loop ? 1 : 0);
+    integer(clip.frames.size());
+    for (const auto& frame : clip.frames) {
+        integer(frame.durationMs);
+        integer(frame.cues.size());
+        for (const auto& cue : frame.cues) {
+            integer(cue.size());
+            for (unsigned char part : cue) byte(part);
+        }
+    }
+    return value;
 }
 
 } // namespace
@@ -239,6 +264,34 @@ FrameSample2D SpriteClipPlayer2D::sample() const noexcept {
 const SpriteClipFrame2D* SpriteClipPlayer2D::frame() const noexcept {
     if (!_clip) return nullptr;
     return &_clip->frames[sample().frame];
+}
+
+bool SpriteClipPlayer2D::snapshot(SpriteClipPlaybackSnapshot2D& out) const {
+    if (!_clip) return false;
+    SpriteClipPlaybackSnapshot2D candidate;
+    candidate.clipName = _clip->name;
+    candidate.timelineFingerprint = timelineFingerprint(*_clip);
+    candidate.elapsedUs = _elapsedUs;
+    candidate.playing = _playing;
+    candidate.pendingInitialEntry = _pendingInitialEntry;
+    out = std::move(candidate);
+    return true;
+}
+
+bool SpriteClipPlayer2D::restore(
+    const SpriteClipSet2D& set, const SpriteClipPlaybackSnapshot2D& state) {
+    if (state.version != 1 || !validName(state.clipName) ||
+        (state.pendingInitialEntry && state.elapsedUs != 0)) return false;
+    SpriteClipPlayer2D candidate;
+    if (!candidate.select(set, state.clipName) ||
+        timelineFingerprint(*candidate._clip) != state.timelineFingerprint ||
+        (!candidate._clip->loop &&
+         state.elapsedUs > candidate._timeline.durationUs())) return false;
+    candidate._elapsedUs = state.elapsedUs;
+    candidate._playing = state.playing;
+    candidate._pendingInitialEntry = state.pendingInitialEntry;
+    *this = std::move(candidate);
+    return true;
 }
 
 SpriteClipAdvance2D SpriteClipPlayer2D::advanceUs(

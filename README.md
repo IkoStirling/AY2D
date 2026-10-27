@@ -122,6 +122,9 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 循环的多方向动画可调用 `SpriteClipPlayer2D::selectLoopPhaseMatched`，按旧片段
 的归一化播放相位进入新片段，保留暂停状态，切换本身不重复派发入帧提示；
 非循环片段继续使用普通 `select` 并由游戏决定重播或中断。
+`snapshot` / `restore` 可保存并恢复具名片段的呈现时钟、暂停状态和待派发
+首次入帧提示；恢复只接受相同循环、逐帧时长和提示序列，允许更换画面图集。
+游戏负责将快照与动作、角色状态一并持久化。
 
 若只有角色帧素材而尚无背景或完整编辑器，可运行
 `tools/sprite_clip_workbench.py <角色.spc> --asset-root <Assets> --output <新文件.html>`。

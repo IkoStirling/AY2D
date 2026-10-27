@@ -98,6 +98,18 @@ struct SpriteClipAdvance2D {
     bool cueOverflow = false;
 };
 
+/// Portable presentation-clock state for a named clip. The fingerprint binds
+/// it to the clip's loop, frame timing and cues, but permits art-only changes.
+/// Gameplay persists this alongside its own action and actor state.
+struct SpriteClipPlaybackSnapshot2D {
+    std::uint32_t version = 1;
+    std::string clipName;
+    std::uint64_t timelineFingerprint = 0;
+    std::uint64_t elapsedUs = 0;
+    bool playing = true;
+    bool pendingInitialEntry = false;
+};
+
 /// Presentation-only variable-duration player. The borrowed set must outlive
 /// the player, and must not be modified while bound. Gameplay time and saving
 /// remain caller-owned. Each Sprite must have only one presentation writer.
@@ -122,6 +134,12 @@ public:
     [[nodiscard]] const SpriteClip2D* clip() const noexcept { return _clip; }
     [[nodiscard]] const SpriteClipFrame2D* frame() const noexcept;
     [[nodiscard]] FrameSample2D sample() const noexcept;
+    /// Capture the selected clip and clock. Failure leaves out unchanged.
+    [[nodiscard]] bool snapshot(SpriteClipPlaybackSnapshot2D& out) const;
+    /// Restore against matching clip timing/cues without dispatching cues.
+    /// Failure leaves this player's current selection and clock untouched.
+    [[nodiscard]] bool restore(const SpriteClipSet2D& set,
+                               const SpriteClipPlaybackSnapshot2D& state);
     /// Emit initial and crossed-frame cues. At most 4096 frame entries are
     /// visited per call; cueOverflow explicitly reports any omitted entries.
     [[nodiscard]] SpriteClipAdvance2D advanceUs(

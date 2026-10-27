@@ -28,7 +28,13 @@ switch restarts by default; pause freezes the playhead; once playback holds the
 last frame. Cues report frame entry, including the initial frame and frames
 crossed by a long update. A bounded crossing budget reports overflow rather
 than silently claiming complete cue delivery. Gameplay collision, root motion,
-simulation rollback, and saving the player's clock remain caller-owned.
+simulation rollback, and persistence of the player's clock remain caller-owned.
+The player can capture a named presentation-clock snapshot and restore it
+transactionally against an immutable set. A stable fingerprint covers loop,
+frame durations and cue names, preventing a saved clock from silently mapping
+to changed timing; atlas art and placement may change. The pending entry flag
+is preserved so restore does not duplicate or drop the first cue. This is not
+gameplay rollback or a serialized save-file schema.
 
 The optional Entity presenter writes a separate visual Entity's Sprite UV,
 texture path, local transform size and offset. The gameplay actor owns its
