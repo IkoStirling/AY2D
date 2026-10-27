@@ -35,10 +35,16 @@ token 含瓦片修订、物质 tick 与完整校验和，过期命令拒绝。�
 超时恢复到当前预设基线。`resetParameters` 同时清除预设基线和实时覆盖，回到作者
 默认值。预设切换会重建完整实时姿态，宿主应在该帧随后提交跟踪输入。
 
-`packageParametricSprite2D` 可从项目目录读取一个角色 JSON，验证所有基础/表情贴图是可完整解码的普通 PNG/JPEG/BMP/TGA 文件，在新目录发布规范化版本 4 JSON 和去重后的贴图相对路径。限制作者文档 4 MiB、单贴图 16 MiB、压缩总量 64 MiB、单张解码 RGBA 64 MiB、解码总量 128 MiB；缺图、坏图、路径越界、符号链接或输出目录已存在均拒绝，不发布半份目录。报告记录去重后的解码 RGBA 字节数。它产出可搬运的资源目录；项目构建可将规范 `.pup` 作者文档及贴图作为 Raw 闭包发布到 loose/Pak，但没有自动运行时角色 loader。
+`packageParametricSprite2D` 可从项目目录读取一个角色 JSON，验证所有基础/表情贴图是可完整解码的普通 PNG/JPEG/BMP/TGA 文件，在新目录发布规范化版本 4 JSON 和去重后的贴图相对路径。限制作者文档 4 MiB、单贴图 16 MiB、压缩总量 64 MiB、单张解码 RGBA 64 MiB、解码总量 128 MiB；缺图、坏图、路径越界、符号链接或输出目录已存在均拒绝，不发布半份目录。报告记录去重后的解码 RGBA 字节数。它产出可搬运的资源目录；项目构建可将规范 `.pup` 作者文档及贴图作为 Raw 闭包发布到 loose/Pak，可选运行时 loader 需显式注册。
 `inspectParametricSpritePackage2D` 使用同一验证路径但不写目录，返回包含作者文档
 和去重贴图的有序项目相对路径清单及字节预算，供项目发布规划核对闭包。
 规范作者文件名后缀为 `.pup`；内容仍是版本化 JSON，现有目录发布入口仍接受合法的其他相对文件名。
+可选 `AY2DPuppetResources` 把严格 JSON 解码器从编辑工具库分离，注册
+`ParametricSpriteResource2D` 从 loose 或 Pak 字节取得已校验的 Rig 与排序去重
+的项目相对贴图路径。游戏复制 Rig 后设置实时参数，可用
+`acquireParametricSpriteTextures2D` 在 ResourceManager 中整组取得 CPU 贴图
+引用；任一贴图失败不替换调用方已有引用。角色资源卸载不会改写已复制的 Rig。
+GPU 纹理驻留与 Sprite 实体仍由游戏负责。
 命令行工具 `AY2D_PuppetPack <项目源目录> <相对角色 JSON> <新输出目录>`
 调用同一发布入口，输出文件数、去重贴图数和解码 RGBA 字节数；失败返回非零值。
 

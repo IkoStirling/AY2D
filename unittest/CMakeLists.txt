@@ -50,6 +50,7 @@ add_executable(${TEST_TARGET}
     Test_ParametricSpriteRig2D.cpp
     Test_TrackingParameterMap2D.cpp
     Test_ParametricSpriteDocument2D.cpp
+    Test_ParametricSpriteResource2D.cpp
     Test_ParametricSpritePackage2D.cpp
     Test_ActionClip2D.cpp
     # Phase 1+ stubs �?these exercise the placeholder public headers
@@ -211,6 +212,7 @@ target_link_libraries(${TEST_TARGET} PRIVATE
     AY2D
     AY2DEditorCore
     AY2DRoomResources
+    AY2DPuppetResources
     AYTest
     # Phase 3 added AYMath: AYOrthographicCamera now carries
     # `ayt::math::Float4x4` view/projection matrices (design.md §3).

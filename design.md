@@ -76,6 +76,17 @@ decode checks without writing an output tree. Its sorted project-relative
 closure includes the source document and all deduplicated textures; this is
 read-only validation, not a durable content identity if files later change.
 The canonical project authoring suffix is `.pup`; its bytes remain JSON.
+The optional AY2DPuppetCodec target contains the strict JSON reader/writer and
+only depends on AY2D plus JSON. AY2DEditorCore reuses it instead of owning a
+second parser. AY2DPuppetResources depends on that small codec and AYResource,
+not on the authoring tool library. Its .pup loader accepts bounded loose or
+Pak bytes, retains a parsed immutable rig and sorted unique project-relative
+texture paths, and preserves the previous value when a reload is rejected.
+The Host copies the rig for live parameter writes. An optional helper resolves
+the sorted paths against the configured Content root and acquires all CPU
+ITexture references before replacing the caller's lease vector. A failed
+member leaves that vector intact, although ResourceManager may cache a prefix.
+The adapter does not own Sprite entities or GPU leases.
 The `AY2D_PuppetPack` console target exposes the same validated directory
 publication boundary to content authors without requiring an editor Host.
 

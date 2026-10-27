@@ -1,4 +1,5 @@
 #include <AY2DEditor/ParametricSpriteDocument2D.h>
+#include <AY2D/ParametricSpriteCodec2D.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -280,3 +281,18 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
 }
 
 } // namespace ayt::ay2d::editor
+
+namespace ayt::ay2d {
+
+bool decodeParametricSpriteDocument2D(std::string_view bytes,
+                                      ParametricSpriteRig2D& rig,
+                                      std::string& error) {
+    if (bytes.size() > 4u * 1024u * 1024u) {
+        error = "document exceeds 4 MiB";
+        return false;
+    }
+    return editor::loadParametricSpriteDocument2D(std::string(bytes), rig,
+                                                   error);
+}
+
+} // namespace ayt::ay2d
