@@ -15,7 +15,9 @@ if(TARGET AY2DPuppetResources)
 endif()
 
 if(TARGET AY2DSpriteClipResources)
-    add_library(AY2DSpriteClipGpu STATIC src/SpriteClipTextureResidency2D.cpp)
+    add_library(AY2DSpriteClipGpu STATIC
+        src/SpriteClipTextureResidency2D.cpp
+        src/SpriteClipAlphaQuery2D.cpp)
     target_include_directories(AY2DSpriteClipGpu PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(AY2DSpriteClipGpu PUBLIC AY2DSpriteClipResources AYRenderer)

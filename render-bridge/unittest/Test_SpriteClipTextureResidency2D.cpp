@@ -1,4 +1,5 @@
 #include <AY2DRenderBridge/SpriteClipTextureResidency2D.h>
+#include <AY2DRenderBridge/SpriteClipAlphaQuery2D.h>
 #include <AY2DEditor/SpriteClipDocument2D.h>
 #include <AYResource/assetsImpl/Texture.h>
 #include <AYTest.h>
@@ -95,6 +96,68 @@ TEST_CASE(complete_atlas_can_be_staged_replaced_and_released) {
     CHECK(current.pages.empty());
     CHECK(current.rgba8Bytes == 0);
     renderer.shutdown();
+}
+
+TEST_CASE(alpha_pick_uses_canvas_pivot_mirror_and_rotation) {
+    const auto clipDocument = document();
+    auto cpu = cpuPages();
+    auto* image = static_cast<ayt::resource::Texture*>(cpu[0].texture.get());
+    const std::uint8_t rgba[] = {
+        255, 0, 0, 255, 255, 0, 0, 80,
+        0, 0, 0, 0, 255, 0, 0, 255};
+    image->setImageData(rgba, sizeof(rgba));
+    const auto& set = clipDocument.clips();
+    const auto& frame = set.clips[0].frames[0];
+    SpriteClipAlphaPlacement2D placement;
+    placement.anchorX = 10.0;
+    placement.anchorY = 20.0;
+    SpriteClipAlphaSample2D result;
+    CHECK(sampleSpriteClipAlpha2D(set, frame, cpu, placement,
+                                  9.5, 20.5, 128, result));
+    CHECK(result.insideFrame);
+    CHECK(result.hit);
+    CHECK(result.alpha == 255);
+    CHECK(result.canvasX == 0);
+    CHECK(result.canvasY == 0);
+    CHECK(sampleSpriteClipAlpha2D(set, frame, cpu, placement,
+                                  10.5, 20.5, 128, result));
+    CHECK(result.insideFrame);
+    CHECK_FALSE(result.hit);
+    CHECK(result.alpha == 80);
+    CHECK(result.canvasX == 1);
+    CHECK(sampleSpriteClipAlpha2D(set, frame, cpu, placement,
+                                  12.0, 20.0, 1, result));
+    CHECK_FALSE(result.insideFrame);
+    CHECK_FALSE(result.hit);
+    placement.mirrorX = true;
+    CHECK(sampleSpriteClipAlpha2D(set, frame, cpu, placement,
+                                  10.5, 20.5, 128, result));
+    CHECK(result.hit);
+    CHECK(result.canvasX == 0);
+    placement.mirrorX = false;
+    placement.rotationRadians = 1.5707963267948966;
+    CHECK(sampleSpriteClipAlpha2D(set, frame, cpu, placement,
+                                  9.5, 19.5, 128, result));
+    CHECK(result.hit);
+    CHECK(result.canvasY == 0);
+    auto trimmed = set;
+    auto& trimmedFrame = trimmed.clips[0].frames[0];
+    trimmedFrame.canvasWidth = trimmedFrame.canvasHeight = 4;
+    trimmedFrame.trimX = trimmedFrame.trimY = 1;
+    trimmedFrame.pivotX = trimmedFrame.pivotY = 2;
+    placement.rotationRadians = 0.0;
+    CHECK(sampleSpriteClipAlpha2D(trimmed, trimmedFrame, cpu, placement,
+                                  9.5, 20.5, 128, result));
+    CHECK(result.hit);
+    CHECK(result.canvasX == 1);
+    CHECK(result.canvasY == 1);
+    CHECK_FALSE(sampleSpriteClipAlpha2D(set, frame, cpu, placement,
+                                        9.5, 19.5, 0, result));
+    CHECK(result.hit);
+    cpu[0].logicalPath = "other/page.png";
+    CHECK_FALSE(sampleSpriteClipAlpha2D(set, frame, cpu, placement,
+                                        9.5, 19.5, 128, result));
+    CHECK(result.hit);
 }
 
 TEST_SUITE_END

@@ -135,6 +135,10 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 上传前可用 `measureSpriteClipGpuPages2D` 核对闭包并取得基础级 RGBA8 字节数；
 页组保留该字节数，调用方可传入较小的单组上限，并把正在退休的旧页计入
 自己的瞬时预算。该值不包括 mip、驱动开销或其他贴图。
+可选 `sampleSpriteClipAlpha2D` 使用同一 CPU 图集页，按动画帧逻辑枢轴、
+镜像、旋转和世界单位比例把世界点映回原画布像素，读取 RGBA8 Alpha。
+它适合偶发的编辑器点选或精细交互，返回是否落在裁切帧内、Alpha 阈值
+命中与原画布像素坐标；不跟随 GPU 过滤结果，也不替代物理碰撞体。
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。
 动作/朝向路线可使用版本 2 的 `.sproutes` 文档，写明依赖的项目相对 `.spc` 路径。
 `SpriteClipRouteResource2D` 从散文件或 Pak 读入已校验的路线结构，再按目标
