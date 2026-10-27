@@ -101,6 +101,12 @@ and previews each trimmed frame against its authored logical pivot. It exports
 only changed timing, pivot, cue and socket fields as the importer's annotation
 sidecar; it does not edit the canonical document in place. The final render
 resolution and gameplay action mapping remain outside this authoring tool.
+The companion offline audit reuses the workbench's bounded bundle validation
+and measures visible alpha bounds in logical-canvas coordinates, including
+bottom relative to the authored pivot. It reports empty frames, consecutive
+identical visual frames, timing and missing sockets per clip. These are review
+signals rather than automatic failures: intentional jumps and poses can move
+their visible bottom independently of the stable actor anchor.
 
 ## Published puppet GPU texture handoff (2026-10-27)
 
