@@ -650,6 +650,12 @@ rejects malformed boxes, invalid map geometry, more than 256 boxes or more
 than 4096 unique covered cells without modifying the old output. The helper
 does not own an Entity query, mutate the map or advance navigation revisions.
 
+`projectTileWalkAnchors2D` applies the same authored tile origin and dimensions
+to a bounded sequence of 1..16 by 1..16 cell anchors. It computes the center
+of each occupied rectangle in double precision and publishes finite float
+world targets atomically. This is a coordinate adapter only: collision,
+velocity, arrival and destination ownership remain with the caller.
+
 ## 6. World limits, chunking & streaming
 
 ### 6.1 Two map sizes

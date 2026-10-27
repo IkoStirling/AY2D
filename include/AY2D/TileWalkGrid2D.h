@@ -116,4 +116,13 @@ private:
     std::vector<std::uint8_t> _blocked;
 };
 
+/// Project 1..4096 cell anchors to world-space footprint centers using the
+/// same Tilemap origin and tile size as collision. This only prepares movement
+/// targets; the caller owns actual motion and arrival checks. Failure preserves
+/// out. Every footprint must fit inside the map.
+[[nodiscard]] TileWalkStatus2D projectTileWalkAnchors2D(
+    const Tilemap& map, std::span<const TileCoord> anchors,
+    TileWalkFootprint2D footprint,
+    std::vector<ayt::math::FVector2>& out) noexcept;
+
 } // namespace ayt::ay2d

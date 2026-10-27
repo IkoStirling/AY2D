@@ -3,6 +3,7 @@
 #include "AY2D/TilemapCollisionAdapter.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <new>
 #include <queue>
@@ -366,6 +367,44 @@ TileWalkStatus2D TileWalkGrid2D::findLeastCostPath(
             frontier.pop();
         return frontier.empty() ? TileWalkStatus2D::NoPath
             : TileWalkStatus2D::BudgetExceeded;
+    } catch (const std::bad_alloc&) {
+        return TileWalkStatus2D::Capacity;
+    }
+}
+
+TileWalkStatus2D projectTileWalkAnchors2D(
+    const Tilemap& map, std::span<const TileCoord> anchors,
+    TileWalkFootprint2D footprint,
+    std::vector<ayt::math::FVector2>& out) noexcept {
+    if (anchors.empty() || anchors.size() > TileWalkGrid2D::kMaxPlanCells
+        || !map.cols || !map.rows || !map.tileWidth || !map.tileHeight
+        || !footprint.width || !footprint.height
+        || footprint.width > 16 || footprint.height > 16
+        || !std::isfinite(map.cellOrigin.x) || !std::isfinite(map.cellOrigin.y))
+        return TileWalkStatus2D::Invalid;
+    try {
+        std::vector<ayt::math::FVector2> candidate;
+        candidate.reserve(anchors.size());
+        constexpr auto maxFloat = static_cast<double>(
+            std::numeric_limits<float>::max());
+        for (const auto cell : anchors) {
+            if (cell.x < 0 || cell.y < 0
+                || static_cast<std::uint64_t>(cell.x) + footprint.width > map.cols
+                || static_cast<std::uint64_t>(cell.y) + footprint.height > map.rows)
+                return TileWalkStatus2D::Invalid;
+            const auto x = static_cast<double>(map.cellOrigin.x)
+                + (static_cast<double>(cell.x) + footprint.width * 0.5)
+                    * map.tileWidth;
+            const auto y = static_cast<double>(map.cellOrigin.y)
+                + (static_cast<double>(cell.y) + footprint.height * 0.5)
+                    * map.tileHeight;
+            if (!std::isfinite(x) || !std::isfinite(y)
+                || std::abs(x) > maxFloat || std::abs(y) > maxFloat)
+                return TileWalkStatus2D::Invalid;
+            candidate.push_back({static_cast<float>(x), static_cast<float>(y)});
+        }
+        out.swap(candidate);
+        return TileWalkStatus2D::Ok;
     } catch (const std::bad_alloc&) {
         return TileWalkStatus2D::Capacity;
     }

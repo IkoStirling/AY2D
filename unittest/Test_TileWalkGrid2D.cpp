@@ -292,4 +292,24 @@ TEST_SUITE(TileWalkGrid2DSuite)
         CHECK(total == 2 && path.size() == 3);
     }
 
+    TEST_CASE(ProjectAnchorCentersUsesAuthoredWorldFrame) {
+        Tilemap map;
+        map.cols = 4; map.rows = 3;
+        map.tileWidth = 10; map.tileHeight = 20;
+        map.cellOrigin = {-30.0f, 5.0f};
+        std::vector<ayt::math::FVector2> points{{99.0f, 99.0f}};
+        CHECK(projectTileWalkAnchors2D(map,
+            std::vector<TileCoord>{{0, 0}, {2, 1}}, {2, 2}, points)
+            == TileWalkStatus2D::Ok);
+        CHECK(points.size() == 2);
+        CHECK(points[0].x == -20.0f && points[0].y == 25.0f);
+        CHECK(points[1].x == 0.0f && points[1].y == 45.0f);
+        CHECK(projectTileWalkAnchors2D(map,
+            std::vector<TileCoord>{{3, 2}}, {2, 2}, points)
+            == TileWalkStatus2D::Invalid);
+        CHECK(points.size() == 2 && points[0].x == -20.0f);
+        CHECK(projectTileWalkAnchors2D(map, {}, {1, 1}, points)
+            == TileWalkStatus2D::Invalid);
+    }
+
 TEST_SUITE_END

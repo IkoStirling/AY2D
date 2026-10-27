@@ -183,6 +183,9 @@ waypoint 验证余下路线。无关的瓦片修订仍可继续走原路线；�
 `rasterizeTileWalkWorldBlockers2D` 按 Tilemap 的格子原点和尺寸把最多 256 个
 半开盒转换为有序去重的临时格；最多发布 4096 个格子，越界部分裁剪。
 函数只制作查询输入，不改变 Tilemap、实体或碰撞体。
+`projectTileWalkAnchors2D` 可将最多 4096 个路线格锚点转换为 Tilemap 世界坐标系
+中的占用中心，兼容 1..16 × 1..16 格角色。它只准备移动目标；实际移动与到达
+确认仍由游戏/角色运动系统负责。
 
 `TileOverlayCheckpoint2D` 把相对作者 Tilemap 的最多 4096 个地形改动编码为
 `AYTO` 版本 1 字节载荷，保存作者地图的格子、尺寸、原点、打包模式和碰撞元数据
