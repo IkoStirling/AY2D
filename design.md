@@ -42,6 +42,11 @@ It accepts the same `metadata.json` and PNG layout from a ZIP or an unpacked
 directory. Directory reads reject traversal and linked paths, enforce source
 byte and frame budgets, and publish only after all selected frames decode and
 pack. The same bytes and options produce identical `.spc` and atlas pages.
+An opt-in visible-bottom pivot uses the maximum alpha-bound bottom within one
+clip as a shared Y coordinate. It rejects mixed canvas heights, ignores fully
+transparent frames when locating the baseline, and allows authored frame
+annotations to override the result. It is a placement suggestion, not motion
+extraction; actions with intentional vertical travel need manual review.
 The optional Resource adapter decodes a loose or Pak `.spc` document into an
 immutable set plus sorted page paths. The player borrows that set, so owners
 must clear/rebind players before unloading a resource. The package inspector

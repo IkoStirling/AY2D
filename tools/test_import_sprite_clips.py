@@ -118,6 +118,49 @@ class ImportSpriteClipsTests(unittest.TestCase):
                              83, set(), False, set())
             self.assertFalse(bad_output.exists())
 
+    def test_visible_bottom_pivot_is_shared_across_clip_and_annotations_win(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            archive = root / "actor.zip"
+            first = "actor/idle/south/000.png"
+            second = "actor/idle/south/001.png"
+            metadata = {"states": [{"folder": "actor", "frames": {
+                "animations": {"idle": {"south": [first, second]}},
+                "rotations": {}}}]}
+            high = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+            high.putpixel((3, 2), (255, 0, 0, 255))
+            payload = io.BytesIO()
+            high.save(payload, format="PNG")
+            with zipfile.ZipFile(archive, "w") as writer:
+                writer.writestr("metadata.json", json.dumps(metadata))
+                writer.writestr(first, png())
+                writer.writestr(second, payload.getvalue())
+            annotations = root / "annotations.json"
+            annotations.write_text(json.dumps({
+                "format": "AliyatSpriteClipAnnotations2D", "version": 1,
+                "clips": {"actor/idle/south": {"frames": {
+                    "1": {"pivot": [4, 5]}}}}}))
+            result = import_clips([archive], root / "out", "textures/actor",
+                                  "actor", 100, set(), False, set(),
+                                  annotations, pivot_visible_bottom=True)
+            frames = result["clips"][0]["frames"]
+            self.assertEqual(frames[0]["pivot"], [4, 6])
+            self.assertEqual(frames[1]["pivot"], [4, 5])
+            mixed = root / "mixed.zip"
+            taller = io.BytesIO()
+            Image.new("RGBA", (8, 9), (255, 0, 0, 255)).save(
+                taller, format="PNG")
+            with zipfile.ZipFile(mixed, "w") as writer:
+                writer.writestr("metadata.json", json.dumps(metadata))
+                writer.writestr(first, png())
+                writer.writestr(second, taller.getvalue())
+            rejected = root / "rejected"
+            with self.assertRaisesRegex(ValueError, "one canvas height"):
+                import_clips([mixed], rejected, "textures/actor", "actor",
+                             100, set(), False, set(),
+                             pivot_visible_bottom=True)
+            self.assertFalse(rejected.exists())
+
     def test_path_traversal_rejected_without_publishing(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)

@@ -233,7 +233,8 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
                  basename: str, duration_ms: int, selected: set[str],
                  rotations: bool, once: set[str],
                  annotations: Path | None = None,
-                 atlas_size: int = DEFAULT_ATLAS_SIZE):
+                 atlas_size: int = DEFAULT_ATLAS_SIZE,
+                 pivot_visible_bottom: bool = False):
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
     if not safe_member(prefix) or not re.fullmatch(r"[a-zA-Z0-9_-]+", basename):
@@ -276,14 +277,19 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
 
         for name, images in clips:
             frames = []
+            visible_bottoms = []
+            canvas_heights = set()
             for payload in images:
                 with Image.open(io.BytesIO(payload)) as opened:
                     opened.load()
                     original = opened.convert("RGBA")
                 canvas_w, canvas_h = original.size
+                canvas_heights.add(canvas_h)
                 if canvas_w > 8192 or canvas_h > 8192:
                     raise ValueError(f"Oversized image in {name}")
                 bounds = original.getchannel("A").getbbox()
+                if bounds is not None:
+                    visible_bottoms.append(bounds[3] - 1)
                 if bounds is None:
                     bounds = (0, 0, 1, 1)
                 crop = original.crop(bounds)
@@ -307,6 +313,12 @@ def import_clips(archives: list[Path], output: Path, prefix: str,
                                "trim": [bounds[0], bounds[1]],
                                "pivot": [canvas_w // 2, canvas_h - 1],
                                "durationMs": duration_ms})
+            if pivot_visible_bottom and visible_bottoms:
+                if len(canvas_heights) != 1:
+                    raise ValueError(f"Visible-bottom pivot needs one canvas height: {name}")
+                baseline = max(visible_bottoms)
+                for frame in frames:
+                    frame["pivot"][1] = baseline
             authored.append({"name": name, "loop": name not in once,
                              "frames": frames})
         flush()
@@ -334,6 +346,8 @@ def main():
     parser.add_argument("--atlas-size", type=int, default=DEFAULT_ATLAS_SIZE,
                         choices=ALLOWED_ATLAS_SIZES,
                         help="maximum square atlas page size (default: 2048)")
+    parser.add_argument("--pivot-visible-bottom", action="store_true",
+                        help="use each clip's lowest visible alpha pixel as a shared pivot Y")
     parser.add_argument("--clip", action="append", default=[],
                         help="select a named state/action/direction; repeatable")
     parser.add_argument("--once", action="append", default=[],
@@ -345,7 +359,7 @@ def main():
     result = import_clips(args.archives, args.output, args.asset_prefix,
                           args.basename, args.duration_ms, set(args.clip),
                           args.rotations, set(args.once), args.annotations,
-                          args.atlas_size)
+                          args.atlas_size, args.pivot_visible_bottom)
     print(f"Wrote {len(result['clips'])} clips, "
           f"{sum(len(c['frames']) for c in result['clips'])} frames, "
           f"{len(result['pages'])} atlas pages to {args.output}")
