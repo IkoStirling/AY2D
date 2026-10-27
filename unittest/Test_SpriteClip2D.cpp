@@ -283,10 +283,10 @@ TEST_CASE(one_shot_sequence_returns_to_latest_loop_with_remaining_time) {
 
     CHECK(sequence.playOnce("pickup"));
     CHECK(sequence.setBase(set, "idle/north", true));
-    sequence.player().setPlaying(false);
+    sequence.setPlaying(false);
     CHECK_FALSE(sequence.advanceUs(500000).returnedToBase);
     CHECK(sequence.oneShotActive());
-    sequence.player().setPlaying(true);
+    sequence.setPlaying(true);
     CHECK(sequence.advanceUs(200000).returnedToBase);
     CHECK(sequence.player().clip()->name == "idle/north");
     CHECK(sequence.mirrorX());

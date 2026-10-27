@@ -61,7 +61,9 @@ public:
     void clear() noexcept;
     [[nodiscard]] const SpriteClipPlayer2D& player() const noexcept
     { return player_; }
-    [[nodiscard]] SpriteClipPlayer2D& player() noexcept { return player_; }
+    /// Pause or resume the active clip without changing the sequence route.
+    void setPlaying(bool value) noexcept { player_.setPlaying(value); }
+    [[nodiscard]] bool playing() const noexcept { return player_.playing(); }
     [[nodiscard]] bool mirrorX() const noexcept { return activeMirrorX_; }
     [[nodiscard]] bool oneShotActive() const noexcept { return oneShotActive_; }
     [[nodiscard]] std::string_view baseClipName() const noexcept
