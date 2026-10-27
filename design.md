@@ -22,10 +22,14 @@ simulation rollback, and saving the player's clock remain caller-owned.
 The optional Entity presenter writes a separate visual Entity's Sprite UV,
 texture path, local transform size and offset. The gameplay actor owns its
 physics transform. A game must choose one presentation writer per Sprite;
-the old regular-grid SpriteAnimationSystem remains independent. The authored
-JSON is a loose resource for this slice; the importer packs PNG sequences into
-bounded atlas pages and emits the canonical format. Texture residency and
-offline Pak cooking are later integration work.
+the old regular-grid SpriteAnimationSystem remains independent. The importer
+packs PNG sequences into bounded atlas pages and emits the canonical format.
+The optional Resource adapter decodes a loose or Pak `.spc` document into an
+immutable set plus sorted page paths. The player borrows that set, so owners
+must clear/rebind players before unloading a resource. The package inspector
+fully decodes bounded PNG pages, rejects linked/out-of-root files, and returns
+the Raw closure for ProjectBuild. GPU residency and live atlas replacement
+remain Host responsibilities.
 
 ## Published puppet GPU texture handoff (2026-10-27)
 

@@ -212,6 +212,8 @@ add_executable(${TEST_TARGET}
     Test_TiledMapExchange.cpp
     Test_SpriteAnimationAuthoring.cpp
     Test_SpriteClip2D.cpp
+    Test_SpriteClipResource2D.cpp
+    Test_SpriteClipPackage2D.cpp
 )
 
 target_link_libraries(${TEST_TARGET} PRIVATE
@@ -220,6 +222,7 @@ target_link_libraries(${TEST_TARGET} PRIVATE
     AY2DRoomResources
     AY2DPuppetResources
     AY2DSpriteClipCodec
+    AY2DSpriteClipResources
     AYTest
     # Phase 3 added AYMath: AYOrthographicCamera now carries
     # `ayt::math::Float4x4` view/projection matrices (design.md §3).

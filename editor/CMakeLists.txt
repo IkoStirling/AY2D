@@ -21,6 +21,19 @@ add_executable(AY2D_SpriteClipInspect ../tools/inspect_sprite_clips.cpp)
 target_link_libraries(AY2D_SpriteClipInspect PRIVATE AY2DSpriteClipCodec)
 target_compile_features(AY2D_SpriteClipInspect PRIVATE cxx_std_23)
 
+add_library(AY2DSpriteClipResources STATIC src/SpriteClipResource2D.cpp)
+target_include_directories(AY2DSpriteClipResources PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+target_link_libraries(AY2DSpriteClipResources PUBLIC
+    AY2DSpriteClipCodec AYResource PRIVATE AYAssetFormat)
+target_compile_features(AY2DSpriteClipResources PUBLIC cxx_std_23)
+if(MSVC)
+    target_compile_options(AY2DSpriteClipResources PRIVATE /W4 /Zc:__cplusplus)
+    target_compile_definitions(AY2DSpriteClipResources PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    target_compile_options(AY2DSpriteClipResources PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_library(AY2DPuppetCodec STATIC src/ParametricSpriteDocument2D.cpp)
 target_include_directories(AY2DPuppetCodec PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -29,6 +42,7 @@ target_link_libraries(AY2DPuppetCodec PUBLIC AY2D
 target_compile_features(AY2DPuppetCodec PUBLIC cxx_std_23)
 
 add_library(${AY2D_EDITOR_CORE} STATIC
+    src/SpriteClipPackage2D.cpp
     src/ParametricSpritePackage2D.cpp
     src/ActionClipDocument2D.cpp
     src/RoomAssemblyDocument2D.cpp
@@ -49,6 +63,7 @@ target_include_directories(${AY2D_EDITOR_CORE} PUBLIC
 )
 
 target_link_libraries(${AY2D_EDITOR_CORE} PUBLIC
+    AY2DSpriteClipCodec
     AY2DPuppetCodec
     AY2D
     AYMath
@@ -100,6 +115,7 @@ if(TARGET AYResourceImport)
         target_link_libraries(AYProjectBuild PRIVATE AY2DEditorCore)
         target_compile_definitions(AYProjectBuild PRIVATE AY_RESOURCE_HAS_ROOMS=1)
         target_compile_definitions(AYProjectBuild PRIVATE AY_RESOURCE_HAS_PUPPET=1)
+        target_compile_definitions(AYProjectBuild PRIVATE AY_RESOURCE_HAS_SPRITE_CLIPS=1)
     endif()
     if(TARGET AYResourceCook)
         target_link_libraries(AYResourceCook PRIVATE AY2DEditorCore)
@@ -107,9 +123,10 @@ if(TARGET AYResourceImport)
     endif()
     if(TARGET AYResource_Tests)
         target_link_libraries(AYResource_Tests PRIVATE
-            AY2DEditorCore AY2DPuppetResources)
+            AY2DEditorCore AY2DPuppetResources AY2DSpriteClipResources)
         target_compile_definitions(AYResource_Tests PRIVATE AY_RESOURCE_HAS_ROOMS=1)
         target_compile_definitions(AYResource_Tests PRIVATE AY_RESOURCE_HAS_PUPPET=1)
+        target_compile_definitions(AYResource_Tests PRIVATE AY_RESOURCE_HAS_SPRITE_CLIPS=1)
     endif()
 endif()
 if(MSVC)
