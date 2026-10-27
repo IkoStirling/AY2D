@@ -8,7 +8,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from contact_sheet_sprite_clips import make_contact_sheet, selected_indices
+from contact_sheet_sprite_clips import (make_clip_timeline, make_contact_sheet,
+                                        selected_indices)
 
 
 class ContactSheetSpriteClipsTests(unittest.TestCase):
@@ -44,6 +45,15 @@ class ContactSheetSpriteClipsTests(unittest.TestCase):
     def test_rejects_invalid_layout(self):
         with self.assertRaisesRegex(ValueError, "Columns"):
             make_contact_sheet(self.document, self.assets, 9, 1)
+
+    def test_full_timeline_shows_every_frame_without_changing_atlas(self):
+        original = (self.assets / "page.png").read_bytes()
+        sheet = make_clip_timeline(self.document, self.assets, "idle", 2, 2)
+        self.assertGreater(sheet.height, 70)
+        self.assertIn((255, 0, 0, 255), set(sheet.get_flattened_data()))
+        self.assertEqual((self.assets / "page.png").read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, "Unknown clip"):
+            make_clip_timeline(self.document, self.assets, "missing")
 
 
 if __name__ == "__main__":
