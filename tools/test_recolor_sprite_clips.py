@@ -39,22 +39,35 @@ class RecolorSpriteClipsTests(unittest.TestCase):
             "format": "AliyatSpritePaletteSwap2D", "version": 1,
             "colors": [{"from": "#FF0000", "to": "#0066CC"}]
         }), encoding="utf-8")
+        self.routes = self.assets / "actor/actor.sproutes"
+        self.routes.write_text(json.dumps({
+            "format": "AliyatSpriteClipRoutes2D", "version": 2,
+            "clipDocument": "actor/actor.spc",
+            "routes": [{"action": "idle", "facing": "any",
+                        "clip": "idle", "mirrorX": False}]
+        }), encoding="utf-8")
         self.output = self.root / "variant"
 
     def create(self):
         return create_variant(self.manifest, self.assets, self.palette,
-                              self.output, "variants/actor_blue", "actor")
+                              self.output, "variants/actor_blue", "actor",
+                              self.routes)
 
     def test_publishes_recolor_with_unchanged_animation_geometry_and_alpha(self):
         original_png = (self.assets / "actor/page.png").read_bytes()
         original_document = self.manifest.read_bytes()
         report = self.create()
         self.assertEqual(report["document"], "variants/actor_blue/actor.spc")
+        self.assertEqual(report["routes"], "variants/actor_blue/actor.sproutes")
         self.assertEqual(report["replacements"][0]["pixels"], 2)
         derived = build_payload(self.output / report["document"], self.output)
         self.assertEqual(derived["document"]["clips"], self.document["clips"])
         self.assertEqual(derived["document"]["pages"][0]["texture"],
                          "variants/actor_blue/actor_00.png")
+        bound = json.loads((self.output / report["routes"]).read_text(encoding="utf-8"))
+        self.assertEqual(bound["clipDocument"], report["document"])
+        self.assertEqual(bound["routes"], json.loads(
+            self.routes.read_text(encoding="utf-8"))["routes"])
         with Image.open(self.output / "variants/actor_blue/actor_00.png") as image:
             self.assertEqual(image.tobytes(), bytes([
                 0, 102, 204, 255, 0, 102, 204, 80,
@@ -81,6 +94,14 @@ class RecolorSpriteClipsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsafe"):
             create_variant(self.manifest, self.assets, self.palette,
                            self.output, "../actor", "actor")
+        self.assertFalse(self.output.exists())
+
+    def test_rejects_routes_bound_to_a_different_document(self):
+        value = json.loads(self.routes.read_text(encoding="utf-8"))
+        value["clipDocument"] = "actor/other.spc"
+        self.routes.write_text(json.dumps(value), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "bind the source"):
+            self.create()
         self.assertFalse(self.output.exists())
 
 

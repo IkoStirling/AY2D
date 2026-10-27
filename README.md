@@ -172,7 +172,9 @@ Assets 根目录内，路径会自动填入。游戏仍决定何时使用哪个�
 也不代表最终像素密度、美术动作语义已确定。
 `tools/recolor_sprite_clips.py <角色.spc> --asset-root <Assets>
 --palette <换色.json> --output <新Assets目录> --asset-prefix <项目相对文件夹>
---basename <新名称>` 可从现有图集按精确 RGB 色值派生一个角色版本。
+--basename <新名称> [--routes <原路线.sproutes>]` 可从现有图集按精确 RGB
+色值派生一个角色版本。若提供与源 `.spc` 精确绑定的版本 2 路线，输出会
+复制动作/朝向映射并重新绑定派生 `.spc`。
 换色文件使用 `AliyatSpritePaletteSwap2D` 版本 1，`colors` 数组的每项为
 `{"from":"#RRGGBB","to":"#RRGGBB"}`。它保留透明度、帧矩形、画布、
 枢轴、时长、提示和挂点；只发布到不存在的新目录，并报告每项命中多少可见
