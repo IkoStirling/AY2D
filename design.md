@@ -141,6 +141,12 @@ source-art texel footprint at a fixed actor world height. The 1x scenario can
 be compared against the actual page dimensions as a model check. Higher-scale
 results are estimates: new silhouettes, compression, mip chains and live GPU
 retirement can change real memory use.
+The separate nearest-neighbor density fixture tool deliberately creates a
+real, fully decoded alternate loose bundle for swap-path verification. It
+scales page pixels and all source-art coordinates by one bounded integer,
+retains timeline semantics, and rebinds optional routes. It validates the
+staged output before atomic publication into a new directory. Its pixels are
+duplicated, so it is never evidence of an actual higher-detail redraw.
 
 ## Published puppet GPU texture handoff (2026-10-27)
 
