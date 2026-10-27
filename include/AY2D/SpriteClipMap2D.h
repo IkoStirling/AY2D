@@ -41,6 +41,9 @@ public:
                                SpriteFacing2D facing,
                                SpriteClipChoice2D& out) const noexcept;
     [[nodiscard]] std::size_t size() const noexcept { return routes_.size(); }
+    /// Compare normalized action/facing/clip/mirror routes, independent of
+    /// authoring order. Useful when swapping artwork without gameplay changes.
+    [[nodiscard]] bool sameRoutes(const SpriteClipMap2D& other) const noexcept;
 
 private:
     std::vector<SpriteClipRoute2D> routes_;

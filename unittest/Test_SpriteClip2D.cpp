@@ -135,6 +135,20 @@ TEST_CASE(explicit_action_facing_routes_use_exact_then_any_and_commit_atomically
     }, &error));
     CHECK(error.empty());
     CHECK(map.size() == 3);
+    ayt::ay2d::SpriteClipMap2D reordered;
+    CHECK(reordered.configure(set, {
+        {"idle", ayt::ay2d::SpriteFacing2D::Any, "idle/south", false},
+        {"walk", ayt::ay2d::SpriteFacing2D::East, "walk/south", false},
+        {"walk", ayt::ay2d::SpriteFacing2D::West, "walk/south", true},
+    }));
+    CHECK(map.sameRoutes(reordered));
+    CHECK(reordered.sameRoutes(map));
+    CHECK(reordered.configure(set, {
+        {"idle", ayt::ay2d::SpriteFacing2D::Any, "idle/south", false},
+        {"walk", ayt::ay2d::SpriteFacing2D::East, "walk/south", false},
+        {"walk", ayt::ay2d::SpriteFacing2D::West, "walk/south", false},
+    }));
+    CHECK_FALSE(map.sameRoutes(reordered));
     ayt::ay2d::SpriteClipChoice2D choice;
     CHECK(map.resolve("walk", ayt::ay2d::SpriteFacing2D::West, choice));
     CHECK(choice.clipName == "walk/south");

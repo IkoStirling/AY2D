@@ -74,4 +74,16 @@ bool SpriteClipMap2D::resolve(std::string_view action,
     return true;
 }
 
+bool SpriteClipMap2D::sameRoutes(const SpriteClipMap2D& other) const noexcept {
+    if (routes_.size() != other.routes_.size()) return false;
+    for (std::size_t i = 0; i < routes_.size(); ++i) {
+        const auto& left = routes_[i];
+        const auto& right = other.routes_[i];
+        if (left.action != right.action || left.facing != right.facing ||
+            left.clipName != right.clipName || left.mirrorX != right.mirrorX)
+            return false;
+    }
+    return true;
+}
+
 } // namespace ayt::ay2d

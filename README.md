@@ -143,6 +143,8 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 `SpriteClipMap2D` 可把游戏定义的动作键与八方向显式映射到具名片段，
 允许每条路线独立指定水平镜像，缺少精确方向时只使用作者明确给出的
 `Any` 后备路线。配置会核对片段存在和路线唯一性，失败不替换原映射；
+`sameRoutes` 可在换装时确认规范化后的动作、朝向、片段和镜像路线不变，
+避免美术版本意外改变游戏状态对应的动画。
 游戏仍决定当前动作和朝向，并拥有播放时钟与中断规则。
 `AY2DSpriteClipCodec` 的 `decodeSpriteClipRouteDocument2D` 还可把独立的
 `AliyatSpriteClipRoutes2D` version 1 JSON 路线表校验后配置为该映射；
