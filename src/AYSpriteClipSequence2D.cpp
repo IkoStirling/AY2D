@@ -62,6 +62,48 @@ SpriteClipSequenceAdvance2D SpriteClipSequence2D::advanceUs(
     return result;
 }
 
+bool SpriteClipSequence2D::snapshot(SpriteClipSequenceSnapshot2D& out) const {
+    if (!set_ || baseClipName_.empty()) return false;
+    SpriteClipPlayer2D base;
+    SpriteClipPlaybackSnapshot2D baseState;
+    if (!base.select(*set_, baseClipName_) || !base.snapshot(baseState))
+        return false;
+    SpriteClipSequenceSnapshot2D candidate;
+    candidate.baseClipName = baseClipName_;
+    candidate.baseTimelineFingerprint = baseState.timelineFingerprint;
+    if (!player_.snapshot(candidate.playback)) return false;
+    candidate.baseMirrorX = baseMirrorX_;
+    candidate.activeMirrorX = activeMirrorX_;
+    candidate.oneShotActive = oneShotActive_;
+    out = std::move(candidate);
+    return true;
+}
+
+bool SpriteClipSequence2D::restore(
+    const SpriteClipSet2D& set, const SpriteClipSequenceSnapshot2D& state) {
+    if (state.version != 1 || state.baseClipName.empty()) return false;
+    SpriteClipPlayer2D base;
+    SpriteClipPlaybackSnapshot2D baseState;
+    if (!base.select(set, state.baseClipName) || !base.clip()->loop ||
+        !base.snapshot(baseState) ||
+        baseState.timelineFingerprint != state.baseTimelineFingerprint)
+        return false;
+    SpriteClipPlayer2D active;
+    if (!active.restore(set, state.playback) ||
+        active.clip()->loop == state.oneShotActive ||
+        (!state.oneShotActive &&
+         (active.clip()->name != state.baseClipName ||
+          state.activeMirrorX != state.baseMirrorX))) return false;
+    std::string nextBase = state.baseClipName;
+    player_ = std::move(active);
+    baseClipName_.swap(nextBase);
+    set_ = &set;
+    baseMirrorX_ = state.baseMirrorX;
+    activeMirrorX_ = state.activeMirrorX;
+    oneShotActive_ = state.oneShotActive;
+    return true;
+}
+
 void SpriteClipSequence2D::clear() noexcept {
     player_.clear();
     set_ = nullptr;

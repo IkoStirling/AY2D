@@ -42,6 +42,10 @@ remaining time, the player selects that latest loop, emits its entry cue and
 spends any leftover delta there. A paused overlay does not complete. The
 controller does not own action authority, movement, collisions or event
 delivery beyond the supplied cue visitor.
+Its own snapshot captures both the active player and the base return route.
+Restore validates the active and base timing/cue fingerprints and the loop
+versus one-shot relationship before replacing any live state. The game still
+owns disk format and content migration policy.
 
 The optional Entity presenter writes a separate visual Entity's Sprite UV,
 texture path, local transform size and offset. The gameplay actor owns its

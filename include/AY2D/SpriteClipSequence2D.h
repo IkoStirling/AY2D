@@ -13,6 +13,18 @@ struct SpriteClipSequenceAdvance2D {
     bool returnedToBase = false;
 };
 
+/// Saveable presentation state for the base/one-shot controller. Both the
+/// active clip and return loop are bound to timing/cue fingerprints.
+struct SpriteClipSequenceSnapshot2D {
+    std::uint32_t version = 1;
+    std::string baseClipName;
+    std::uint64_t baseTimelineFingerprint = 0;
+    SpriteClipPlaybackSnapshot2D playback;
+    bool baseMirrorX = false;
+    bool activeMirrorX = false;
+    bool oneShotActive = false;
+};
+
 /// Presentation-only loop plus temporary one-shot player. Gameplay selects
 /// both clips, owns interruption policy and keeps the immutable set alive.
 /// This does not drive simulation, hit boxes or authoritative events.
@@ -39,6 +51,12 @@ public:
     [[nodiscard]] SpriteClipSequenceAdvance2D advanceUs(
         std::uint64_t deltaUs,
         const SpriteClipPlayer2D::CueVisitor& onCue = {});
+
+    /// Capture or restore both the active clock and its return destination.
+    /// Failure preserves the output snapshot or live sequence respectively.
+    [[nodiscard]] bool snapshot(SpriteClipSequenceSnapshot2D& out) const;
+    [[nodiscard]] bool restore(const SpriteClipSet2D& set,
+                               const SpriteClipSequenceSnapshot2D& state);
 
     void clear() noexcept;
     [[nodiscard]] const SpriteClipPlayer2D& player() const noexcept

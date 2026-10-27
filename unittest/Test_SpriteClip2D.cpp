@@ -19,6 +19,7 @@ using ayt::ay2d::SpriteClipPlaybackSnapshot2D;
 using ayt::ay2d::SpriteClipPose2D;
 using ayt::ay2d::SpriteClipSet2D;
 using ayt::ay2d::SpriteClipSequence2D;
+using ayt::ay2d::SpriteClipSequenceSnapshot2D;
 
 namespace {
 SpriteClipSet2D fixture() {
@@ -290,6 +291,55 @@ TEST_CASE(one_shot_sequence_returns_to_latest_loop_with_remaining_time) {
     CHECK(sequence.player().clip()->name == "idle/north");
     CHECK(sequence.mirrorX());
     CHECK(sequence.baseClipName() == "idle/north");
+}
+
+TEST_CASE(sequence_snapshot_restores_mid_one_shot_and_return_route) {
+    auto set = fixture();
+    auto oneShot = set.clips.front();
+    oneShot.name = "pickup";
+    oneShot.loop = false;
+    oneShot.frames[0].durationMs = 100;
+    oneShot.frames[1].durationMs = 100;
+    set.clips.push_back(oneShot);
+    auto idle = set.clips.front();
+    idle.name = "idle/north";
+    set.clips.push_back(idle);
+    SpriteClipSequence2D original;
+    SpriteClipSequenceSnapshot2D state;
+    state.baseClipName = "sentinel";
+    CHECK_FALSE(original.snapshot(state));
+    CHECK(state.baseClipName == "sentinel");
+    CHECK(original.setBase(set, "walk/south"));
+    CHECK(original.playOnce("pickup"));
+    CHECK(original.advanceUs(100000).playback.sample.frame == 1);
+    CHECK(original.setBase(set, "idle/north", true));
+    CHECK(original.snapshot(state));
+    SpriteClipSequence2D restored;
+    CHECK(restored.restore(set, state));
+    CHECK(restored.oneShotActive());
+    CHECK(restored.baseClipName() == "idle/north");
+    CHECK(restored.player().elapsedUs() == 100000);
+    std::vector<std::string> cues;
+    auto visit = [&](std::string_view name, std::uint32_t,
+                     std::uint64_t) { cues.emplace_back(name); };
+    CHECK(restored.advanceUs(100000, visit).returnedToBase);
+    CHECK(cues == std::vector<std::string>({"start"}));
+    CHECK(restored.player().clip()->name == "idle/north");
+    CHECK(restored.mirrorX());
+
+    auto changedBase = set;
+    changedBase.clips[2].frames[0].durationMs = 101;
+    CHECK_FALSE(restored.restore(changedBase, state));
+    CHECK(restored.player().clip()->name == "idle/north");
+    auto invalid = state;
+    invalid.oneShotActive = false;
+    CHECK_FALSE(restored.restore(set, invalid));
+    CHECK(restored.player().clip()->name == "idle/north");
+    auto changedArt = set;
+    changedArt.pages[0].texturePath = "textures/new-art.png";
+    SpriteClipSequence2D repainted;
+    CHECK(repainted.restore(changedArt, state));
+    CHECK(repainted.player().clip()->name == "pickup");
 }
 
 TEST_CASE(invalid_data_and_json_failure_do_not_replace_live_set) {
