@@ -25,6 +25,7 @@ struct MixtureFacilityOptions2D {
     std::int64_t heatPerUnit = 0;
     bool captureTransfers = false; // Opt-in directed source trace.
     MixtureGasFlow2D gasFlow{};
+    MixtureHeatAdvection2D heatAdvection{};
 };
 struct MixtureFacilityResult2D {
     MatterFacilityError2D error = MatterFacilityError2D::None;

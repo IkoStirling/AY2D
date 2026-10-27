@@ -21,6 +21,7 @@ struct MixtureRegionAdvanceRequest2D {
     std::span<const MixtureMembrane2D> membranes{};
     std::span<const MixtureReactionRule2D> reactions{};
     MixtureGasFlow2D gasFlow{};
+    MixtureHeatAdvection2D heatAdvection{};
 };
 
 struct MixtureRegionAdvanceItem2D {

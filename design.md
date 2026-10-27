@@ -44,6 +44,17 @@ publish earlier regions. The codec covers at most 256 regions, two million
 decoded cells and 64 MiB of record bytes. File atomicity, content signatures,
 facility state, authoring rules and cross-region links remain host-owned.
 
+## Optional mixture heat advection (2026-10-27)
+
+`MixtureHeatAdvection2D` adds source-old-state energy transfer to actual gas
+and liquid moves. For each source, cumulative exported mass allocates at most
+the configured fraction of its old signed heat, with integer remainder carried
+to later outgoing edges. Incoming mass and energy are not re-exported in the
+same tick. The energy delta is combined with existing conduction before phase
+change and reaction; the final conservation gate still covers the whole tick.
+Default zero preserves historical results. This is an abstract energy-sharing
+rule, not a temperature-dependent heat capacity or physical fluid solver.
+
 ## Parametric layered sprite avatar (2026-10-26)
 
 The CPU-only `ParametricSpriteRig2D` owns validated, bounded authored scalar

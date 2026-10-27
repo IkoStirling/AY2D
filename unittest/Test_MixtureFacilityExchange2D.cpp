@@ -90,6 +90,23 @@ TEST_CASE(gas_flow_option_reaches_joint_matter_step) {
     CHECK(matter.cell({0,0})->gas[0]==80);
     CHECK(matter.cell({1,0})->gas[0]==20 && matter.cell({1,0})->gas[1]==100);
 }
+TEST_CASE(heat_advection_option_reaches_joint_natural_step) {
+    MatterMixture2D matter; FacilityNetwork2D facility;
+    setup(matter,facility);
+    std::array<MixtureMembrane2D,3> membranes{};
+    for (int x=0;x<3;++x) {
+        membranes[x].a={x,0}; membranes[x].b={x+1,0};
+        membranes[x].heatPermille=0;
+    }
+    MixtureFacilityOptions2D options;
+    options.membranes=membranes;
+    options.heatAdvection.permille=1000;
+    const auto result=exchangeMixtureFacility2D(matter,facility,1,ports(),options);
+    CHECK(result.error==MatterFacilityError2D::None);
+    CHECK(result.matter.gasMoved[0]==12);
+    CHECK(result.matter.liquidMoved[1]==20);
+    CHECK(result.matter.heatMoved==49);
+}
 TEST_CASE(invalid_species_resource_and_heat_cannot_mutate_owners) {
     MatterMixture2D matter; FacilityNetwork2D facility;
     setup(matter,facility);

@@ -78,7 +78,8 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
                                     std::span<const MixturePhaseRule2D> rules,
                                     std::span<const MixtureMembrane2D> membranes,
                                     std::span<const MixtureReactionRule2D> reactions,
-                                    MixtureGasFlow2D gasFlow) noexcept {
+                                    MixtureGasFlow2D gasFlow,
+                                    MixtureHeatAdvection2D heatAdvection) noexcept {
     const auto fail = [&](MatterError2D error) {
         MixtureStep2D rejected; rejected.error = error; rejected.tick = _tick;
         return rejected;
@@ -88,7 +89,8 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
         gravity.x < -1 || gravity.x > 1 || gravity.y < -1 || gravity.y > 1 ||
         (!rules.empty() && rules.size() != _speciesCount) ||
         membranes.size() > 65536 || reactions.size() > kMaxReactions ||
-        gasFlow.bulkPermille > 1000 || gasFlow.diffusionPermille > 1000)
+        gasFlow.bulkPermille > 1000 || gasFlow.diffusionPermille > 1000 ||
+        heatAdvection.permille > 1000)
         return fail(MatterError2D::Invalid);
     if (_tick == std::numeric_limits<std::uint64_t>::max() || nextTick != _tick + 1)
         return fail(MatterError2D::InvalidTick);
@@ -160,6 +162,12 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
             liquidRemaining(count);
         std::vector<std::uint32_t> gasTotal(count), liquidTotal(count);
         std::vector<std::int64_t> heatDelta(count,0);
+        std::vector<std::uint32_t> exportedMass;
+        std::vector<std::int64_t> exportedHeat;
+        if (heatAdvection.permille) {
+            exportedMass.resize(count,0);
+            exportedHeat.resize(count,0);
+        }
         for (std::size_t i = 0; i < count; ++i) {
             gasRemaining[i] = _cells[i].gas;
             liquidRemaining[i] = _cells[i].liquid;
@@ -185,6 +193,23 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
             destinationMass[species] += units;
             totals[source] -= units; totals[destination] += units;
             (gas ? report.gasMoved : report.liquidMoved)[species] += units;
+            if (units && heatAdvection.permille) {
+                const auto oldFluidMass = total(_cells[source].gas) +
+                    total(_cells[source].liquid);
+                exportedMass[source] += units;
+                // A cumulative quotient makes energy allocation independent
+                // of how many edges/species split the same exported mass.
+                const auto budget = _cells[source].heat *
+                    std::int64_t(heatAdvection.permille) / 1000;
+                const auto cumulative = budget * exportedMass[source] /
+                    std::int64_t(oldFluidMass);
+                const auto energy = cumulative - exportedHeat[source];
+                exportedHeat[source] = cumulative;
+                heatDelta[source] -= energy;
+                heatDelta[destination] += energy;
+                addSaturating(report.heatMoved,
+                    std::uint64_t(energy < 0 ? -energy : energy));
+            }
         };
         auto pair = [&](std::size_t a, std::size_t b, int dx, int dy) {
             const auto& left = _cells[a]; const auto& right = _cells[b];

@@ -69,6 +69,14 @@ struct MixtureGasFlow2D {
     std::uint16_t diffusionPermille = 1000;
 };
 
+/// Optional heat carried by actual gas/liquid transfer. Each source cell's
+/// old heat is apportioned against its old total fluid mass, so simultaneous
+/// inflow cannot be re-exported during the same tick. Conductive heat still
+/// uses the existing edge rule; zero retains historical behavior.
+struct MixtureHeatAdvection2D {
+    std::uint16_t permille = 0;
+};
+
 struct MixtureSnapshot2D {
     std::uint32_t schema = 1, cols = 0, rows = 0, speciesCount = 0;
     std::array<std::uint32_t, kMaximumMatterSpecies2D> speciesIds{};
@@ -86,6 +94,7 @@ struct MixtureStep2D {
     std::array<std::uint64_t, 16> reacted{};
     std::array<std::int64_t, kMaximumMatterSpecies2D> speciesDelta{};
     std::int64_t reactionHeat = 0;
+    /// Absolute conductive plus optional advective heat crossing cell edges.
     std::uint64_t heatMoved = 0;
     std::uint32_t changedCells = 0;
     std::vector<ChunkCoord> dirtyChunks;
@@ -114,12 +123,15 @@ public:
     /// of this same atomic tick. Optional gasFlow adds composition-carrying
     /// total-density transport before the existing per-species diffusion;
     /// both rates are validated and the default preserves historical behavior.
+    /// Optional heatAdvection carries a bounded share of the source's old
+    /// heat with actual mass moved, independently of conductive heat.
     /// Rules are borrowed for the call only.
     [[nodiscard]] MixtureStep2D step(std::uint64_t nextTick, TileCoord gravity,
                                      std::span<const MixturePhaseRule2D> rules = {},
                                      std::span<const MixtureMembrane2D> membranes = {},
                                      std::span<const MixtureReactionRule2D> reactions = {},
-                                     MixtureGasFlow2D gasFlow = {}) noexcept;
+                                     MixtureGasFlow2D gasFlow = {},
+                                     MixtureHeatAdvection2D heatAdvection = {}) noexcept;
     [[nodiscard]] MixtureSnapshot2D snapshot() const;
     [[nodiscard]] MatterError2D restore(const MixtureSnapshot2D& state) noexcept;
     /// Publish a fully validated candidate without allocation on the same owner.

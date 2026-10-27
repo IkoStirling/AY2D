@@ -87,7 +87,7 @@ MixtureRegionAdvanceResult2D advanceMixtureRegions2D(
             for (std::uint32_t stepIndex=0;stepIndex<selection.steps;++stepIndex) {
                 const auto step=candidate.step(candidate.tick()+1,request.gravity,
                     request.phaseRules,request.membranes,request.reactions,
-                    request.gasFlow);
+                    request.gasFlow,request.heatAdvection);
                 if (step.error!=MatterError2D::None) {
                     MixtureRegionAdvanceResult2D failed;
                     failed.error=MixtureRegionAdvanceError2D::StepFailed;

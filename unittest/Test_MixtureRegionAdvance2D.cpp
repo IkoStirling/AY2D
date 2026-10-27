@@ -87,4 +87,25 @@ TEST_CASE(duplicate_owner_and_insufficient_budget_reject_without_progress) {
     CHECK(grid.tick()==0);
 }
 
+TEST_CASE(region_advance_passes_optional_heat_advection_to_simulation) {
+    MatterMixture2D grid;
+    initializeRegion(grid,true);
+    auto hot=*grid.cell({0,0});
+    hot.heat=800;
+    CHECK(grid.setCell({0,0},hot)==MatterError2D::None);
+    MixtureMembrane2D noConduction;
+    noConduction.a={0,0}; noConduction.b={1,0};
+    noConduction.heatPermille=0;
+    const std::array membranes{noConduction};
+    MixtureRegionAdvanceRequest2D request;
+    request.id=1; request.grid=&grid; request.desiredTick=1;
+    request.membranes=membranes;
+    request.heatAdvection.permille=1000;
+    const std::array requests{request};
+    const auto result=advanceMixtureRegions2D(requests,2,1);
+    CHECK(result.error==MixtureRegionAdvanceError2D::None);
+    CHECK(grid.cell({0,0})->heat==704);
+    CHECK(grid.cell({1,0})->heat==96);
+}
+
 TEST_SUITE_END

@@ -289,4 +289,64 @@ TEST_CASE(reaction_respects_destination_phase_capacity) {
     CHECK(grid.cell({0,0})->liquid[1]==6);
 }
 
+TEST_CASE(optional_advection_carries_heat_with_actual_gas_and_liquid_mass) {
+    const std::array<std::uint32_t,1> ids{7};
+    MixtureMembrane2D noConduction;
+    noConduction.a={0,0}; noConduction.b={1,0};
+    noConduction.heatPermille=0;
+    const std::array membranes{noConduction};
+    MatterMixture2D gas;
+    CHECK(gas.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D hot;
+    hot.gas[0]=100; hot.heat=800;
+    CHECK(gas.setCell({0,0},hot)==MatterError2D::None);
+    const auto gasStep=gas.step(1,{0,1},{},membranes,{}, {},{1000});
+    CHECK(gasStep.error==MatterError2D::None);
+    CHECK(gasStep.gasMoved[0]==12 && gasStep.heatMoved==96);
+    CHECK(gas.cell({0,0})->heat==704 && gas.cell({1,0})->heat==96);
+    CHECK(gas.cell({0,0})->gas[0]==88 && gas.cell({1,0})->gas[0]==12);
+    MatterMixture2D liquid;
+    CHECK(liquid.initialize(2,1,ids)==MatterError2D::None);
+    hot.gas[0]=0; hot.liquid[0]=80;
+    CHECK(liquid.setCell({0,0},hot)==MatterError2D::None);
+    const auto liquidStep=liquid.step(1,{1,0},{},membranes,{}, {},{1000});
+    CHECK(liquidStep.error==MatterError2D::None);
+    CHECK(liquidStep.liquidMoved[0]==20 && liquidStep.heatMoved==200);
+    CHECK(liquid.cell({0,0})->heat==600 && liquid.cell({1,0})->heat==200);
+    CHECK(liquid.cell({0,0})->liquid[0]==60 &&
+          liquid.cell({1,0})->liquid[0]==20);
+}
+
+TEST_CASE(invalid_advection_rate_rejects_without_changing_grid) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,1> ids{1};
+    CHECK(grid.initialize(2,1,ids)==MatterError2D::None);
+    MixtureCell2D cell;
+    cell.gas[0]=100; cell.heat=800;
+    CHECK(grid.setCell({0,0},cell)==MatterError2D::None);
+    const auto before=grid.checksum();
+    CHECK(grid.step(1,{0,1},{},{},{},{},{1001}).error==MatterError2D::Invalid);
+    CHECK(grid.checksum()==before && grid.tick()==0);
+}
+
+TEST_CASE(advection_splits_signed_source_heat_over_multiple_outgoing_edges) {
+    MatterMixture2D grid;
+    const std::array<std::uint32_t,1> ids{1};
+    CHECK(grid.initialize(3,1,ids)==MatterError2D::None);
+    MixtureCell2D center;
+    center.gas[0]=100; center.heat=-100;
+    CHECK(grid.setCell({1,0},center)==MatterError2D::None);
+    std::array<MixtureMembrane2D,2> membranes{};
+    membranes[0].a={0,0}; membranes[0].b={1,0};
+    membranes[1].a={1,0}; membranes[1].b={2,0};
+    membranes[0].heatPermille=0;
+    membranes[1].heatPermille=0;
+    const auto moved=grid.step(1,{0,1},{},membranes,{}, {},{1000});
+    CHECK(moved.error==MatterError2D::None);
+    CHECK(moved.gasMoved[0]==24 && moved.heatMoved==24);
+    CHECK(grid.cell({0,0})->heat==-12);
+    CHECK(grid.cell({1,0})->heat==-76);
+    CHECK(grid.cell({2,0})->heat==-12);
+}
+
 TEST_SUITE_END
