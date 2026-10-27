@@ -170,6 +170,14 @@ Assets 根目录内，路径会自动填入。游戏仍决定何时使用哪个�
 未绑定的片段可直接选择查看，留作后续使用并不视为错误。
 工作台不改写源 `.spc` 或图集，
 也不代表最终像素密度、美术动作语义已确定。
+`tools/recolor_sprite_clips.py <角色.spc> --asset-root <Assets>
+--palette <换色.json> --output <新Assets目录> --asset-prefix <项目相对文件夹>
+--basename <新名称>` 可从现有图集按精确 RGB 色值派生一个角色版本。
+换色文件使用 `AliyatSpritePaletteSwap2D` 版本 1，`colors` 数组的每项为
+`{"from":"#RRGGBB","to":"#RRGGBB"}`。它保留透明度、帧矩形、画布、
+枢轴、时长、提示和挂点；只发布到不存在的新目录，并报告每项命中多少可见
+像素。没有命中时拒绝发布。输出需要单独加入项目资源，运行时不会动态换色；
+若画面含过渡色，应在映射中逐色列出，不能把少量色值匹配当成完整美术重绘。
 `tools/audit_sprite_clips.py <角色.spc> --asset-root <Assets> --output <新文件.json>`
 可在无场景条件下按逻辑画布统计每片段的可见脚底相对枢轴范围、空帧、
 连续相同画面、时长及缺失挂点。报告仅列观察值；离地、转身、躺卧等动作的
