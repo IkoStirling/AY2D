@@ -1,0 +1,61 @@
+#pragma once
+
+#include <AY2D/SpriteClip2D.h>
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace ayt::ay2d {
+
+struct SpriteClipSequenceAdvance2D {
+    SpriteClipAdvance2D playback{};
+    bool returnedToBase = false;
+};
+
+/// Presentation-only loop plus temporary one-shot player. Gameplay selects
+/// both clips, owns interruption policy and keeps the immutable set alive.
+/// This does not drive simulation, hit boxes or authoritative events.
+class SpriteClipSequence2D {
+public:
+    /// Set the desired looping clip. While a one-shot is active, this changes
+    /// only the return destination. When showing a loop, phaseMatch requests
+    /// normalized phase transfer; otherwise a changed clip restarts.
+    /// Failure leaves the current playback and destination unchanged.
+    [[nodiscard]] bool setBase(const SpriteClipSet2D& set,
+                               std::string_view clipName,
+                               bool mirrorX = false,
+                               bool phaseMatch = false);
+
+    /// Play a non-loop clip over the base. `interrupt` explicitly replaces an
+    /// active one-shot; otherwise a busy request fails without changing state.
+    [[nodiscard]] bool playOnce(std::string_view clipName,
+                                bool mirrorX = false,
+                                bool interrupt = false);
+
+    /// Advance the one-shot for up to its remaining duration, then enter the
+    /// latest base and spend any remaining time there. Cues from both clips
+    /// are visited in order; the base entry cue fires at the transition.
+    [[nodiscard]] SpriteClipSequenceAdvance2D advanceUs(
+        std::uint64_t deltaUs,
+        const SpriteClipPlayer2D::CueVisitor& onCue = {});
+
+    void clear() noexcept;
+    [[nodiscard]] const SpriteClipPlayer2D& player() const noexcept
+    { return player_; }
+    [[nodiscard]] SpriteClipPlayer2D& player() noexcept { return player_; }
+    [[nodiscard]] bool mirrorX() const noexcept { return activeMirrorX_; }
+    [[nodiscard]] bool oneShotActive() const noexcept { return oneShotActive_; }
+    [[nodiscard]] std::string_view baseClipName() const noexcept
+    { return baseClipName_; }
+
+private:
+    const SpriteClipSet2D* set_ = nullptr;
+    SpriteClipPlayer2D player_;
+    std::string baseClipName_;
+    bool baseMirrorX_ = false;
+    bool activeMirrorX_ = false;
+    bool oneShotActive_ = false;
+};
+
+} // namespace ayt::ay2d

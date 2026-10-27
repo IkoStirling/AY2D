@@ -1,5 +1,6 @@
 #include <AY2D/SpriteClip2D.h>
 #include <AY2D/SpriteClipMap2D.h>
+#include <AY2D/SpriteClipSequence2D.h>
 #include <AY2DEditor/SpriteClipDocument2D.h>
 
 #include <AYTest.h>
@@ -17,6 +18,7 @@ using ayt::ay2d::SpriteClipPlayer2D;
 using ayt::ay2d::SpriteClipPlaybackSnapshot2D;
 using ayt::ay2d::SpriteClipPose2D;
 using ayt::ay2d::SpriteClipSet2D;
+using ayt::ay2d::SpriteClipSequence2D;
 
 namespace {
 SpriteClipSet2D fixture() {
@@ -238,6 +240,56 @@ TEST_CASE(playback_snapshot_restores_clock_without_repeating_cues) {
     state.version = 2;
     CHECK_FALSE(repainted.restore(set, state));
     CHECK(repainted.elapsedUs() == 150000);
+}
+
+TEST_CASE(one_shot_sequence_returns_to_latest_loop_with_remaining_time) {
+    auto set = fixture();
+    auto oneShot = set.clips.front();
+    oneShot.name = "pickup";
+    oneShot.loop = false;
+    oneShot.frames[0].durationMs = 100;
+    oneShot.frames[1].durationMs = 100;
+    oneShot.frames[0].cues = {"reach"};
+    oneShot.frames[1].cues = {"hold"};
+    set.clips.push_back(oneShot);
+    auto idle = set.clips.front();
+    idle.name = "idle/north";
+    set.clips.push_back(idle);
+    CHECK(set.validate());
+    SpriteClipSequence2D sequence;
+    CHECK_FALSE(sequence.playOnce("pickup"));
+    CHECK(sequence.setBase(set, "walk/south"));
+    CHECK_FALSE(sequence.setBase(set, "pickup"));
+    CHECK(sequence.playOnce("pickup", true));
+    CHECK(sequence.oneShotActive());
+    CHECK(sequence.mirrorX());
+    CHECK_FALSE(sequence.playOnce("pickup"));
+    CHECK_FALSE(sequence.playOnce("walk/south", false, true));
+    CHECK(sequence.player().clip()->name == "pickup");
+    std::vector<std::string> cues;
+    auto visit = [&](std::string_view name, std::uint32_t,
+                     std::uint64_t cycle) {
+        cues.push_back(std::string(name) + ":" + std::to_string(cycle));
+    };
+    const auto returned = sequence.advanceUs(350000, visit);
+    CHECK(returned.returnedToBase);
+    CHECK_FALSE(sequence.oneShotActive());
+    CHECK_FALSE(sequence.mirrorX());
+    CHECK(sequence.player().clip()->name == "walk/south");
+    CHECK(sequence.player().elapsedUs() == 150000);
+    CHECK(cues == std::vector<std::string>({"reach:0", "hold:0",
+                                            "start:0", "step:0"}));
+
+    CHECK(sequence.playOnce("pickup"));
+    CHECK(sequence.setBase(set, "idle/north", true));
+    sequence.player().setPlaying(false);
+    CHECK_FALSE(sequence.advanceUs(500000).returnedToBase);
+    CHECK(sequence.oneShotActive());
+    sequence.player().setPlaying(true);
+    CHECK(sequence.advanceUs(200000).returnedToBase);
+    CHECK(sequence.player().clip()->name == "idle/north");
+    CHECK(sequence.mirrorX());
+    CHECK(sequence.baseClipName() == "idle/north");
 }
 
 TEST_CASE(invalid_data_and_json_failure_do_not_replace_live_set) {

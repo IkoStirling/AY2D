@@ -35,6 +35,13 @@ frame durations and cue names, preventing a saved clock from silently mapping
 to changed timing; atlas art and placement may change. The pending entry flag
 is preserved so restore does not duplicate or drop the first cue. This is not
 gameplay rollback or a serialized save-file schema.
+`SpriteClipSequence2D` adds a presentation-only base loop and temporary
+non-loop overlay. Gameplay may replace a busy overlay explicitly, and may
+update the desired return loop while it plays. Once the overlay consumes its
+remaining time, the player selects that latest loop, emits its entry cue and
+spends any leftover delta there. A paused overlay does not complete. The
+controller does not own action authority, movement, collisions or event
+delivery beyond the supplied cue visitor.
 
 The optional Entity presenter writes a separate visual Entity's Sprite UV,
 texture path, local transform size and offset. The gameplay actor owns its

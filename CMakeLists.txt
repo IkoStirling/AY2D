@@ -19,6 +19,7 @@ add_subdirectory(frame-sequence)
 # through AY2D's PUBLIC include path.
 set(SRC_FILES
     src/AYSpriteClip2D.cpp            # named variable-duration pixel sprite clips
+    src/AYSpriteClipSequence2D.cpp    # looping base plus temporary one-shot presentation
     src/AYSpriteClipMap2D.cpp         # explicit action/facing to clip routes
     src/AYRoomAssembly2D.cpp           # bounded seeded room graph and tilemap handoff
     src/AYActionClip2D.cpp             # fixed-step authored 2D action clips
