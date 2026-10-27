@@ -22,6 +22,7 @@ set(SRC_FILES
     src/AYActionClip2D.cpp             # fixed-step authored 2D action clips
     src/AYActionTileBlockers2D.cpp     # local Tilemap blocker extraction for action sweeps
     src/AYTileEditJournal2D.cpp        # bounded revisioned tile edits
+    src/AYTileOverlayCheckpoint2D.cpp  # authored-map-relative terrain save overlay
     src/AYTileMatterTransaction2D.cpp  # atomic terrain and matter publication
     src/AYTileMixtureTransaction2D.cpp # atomic terrain and multi-species publication
     src/AYMatterGrid2D.cpp             # conservative finite matter field

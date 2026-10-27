@@ -54,6 +54,8 @@ public:
     [[nodiscard]] TileEditToken2D token() const noexcept { return {_generation, _revision}; }
     [[nodiscard]] std::uint32_t cols() const noexcept { return _cols; }
     [[nodiscard]] std::uint32_t rows() const noexcept { return _rows; }
+    /// Borrow the current map for read-only validation at a quiescent boundary.
+    [[nodiscard]] const Tilemap& tilemap() const noexcept { return *_tilemap; }
     /// Atomic on validation/allocation failure. Empty or unchanged edits are
     /// successful no-ops. Duplicate cells and stale expected IDs are rejected.
     [[nodiscard]] TileEditStatus2D apply(TileEditToken2D expected,
