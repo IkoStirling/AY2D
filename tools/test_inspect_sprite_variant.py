@@ -85,6 +85,17 @@ class SpriteVariantInspectorTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("variant art incompatible", result.stderr)
 
+    def test_rejects_truncated_png_after_valid_header(self):
+        for root in (self.source, self.variant):
+            with self.subTest(root=root.name):
+                page = root / "page.png"
+                original = page.read_bytes()
+                page.write_bytes(original[:24])
+                result = self.run_variant()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("invalid PNG pixel data", result.stderr)
+                page.write_bytes(original)
+
 
 if __name__ == "__main__":
     unittest.main()

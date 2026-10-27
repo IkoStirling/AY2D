@@ -99,6 +99,11 @@ must clear/rebind players before unloading a resource. The package inspector
 fully decodes bounded PNG pages, rejects linked/out-of-root files, and returns
 the Raw closure for ProjectBuild. GPU residency and live atlas replacement
 remain Host responsibilities.
+The standalone `AY2D_SpriteClipInspect --variant` uses the same bounded
+`TextureLoader` pixel decoder for both loose bundles after checking PNG
+signatures and declared dimensions. A valid header with truncated pixel data
+cannot pass its complete art-swap check. Route binding and normalized
+action/facing mappings are checked separately from image decoding.
 An optional page acquisition call resolves every page from the mounted
 database or loose asset root, checks decoded dimensions against the document,
 and swaps the complete CPU lease vector only after success. It does not upload

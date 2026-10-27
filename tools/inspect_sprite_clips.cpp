@@ -1,5 +1,6 @@
 #include <AY2DEditor/SpriteClipDocument2D.h>
 #include <AY2DEditor/SpriteClipRouteDocument2D.h>
+#include <AYResource/Loader/TextureLoader.h>
 
 #include <array>
 #include <cstdint>
@@ -51,6 +52,7 @@ bool readBounded(const std::filesystem::path& path, std::uintmax_t maximum,
 bool validatePages(const ayt::ay2d::SpriteClipSet2D& set,
                    const std::filesystem::path& root) {
     std::error_code ec;
+    ayt::resource::TextureLoader decoder;
     for (const auto& page : set.pages) {
         const auto physical = std::filesystem::canonical(root / page.texturePath, ec);
         if (ec) {
@@ -69,6 +71,13 @@ bool validatePages(const ayt::ay2d::SpriteClipSet2D& set,
             width != page.width || height != page.height) {
             std::cerr << "missing or mismatched PNG page: "
                       << page.texturePath << '\n';
+            return false;
+        }
+        const auto decoded = std::dynamic_pointer_cast<ayt::resource::Texture>(
+            decoder.load(physical.string()));
+        if (!decoded || decoded->getWidth() != width ||
+            decoded->getHeight() != height) {
+            std::cerr << "invalid PNG pixel data: " << page.texturePath << '\n';
             return false;
         }
     }

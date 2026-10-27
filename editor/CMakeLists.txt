@@ -20,7 +20,7 @@ else()
     target_compile_options(AY2DSpriteClipCodec PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_executable(AY2D_SpriteClipInspect ../tools/inspect_sprite_clips.cpp)
-target_link_libraries(AY2D_SpriteClipInspect PRIVATE AY2DSpriteClipCodec)
+target_link_libraries(AY2D_SpriteClipInspect PRIVATE AY2DSpriteClipCodec AYResource)
 target_compile_features(AY2D_SpriteClipInspect PRIVATE cxx_std_23)
 
 add_library(AY2DSpriteClipResources STATIC src/SpriteClipResource2D.cpp)
