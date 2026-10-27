@@ -117,6 +117,7 @@ h1{font-size:18px;margin:0}.muted{color:#adb4c4}.wrap{display:grid;grid-template
 main{padding:18px;min-width:0}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-bottom:12px}
 button,select,input,textarea{background:#30343f;color:#f1f2f6;border:1px solid #5b6271;border-radius:5px;padding:7px}
 button{cursor:pointer}button:hover{background:#414a5d}select{min-width:230px}
+#clickMode{min-width:150px}#socketName{width:130px}
 .stage{display:grid;place-items:center;overflow:auto;min-height:540px;border:1px solid #545b68;border-radius:6px;background-color:#353941;background-image:linear-gradient(45deg,#40454e 25%,transparent 25%),linear-gradient(-45deg,#40454e 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#40454e 75%),linear-gradient(-45deg,transparent 75%,#40454e 75%);background-size:32px 32px;background-position:0 0,0 16px,16px -16px,-16px 0}
 canvas{width:800px;height:520px;max-width:none;image-rendering:pixelated;cursor:crosshair}
 .timeline{margin-top:12px;display:flex;gap:4px;flex-wrap:wrap}.timeline button{min-width:28px;padding:5px}
@@ -131,7 +132,9 @@ textarea{min-height:88px;resize:vertical}.hint{font-size:12px;color:#b8bfce;line
 <div class="wrap"><main>
 <div class="toolbar"><select id="clip"></select><button id="prev">◀ 帧</button><button id="play">播放</button><button id="next">帧 ▶</button>
 <label class="inline">倍率 <input id="zoom" type="range" min="1" max="8" value="3"></label>
-<label class="inline"><input id="onion" type="checkbox"> 相邻帧</label></div>
+<label class="inline"><input id="onion" type="checkbox"> 相邻帧</label>
+<select id="clickMode"><option value="pivot">点击设置枢轴</option><option value="socket">点击设置挂点</option></select>
+<input id="socketName" placeholder="挂点名称" aria-label="挂点名称"></div>
 <div class="stage"><canvas id="view" width="800" height="520"></canvas></div>
 <div class="timeline" id="timeline"></div>
 </main><aside>
@@ -140,7 +143,7 @@ textarea{min-height:88px;resize:vertical}.hint{font-size:12px;color:#b8bfce;line
 <label>帧时长（毫秒）<input id="duration" type="number" min="1" max="60000"></label>
 <label>枢轴 X <input id="pivotX" type="number" min="-8192" max="16384"></label>
 <label>枢轴 Y <input id="pivotY" type="number" min="-8192" max="16384"></label>
-<p class="hint">点击画面中的角色脚底或目标位置，可以直接设置当前帧枢轴。黄色十字是固定的世界锚点。</p>
+<p class="hint">点击模式可设置当前帧枢轴或命名挂点。黄色十字是固定的世界锚点，青色标记是挂点。</p>
 <label>入帧提示（逗号分隔）<input id="cues" placeholder="step, attack"></label>
 <label>挂点 JSON（画布像素坐标）<textarea id="sockets" spellcheck="false" placeholder='{"hand":[80,60]}'></textarea></label>
 <button id="saveFrame">应用当前帧</button>
@@ -184,6 +187,15 @@ function draw(){
   ctx.strokeStyle="#f6c862";ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(cx-18,cy+.5);ctx.lineTo(cx+18,cy+.5);
   ctx.moveTo(cx+.5,cy-18);ctx.lineTo(cx+.5,cy+18);ctx.stroke();
+  const f=frame(),z=zoom();ctx.strokeStyle="#6ce4e0";ctx.fillStyle="#6ce4e0";
+  ctx.font="12px system-ui";
+  for(const [name,point] of Object.entries(f.sockets||{})){
+    const sx=Math.round(cx+(point[0]-f.pivot[0])*z)+.5;
+    const sy=Math.round(cy+(point[1]-f.pivot[1])*z)+.5;
+    ctx.beginPath();ctx.moveTo(sx-5,sy);ctx.lineTo(sx+5,sy);
+    ctx.moveTo(sx,sy-5);ctx.lineTo(sx,sy+5);ctx.stroke();
+    ctx.fillText(name,sx+7,sy-7);
+  }
 }
 function timeline(){
   const root=$("timeline");root.replaceChildren();
@@ -213,7 +225,8 @@ function applyFrame(report=true){
   if(!Number.isInteger(duration)||duration<1||duration>60000||!pair([px,py])||
       cues.length>16||cues.some(c=>c.length>96)||
       !sockets||Array.isArray(sockets)||typeof sockets!=="object"||
-      Object.keys(sockets).length>16||Object.entries(sockets).some(([name,xy])=>name.length>96||!pair(xy))){
+      Object.keys(sockets).length>16||Object.entries(sockets).some(([name,xy])=>
+        !name.length||name.length>96||name.includes("\0")||!pair(xy))){
     if(report)message("时长、枢轴、提示或挂点超过格式范围",true);return false;
   }
   const total=clip().frames.reduce((sum,value)=>sum+value.durationMs,0)-f.durationMs+duration;
@@ -325,10 +338,19 @@ $("applyClipDuration").onclick=()=>{if(!applyFrame())return;
 $("import").onchange=async event=>{try{if(event.target.files[0])await importAnnotations(event.target.files[0])}
   catch(error){message(String(error),true)}event.target.value=""};
 canvas.onclick=event=>{const box=canvas.getBoundingClientRect(),f=frame(),z=zoom();
+  if(!applyFrame())return;
   const x=(event.clientX-box.left)*canvas.width/box.width;
   const y=(event.clientY-box.top)*canvas.height/box.height;
-  $("pivotX").value=Math.round(f.pivot[0]+(x-canvas.width/2)/z);
-  $("pivotY").value=Math.round(f.pivot[1]+(y-canvas.height/2)/z);
+  const point=[Math.round(f.pivot[0]+(x-canvas.width/2)/z),
+    Math.round(f.pivot[1]+(y-canvas.height/2)/z)];
+  if($("clickMode").value==="socket"){
+    const name=$("socketName").value.trim();
+    if(!name||name.length>96||name.includes("\0")){message("请填写有效挂点名称",true);return}
+    const sockets={...(f.sockets||{})};sockets[name]=point;
+    $("sockets").value=JSON.stringify(sockets);
+  }else{
+    $("pivotX").value=point[0];$("pivotY").value=point[1];
+  }
   applyFrame();
 };
 imageReady();timeline();sync();requestAnimationFrame(tick);
