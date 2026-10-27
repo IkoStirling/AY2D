@@ -109,6 +109,13 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 `inspectSpriteClipPackage2D` 完整解码 PNG 并给 ProjectBuild 提供 Raw 闭包。
 详细格式和限额见 SDK 的 `2d.animation.sprite-clips`。
 
+若只有角色帧素材而尚无背景或完整编辑器，可运行
+`tools/sprite_clip_workbench.py <角色.spc> --asset-root <Assets> --output <新文件.html>`。
+工具完整解码并校验引用的 PNG，生成可离线打开的单文件工作台；可逐片段播放、
+逐帧查看共同枢轴与相邻帧、调整时长/枢轴/提示/挂点，再导出与导入器兼容的
+`AliyatSpriteClipAnnotations2D` 边车 JSON。工作台不改写源 `.spc` 或图集，
+也不代表最终像素密度、美术动作语义已确定。
+
 `AY2D/MatterBoundaryTransfer2D.h` 可在两个相同 tick 的独立区域之间一次提交
 最多 256 条有向气、液、热输送。它先合并同一格子的所有变化并验证容量和固体
 规则，再写回两个网格；任一连接失败不改变两边。成功报告各区脏块并保持

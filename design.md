@@ -34,6 +34,11 @@ An optional page acquisition call resolves every page from the mounted
 database or loose asset root, checks decoded dimensions against the document,
 and swaps the complete CPU lease vector only after success. It does not upload
 GPU textures or change a running player's frame.
+The offline HTML workbench embeds bounded, fully decoded PNG pages in one file
+and previews each trimmed frame against its authored logical pivot. It exports
+only changed timing, pivot, cue and socket fields as the importer's annotation
+sidecar; it does not edit the canonical document in place. The final render
+resolution and gameplay action mapping remain outside this authoring tool.
 
 ## Published puppet GPU texture handoff (2026-10-27)
 
