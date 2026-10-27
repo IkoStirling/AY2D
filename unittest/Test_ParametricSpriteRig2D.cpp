@@ -165,4 +165,41 @@ TEST_CASE(extreme_finite_parameter_range_keeps_correct_endpoint_pose) {
     CHECK(rig.evaluate(pose));
     CHECK(std::abs(pose[0].x - 8.0f) < 0.0001f);
 }
+TEST_CASE(mesh_vertices_follow_parameters_and_selected_texture_rect) {
+    ParametricSpriteRig2D rig;
+    PuppetLayer2D layer;
+    layer.name="face"; layer.texturePath="face.png";
+    layer.u0=.25f; layer.u1=.75f;
+    layer.variants.push_back({0,.5f,"smile.png",.1f,.2f,.9f,.8f});
+    PuppetLayerMesh2D mesh;
+    mesh.vertices={{-1,-1,0,0},{1,-1,1,0},{0,1,.5f,1}};
+    mesh.indices={0,1,2};
+    PuppetMeshBinding2D deform;
+    deform.parameter=0;
+    deform.atMinimum={{0,0},{0,0},{-.5f,0}};
+    deform.atMaximum={{0,0},{0,0},{.5f,0}};
+    mesh.bindings.push_back(deform);
+    layer.mesh=mesh;
+    CHECK(rig.load({{"smile",-1,0,1}},{layer}));
+    std::vector<PuppetMeshVertex2D> vertices;
+    CHECK(rig.evaluateMesh(0,vertices));
+    CHECK(vertices.size()==3);
+    CHECK(std::abs(vertices[2].x)<.0001f);
+    CHECK(std::abs(vertices[2].u-.5f)<.0001f);
+    CHECK(rig.setParameters(std::vector<PuppetParameterValue2D>{{0,1}}));
+    CHECK(rig.evaluateMesh(0,vertices));
+    CHECK(std::abs(vertices[2].x-.5f)<.0001f);
+    CHECK(std::abs(vertices[0].u-.1f)<.0001f &&
+          std::abs(vertices[2].v-.8f)<.0001f);
+    CHECK_FALSE(rig.evaluateMesh(1,vertices));
+    CHECK(vertices.size()==3 && std::abs(vertices[2].x-.5f)<.0001f);
+
+    layer.mesh->indices={0,1,1};
+    CHECK_FALSE(rig.load({{"smile",-1,0,1}},{layer}));
+    CHECK(rig.layer(0).mesh->indices[2]==2);
+    layer.mesh=mesh;
+    layer.mesh->bindings[0].atMaximum.pop_back();
+    CHECK_FALSE(rig.load({{"smile",-1,0,1}},{layer}));
+    CHECK(rig.layer(0).mesh->vertices.size()==3);
+}
 TEST_SUITE_END

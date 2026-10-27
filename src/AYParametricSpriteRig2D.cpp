@@ -92,6 +92,44 @@ bool ParametricSpriteRig2D::load(std::vector<PuppetParameter2D> parameters,
                 variant.v0 < 0 || variant.v1 > 1 || variant.v0 >= variant.v1)
                 return false;
         }
+        if (layer.mesh) {
+            const auto& mesh = *layer.mesh;
+            if (mesh.vertices.size() < 3 || mesh.vertices.size() > 256 ||
+                mesh.indices.empty() || mesh.indices.size() > 1536 ||
+                mesh.indices.size() % 3 || mesh.bindings.size() > 16)
+                return false;
+            for (const auto& vertex : mesh.vertices)
+                if (!std::isfinite(vertex.x) || !std::isfinite(vertex.y) ||
+                    !std::isfinite(vertex.u) || !std::isfinite(vertex.v) ||
+                    std::abs(vertex.x) > 1.0e6f ||
+                    std::abs(vertex.y) > 1.0e6f ||
+                    vertex.u < 0 || vertex.u > 1 ||
+                    vertex.v < 0 || vertex.v > 1) return false;
+            for (std::size_t i = 0; i < mesh.indices.size(); i += 3) {
+                const auto a = mesh.indices[i], b = mesh.indices[i+1],
+                           c = mesh.indices[i+2];
+                if (a >= mesh.vertices.size() || b >= mesh.vertices.size() ||
+                    c >= mesh.vertices.size() || a == b || a == c || b == c)
+                    return false;
+            }
+            std::set<std::uint16_t> bound;
+            for (const auto& binding : mesh.bindings) {
+                if (binding.parameter >= parameters.size() ||
+                    !bound.insert(binding.parameter).second ||
+                    binding.atMinimum.size() != mesh.vertices.size() ||
+                    binding.atMaximum.size() != mesh.vertices.size())
+                    return false;
+                const auto valid = [](const PuppetMeshDisplacement2D& delta) {
+                    return std::isfinite(delta.x) && std::isfinite(delta.y) &&
+                        std::abs(delta.x) <= 1.0e6f &&
+                        std::abs(delta.y) <= 1.0e6f;
+                };
+                if (!std::all_of(binding.atMinimum.begin(),
+                        binding.atMinimum.end(),valid) ||
+                    !std::all_of(binding.atMaximum.begin(),
+                        binding.atMaximum.end(),valid)) return false;
+            }
+        }
     }
     std::vector<std::int32_t> parents(layers.size(), -1);
     for (std::size_t i = 0; i < layers.size(); ++i) {
@@ -231,6 +269,48 @@ bool ParametricSpriteRig2D::evaluate(
                 pose.variantIndex = static_cast<std::int16_t>(i);
         }
         candidate.push_back(pose);
+    }
+    out.swap(candidate);
+    return true;
+}
+
+bool ParametricSpriteRig2D::evaluateMesh(
+    std::size_t layerIndex, std::vector<PuppetMeshVertex2D>& out) const {
+    if (layerIndex >= _layers.size() || !_layers[layerIndex].mesh) return false;
+    const auto& layer = _layers[layerIndex];
+    const auto& mesh = *layer.mesh;
+    float u0=layer.u0, v0=layer.v0, u1=layer.u1, v1=layer.v1;
+    for (const auto& variant : layer.variants)
+        if (_values[variant.parameter] >= variant.threshold) {
+            u0=variant.u0; v0=variant.v0;
+            u1=variant.u1; v1=variant.v1;
+        }
+    std::vector<PuppetMeshVertex2D> candidate;
+    candidate.reserve(mesh.vertices.size());
+    for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+        const auto& base = mesh.vertices[i];
+        double x=base.x, y=base.y;
+        for (const auto& binding : mesh.bindings) {
+            const auto& parameter = _parameters[binding.parameter];
+            const auto value = _values[binding.parameter];
+            const bool positive = value >= parameter.defaultValue;
+            const double distance = positive
+                ? double(parameter.maximum) - parameter.defaultValue
+                : double(parameter.defaultValue) - parameter.minimum;
+            const double factor = distance > 0.0
+                ? std::abs(double(value) - parameter.defaultValue) / distance
+                : 0.0;
+            const auto& delta = positive ? binding.atMaximum[i] :
+                                           binding.atMinimum[i];
+            x += factor * delta.x;
+            y += factor * delta.y;
+        }
+        const double u = double(u0) + double(base.u) * (double(u1) - u0);
+        const double v = double(v0) + double(base.v) * (double(v1) - v0);
+        if (!std::isfinite(x) || !std::isfinite(y) ||
+            std::abs(x) > 1.0e7 || std::abs(y) > 1.0e7 ||
+            !std::isfinite(u) || !std::isfinite(v)) return false;
+        candidate.push_back({float(x),float(y),float(u),float(v)});
     }
     out.swap(candidate);
     return true;

@@ -54,7 +54,7 @@ TEST_CASE(rejects_unknown_version_and_unsafe_texture_atomically) {
     invalid = json;
     const auto version = invalid.find("\"version\": 4");
     CHECK(version != std::string::npos);
-    invalid.replace(version, 12, "\"version\": 5");
+    invalid.replace(version, 12, "\"version\": 6");
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(invalid, rig, error));
     CHECK_INT_EQ(rig.parameterCount(), 1);
     invalid = json;
@@ -153,5 +153,41 @@ TEST_CASE(texture_variants_roundtrip_and_reject_unsafe_path) {
     CHECK_FALSE(editor::loadParametricSpriteDocument2D(
         invalid.dump(), restored, error));
     CHECK_INT_EQ(restored.layer(0).variants.size(), 1);
+}
+TEST_CASE(version_five_mesh_roundtrip_and_invalid_geometry_are_atomic) {
+    auto rig=sampleRig();
+    auto layer=rig.layer(0);
+    PuppetLayerMesh2D mesh;
+    mesh.vertices={{-1,-1,0,0},{1,-1,1,0},{0,1,.5f,1}};
+    mesh.indices={0,1,2};
+    PuppetMeshBinding2D deform;
+    deform.parameter=0;
+    deform.atMinimum={{0,0},{0,0},{-.25f,0}};
+    deform.atMaximum={{0,0},{0,0},{.5f,0}};
+    mesh.bindings.push_back(deform);
+    layer.mesh=mesh;
+    CHECK(rig.load({{"mouthOpen",0,0,1}},{layer}));
+    std::string json,error;
+    CHECK(editor::saveParametricSpriteDocument2D(rig,json,error));
+    auto parsed=nlohmann::json::parse(json);
+    CHECK_INT_EQ(parsed.at("version").get<int>(),5);
+    ParametricSpriteRig2D restored;
+    CHECK(editor::loadParametricSpriteDocument2D(json,restored,error));
+    CHECK(restored.layer(0).mesh.has_value());
+    CHECK(restored.layer(0).mesh->indices==mesh.indices);
+    CHECK(restored.setParameters(
+        std::vector<PuppetParameterValue2D>{{0,1}}));
+    std::vector<PuppetMeshVertex2D> vertices;
+    CHECK(restored.evaluateMesh(0,vertices));
+    CHECK(std::abs(vertices[2].x-.5f)<.0001f);
+    parsed["layers"][0]["mesh"]["indices"][2]=99;
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(
+        parsed.dump(),restored,error));
+    CHECK(restored.layer(0).mesh->indices==mesh.indices);
+    parsed=nlohmann::json::parse(json);
+    parsed["version"]=4;
+    CHECK_FALSE(editor::loadParametricSpriteDocument2D(
+        parsed.dump(),restored,error));
+    CHECK(restored.layer(0).mesh.has_value());
 }
 TEST_SUITE_END

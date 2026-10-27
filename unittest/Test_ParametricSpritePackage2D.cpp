@@ -53,6 +53,10 @@ std::string document() {
     PuppetLayer2D face;
     face.name="face"; face.texturePath="textures/base.png";
     face.variants.push_back({0,0.5f,"textures/blink.png"});
+    PuppetLayerMesh2D mesh;
+    mesh.vertices={{-1,-1,0,0},{1,-1,1,0},{0,1,.5f,1}};
+    mesh.indices={0,1,2};
+    face.mesh=std::move(mesh);
     PuppetLayer2D hair;
     hair.name="hair"; hair.texturePath="textures/base.png";
     CHECK(rig.load({{"blink",0,0,1}},{face,hair},
@@ -91,6 +95,8 @@ TEST_CASE(package_preserves_relative_assets_and_deduplicates_shared_textures) {
     CHECK(editor::loadParametricSpriteDocument2D(
         read(output/"avatars/face.pup"),restored,error));
     CHECK_INT_EQ(restored.layer(0).variants.size(),1);
+    CHECK(restored.layer(0).mesh.has_value());
+    CHECK_INT_EQ(restored.layer(0).mesh->vertices.size(),3);
     CHECK_INT_EQ(restored.layerCount(),2);
     CHECK_INT_EQ(restored.presetCount(),1);
     CHECK(restored.applyPreset("blink"));

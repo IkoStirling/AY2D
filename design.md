@@ -36,8 +36,9 @@ Validation checks parameter indices, finite in-range thresholds, texture path
 size and UV. Pose evaluation publishes only the selected variant index; the
 presenter resolves texture and UV from the immutable authored layer.
 
-The optional editor core reads strict `AliyatPuppet2D` version-1/2/3/4 JSON and
-writes version 4 with a required per-layer parent name (empty for root),
+The optional editor core reads strict `AliyatPuppet2D` version-1..5 JSON and
+writes version 4 for rigid layers or version 5 if any layer has a mesh, with a
+required per-layer parent name (empty for root),
 variant list and named parameter presets. Version 1 has no parent field and loads
 every layer as a root; versions 1/2 have no variants, and versions 1/2/3 have
 no presets. A preset contains a sparse map of parameter names to in-range
@@ -6605,6 +6606,17 @@ readable through their respective APIs.
 最多 1024 块，排序去重后一次替换输出，失败保留旧输出。宿主按块持有
 Renderer 的动态纹理并只上传改变的图块；GPU 句柄、可见驻留、碰撞和导航
 消费者没有进入 CPU 求解器。该过程是显示映射，不改变模拟值或存档格式。
+
+`AliyatPuppet2D` 作者 JSON 版本 5 给纹理层增加可选 `mesh`：3..256 个
+局部顶点（位置及归一化纹理 UV）、最多 1536 个三角形索引及最多 16 个
+逐顶点参数位移绑定。绑定两端向量须逐顶点完整提供；无效索引、重复三角形
+角、非有限值和越界参数整体拒绝，旧 Rig 不替换。`evaluateMesh` 对当前
+参数按端点线性插值位移，并将局部 UV 映射到当前基础或阈值纹理版本的
+UV 矩形，失败保留调用方输出。层姿态与父层仍由 `evaluate` 独立求值。
+没有网格的文档继续写版本 4；读取版本 1..5，版本 5 网格仍由既有 `.pup`
+严格检视、ProjectBuild Raw 闭包和资源 loader 传递。当前 Sprite 渲染器
+只使用刚性 quad；宿主需自行上传动态顶点和提交网格绘制，遮罩及 GPU
+网格驻留不是 CPU Rig 的责任。
 
 跨区传输只接受相同 tick、完全相同物质 ID 表的两个独立网格；最多 256 条
 显式有向转移在私有快照中累积验证，再把两个预备网格同时无分配交换。

@@ -81,7 +81,8 @@ bool loadParametricSpriteDocument2D(const std::string& json,
             (root.at("version").get<int>() != 1 &&
              root.at("version").get<int>() != 2 &&
              root.at("version").get<int>() != 3 &&
-             root.at("version").get<int>() != 4))
+             root.at("version").get<int>() != 4 &&
+             root.at("version").get<int>() != 5))
             throw std::runtime_error("unsupported puppet format/version");
         const int version = root.at("version").get<int>();
         if (version < 4 && root.contains("presets"))
@@ -109,10 +110,14 @@ bool loadParametricSpriteDocument2D(const std::string& json,
                 knownKeys(item, {"name", "texture", "position", "rotation",
                     "scale", "opacity", "uv", "renderLayer", "bindings",
                     "parent"});
-            else
+            else if (version < 5)
                 knownKeys(item, {"name", "texture", "position", "rotation",
                     "scale", "opacity", "uv", "renderLayer", "bindings",
                     "parent", "variants"});
+            else
+                knownKeys(item, {"name", "texture", "position", "rotation",
+                    "scale", "opacity", "uv", "renderLayer", "bindings",
+                    "parent", "variants", "mesh"});
             PuppetLayer2D layer;
             layer.name = name(item.at("name"));
             layer.texturePath = name(item.at("texture"));
@@ -173,10 +178,62 @@ bool loadParametricSpriteDocument2D(const std::string& json,
                         variantUv[0], variantUv[1], variantUv[2], variantUv[3]});
                 }
             }
+            if (version >= 5 && item.contains("mesh")) {
+                const auto& geometry = item.at("mesh");
+                knownKeys(geometry,{"vertices","indices","bindings"});
+                const auto& vertices = geometry.at("vertices");
+                const auto& indices = geometry.at("indices");
+                const auto& deforms = geometry.at("bindings");
+                if (!vertices.is_array() || vertices.size() < 3 ||
+                    vertices.size() > 256 || !indices.is_array() ||
+                    indices.empty() || indices.size() > 1536 ||
+                    !deforms.is_array() || deforms.size() > 16)
+                    throw std::runtime_error("invalid mesh size");
+                PuppetLayerMesh2D mesh;
+                for (const auto& vertex : vertices) {
+                    const auto components = numbers(vertex,4);
+                    mesh.vertices.push_back({components[0],components[1],
+                                             components[2],components[3]});
+                }
+                for (const auto& index : indices) {
+                    if (!index.is_number_integer() || index.get<int>() < 0 ||
+                        index.get<int>() >= int(mesh.vertices.size()))
+                        throw std::runtime_error("invalid mesh index");
+                    mesh.indices.push_back(std::uint16_t(index.get<int>()));
+                }
+                for (const auto& deform : deforms) {
+                    knownKeys(deform,{"parameter","minimum","maximum"});
+                    const auto parameterName=name(deform.at("parameter"));
+                    const auto found=std::find_if(parameters.begin(),
+                        parameters.end(),[&](const auto& p) {
+                            return p.name==parameterName;
+                        });
+                    if (found==parameters.end())
+                        throw std::runtime_error("unknown mesh parameter");
+                    const auto& minimum=deform.at("minimum");
+                    const auto& maximum=deform.at("maximum");
+                    if (!minimum.is_array() || !maximum.is_array() ||
+                        minimum.size()!=mesh.vertices.size() ||
+                        maximum.size()!=mesh.vertices.size())
+                        throw std::runtime_error("invalid mesh displacement count");
+                    PuppetMeshBinding2D binding;
+                    binding.parameter=std::uint16_t(found-parameters.begin());
+                    for (const auto& delta : minimum) {
+                        const auto components=numbers(delta,2);
+                        binding.atMinimum.push_back({components[0],components[1]});
+                    }
+                    for (const auto& delta : maximum) {
+                        const auto components=numbers(delta,2);
+                        binding.atMaximum.push_back({components[0],components[1]});
+                    }
+                    mesh.bindings.push_back(std::move(binding));
+                }
+                layer.mesh=std::move(mesh);
+            }
             layers.push_back(std::move(layer));
         }
         std::vector<PuppetPreset2D> presets;
-        if (version == 4) {
+        if (version >= 4) {
             const auto& authored = root.at("presets");
             if (!authored.is_array() || authored.size() > 64)
                 throw std::runtime_error("invalid preset count");
@@ -219,7 +276,10 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
     try {
         if (!rig.parameterCount() || !rig.layerCount())
             throw std::runtime_error("empty puppet rig");
-        Json root = {{"format", "AliyatPuppet2D"}, {"version", 4},
+        bool hasMesh=false;
+        for (std::size_t i=0;i<rig.layerCount();++i)
+            hasMesh |= rig.layer(i).mesh.has_value();
+        Json root = {{"format", "AliyatPuppet2D"}, {"version", hasMesh ? 5 : 4},
                      {"parameters", Json::array()}, {"layers", Json::array()},
                      {"presets", Json::array()}};
         for (std::size_t i = 0; i < rig.parameterCount(); ++i) {
@@ -248,7 +308,7 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
                     {"texture", variant.texturePath},
                     {"uv", {variant.u0, variant.v0, variant.u1, variant.v1}}});
             }
-            root["layers"].push_back({
+            Json authoredLayer = {
                 {"name", layer.name}, {"texture", layer.texturePath},
                 {"position", {layer.x, layer.y}},
                 {"rotation", layer.rotation},
@@ -258,7 +318,30 @@ bool saveParametricSpriteDocument2D(const ParametricSpriteRig2D& rig,
                 {"renderLayer", layer.renderLayer},
                 {"parent", layer.parentName},
                 {"bindings", std::move(bindings)},
-                {"variants", std::move(variants)}});
+                {"variants", std::move(variants)}};
+            if (layer.mesh) {
+                Json mesh={{"vertices",Json::array()},
+                           {"indices",Json::array()},
+                           {"bindings",Json::array()}};
+                for (const auto& vertex : layer.mesh->vertices)
+                    mesh["vertices"].push_back(
+                        {vertex.x,vertex.y,vertex.u,vertex.v});
+                for (const auto index : layer.mesh->indices)
+                    mesh["indices"].push_back(index);
+                for (const auto& binding : layer.mesh->bindings) {
+                    Json minimum=Json::array(), maximum=Json::array();
+                    for (const auto& delta : binding.atMinimum)
+                        minimum.push_back({delta.x,delta.y});
+                    for (const auto& delta : binding.atMaximum)
+                        maximum.push_back({delta.x,delta.y});
+                    mesh["bindings"].push_back({
+                        {"parameter",rig.parameter(binding.parameter).name},
+                        {"minimum",std::move(minimum)},
+                        {"maximum",std::move(maximum)}});
+                }
+                authoredLayer["mesh"]=std::move(mesh);
+            }
+            root["layers"].push_back(std::move(authoredLayer));
         }
         for (std::size_t i = 0; i < rig.presetCount(); ++i) {
             const auto& preset = rig.preset(i);

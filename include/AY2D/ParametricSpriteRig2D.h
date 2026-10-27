@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -36,6 +37,23 @@ struct PuppetLayerVariant2D {
     float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
 };
 
+/// Local layer vertex. UV is normalized inside the active base/variant rect.
+struct PuppetMeshVertex2D {
+    float x = 0.0f, y = 0.0f, u = 0.0f, v = 0.0f;
+};
+struct PuppetMeshDisplacement2D { float x = 0.0f, y = 0.0f; };
+struct PuppetMeshBinding2D {
+    std::uint16_t parameter = 0;
+    std::vector<PuppetMeshDisplacement2D> atMinimum, atMaximum;
+};
+/// Optional CPU deformation geometry for one textured layer. The host keeps
+/// stable topology and uploads evaluated vertices through its render backend.
+struct PuppetLayerMesh2D {
+    std::vector<PuppetMeshVertex2D> vertices;
+    std::vector<std::uint16_t> indices;
+    std::vector<PuppetMeshBinding2D> bindings;
+};
+
 /// One textured quad. Layers are authored in stable back-to-front order.
 struct PuppetLayer2D {
     std::string name;
@@ -48,6 +66,7 @@ struct PuppetLayer2D {
     /// Optional authored parent layer; independent of back-to-front draw order.
     std::string parentName;
     std::vector<PuppetLayerVariant2D> variants;
+    std::optional<PuppetLayerMesh2D> mesh;
 };
 
 struct PuppetParameterValue2D { std::uint16_t parameter = 0; float value = 0.0f; };
@@ -67,7 +86,8 @@ struct PuppetLayerPose2D {
 /// CPU parameter evaluator for a bounded layered Sprite avatar.
 /// Owner-thread only. Host creates one Sprite Entity per layer and applies the
 /// evaluated local pose before SpriteRenderSystem builds the presentation scene.
-/// This is rigid layered deformation; per-vertex mesh warping is not provided.
+/// Optional mesh layers evaluate bounded per-vertex displacement on the CPU;
+/// the host chooses its mesh upload and draw path.
 class ParametricSpriteRig2D {
 public:
     /// Atomic authoring load. A rejection preserves the previous rig and pose.
@@ -87,6 +107,11 @@ public:
     void resetParameters() noexcept;
     /// Evaluate into a candidate vector; invalid arithmetic preserves out.
     bool evaluate(std::vector<PuppetLayerPose2D>& out) const;
+    /// Evaluate one authored mesh's local vertices and active texture UVs.
+    /// Returns false for a rigid layer or invalid arithmetic, preserving out.
+    /// Indices remain in layer(i).mesh and do not change with parameters.
+    bool evaluateMesh(std::size_t layerIndex,
+                      std::vector<PuppetMeshVertex2D>& out) const;
 
     std::size_t parameterCount() const noexcept { return _parameters.size(); }
     std::size_t layerCount() const noexcept { return _layers.size(); }
