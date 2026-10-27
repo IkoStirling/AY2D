@@ -35,4 +35,43 @@ TEST_CASE(integer_footprint_is_only_a_scale_measurement) {
     CHECK(measured.screenPixelsPerSourcePixel == original);
 }
 
+TEST_CASE(variant_selection_tracks_viewport_density_and_gpu_budget) {
+    const SpriteDensityVariant2D variants[] = {
+        {168, 8'000'000}, {336, 24'000'000}, {672, 80'000'000}};
+    SpriteDensityChoice2D selected;
+    CHECK(selectSpriteDensityVariant2D(variants, 128, 320, 720,
+                                       128'000'000, selected));
+    CHECK(selected.index == 0);
+    CHECK(selectSpriteDensityVariant2D(variants, 128, 320, 1080,
+                                       128'000'000, selected));
+    CHECK(selected.index == 1);
+    CHECK_FALSE(selected.pixelScale.minified);
+    CHECK(selectSpriteDensityVariant2D(variants, 128, 320, 2160,
+                                       128'000'000, selected));
+    CHECK(selected.index == 2);
+    CHECK(selectSpriteDensityVariant2D(variants, 128, 320, 2160,
+                                       30'000'000, selected));
+    CHECK(selected.index == 1);
+    CHECK(selectSpriteDensityVariant2D(variants, 128, 320, 100,
+                                       128'000'000, selected));
+    CHECK(selected.index == 0); // all candidates are minified
+}
+
+TEST_CASE(variant_selection_rejects_invalid_input_without_replacing_choice) {
+    SpriteDensityChoice2D selected;
+    selected.index = 17;
+    const SpriteDensityVariant2D invalid[] = {{0, 1}};
+    CHECK_FALSE(selectSpriteDensityVariant2D(invalid, 128, 320, 720,
+                                             100, selected));
+    CHECK(selected.index == 17);
+    const SpriteDensityVariant2D overBudget[] = {{168, 101}};
+    CHECK_FALSE(selectSpriteDensityVariant2D(overBudget, 128, 320, 720,
+                                             100, selected));
+    CHECK(selected.index == 17);
+    const SpriteDensityVariant2D tied[] = {
+        {168, 10}, {168, 8}, {168, 8}};
+    CHECK(selectSpriteDensityVariant2D(tied, 128, 320, 720, 100, selected));
+    CHECK(selected.index == 1);
+}
+
 TEST_SUITE_END
