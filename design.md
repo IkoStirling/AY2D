@@ -112,6 +112,10 @@ action/facing mappings are checked separately from image decoding.
 For the two-bundle mode, both route files must resolve beneath their own
 asset root and use version-2 explicit clip-document binding. Legacy unbound
 routes remain valid for the single-bundle authoring check only.
+The inspector summary counts non-loop clips, frame-entry cue instances and
+socket instances in the validated source document. These authoring counts
+do not dispatch cues or imply gameplay semantics; variant compatibility still
+checks each clip's timing/cue fingerprint independently.
 An optional page acquisition call resolves every page from the mounted
 database or loose asset root, checks decoded dimensions against the document,
 and swaps the complete CPU lease vector only after success. It does not upload

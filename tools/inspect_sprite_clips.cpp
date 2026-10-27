@@ -166,8 +166,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (!validatePages(set, root)) return 1;
-    std::size_t frames = 0;
-    for (const auto& clip : set.clips) frames += clip.frames.size();
+    std::size_t frames = 0, onceClips = 0, cues = 0, sockets = 0;
+    for (const auto& clip : set.clips) {
+        onceClips += !clip.loop;
+        frames += clip.frames.size();
+        for (const auto& frame : clip.frames) {
+            cues += frame.cues.size();
+            sockets += frame.sockets.size();
+        }
+    }
     std::size_t routes = 0;
     ayt::ay2d::SpriteClipMap2D sourceMap;
     if (hasRoutes) {
@@ -218,7 +225,9 @@ int main(int argc, char** argv) {
         }
     }
     std::cout << "valid sprite clips: " << set.clips.size() << " clips, "
-              << frames << " frames, " << set.pages.size() << " pages";
+              << frames << " frames, " << set.pages.size() << " pages, "
+              << onceClips << " once clips, " << cues << " cues, "
+              << sockets << " sockets";
     if (hasRoutes) std::cout << ", " << routes << " routes";
     if (compareArt) std::cout << ", art-swap compatible";
     if (fullVariant) std::cout << ", complete variant compatible";

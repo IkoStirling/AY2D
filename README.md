@@ -169,7 +169,8 @@ ResourceManager 对象直接整组读取 `.spc` 与 PNG；路径、大小、解�
 每条记录给出 `action`、`facing`、`clip`、`mirrorX`，不从素材文件名推断动作。
 该文档只定义作者路线，不定义游戏状态机或冲突优先级。
 `AY2D_SpriteClipInspect <角色.spc> <Assets根> [路线.json]` 可在运行游戏前
-同时核对片段、图集页尺寸和可选的路线引用。
+同时核对片段、完整 PNG 像素与可选的路线引用；摘要报告一次性片段、
+逐帧提示及挂点数量，便于识别标注是否真正进入导出资源。
 循环的多方向动画可调用 `SpriteClipPlayer2D::selectLoopPhaseMatched`，按旧片段
 的归一化播放相位进入新片段，保留暂停状态，切换本身不重复派发入帧提示；
 非循环片段继续使用普通 `select` 并由游戏决定重播或中断。

@@ -37,7 +37,8 @@ class SpriteVariantInspectorTests(unittest.TestCase):
                                        "canvas": [size, size],
                                        "trim": [0, 0],
                                        "pivot": [size // 2, size // 2],
-                                       "durationMs": 100}]}]}
+                                       "durationMs": 100,
+                                       "cues": ["blink"]}]}]}
             (root / "actor.spc").write_text(
                 json.dumps(document), encoding="utf-8")
             routes = {"format": "AliyatSpriteClipRoutes2D", "version": 2,
@@ -60,6 +61,17 @@ class SpriteVariantInspectorTests(unittest.TestCase):
         result = self.run_variant()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("complete variant compatible", result.stdout)
+        self.assertIn("0 once clips, 1 cues, 0 sockets", result.stdout)
+
+    def test_reports_one_shot_authoring_summary(self):
+        for root in (self.source, self.variant):
+            path = root / "actor.spc"
+            document = json.loads(path.read_text(encoding="utf-8"))
+            document["clips"][0]["loop"] = False
+            path.write_text(json.dumps(document), encoding="utf-8")
+        result = self.run_variant()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("1 once clips, 1 cues, 0 sockets", result.stdout)
 
     def test_rejects_route_difference_and_page_mismatch(self):
         path = self.variant / "actor.sproutes"
