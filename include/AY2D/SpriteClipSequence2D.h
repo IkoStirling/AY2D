@@ -3,6 +3,7 @@
 #include <AY2D/SpriteClip2D.h>
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -12,6 +13,16 @@ struct SpriteClipSequenceAdvance2D {
     SpriteClipAdvance2D playback{};
     bool startedQueuedOneShot = false;
     bool returnedToBase = false;
+};
+
+/// Transient cue context during a sequence advance. Views borrow the bound
+/// immutable clip set and are valid only while the visitor is running.
+struct SpriteClipSequenceCue2D {
+    std::string_view clipName;
+    std::string_view cueName;
+    std::uint32_t frameIndex = 0;
+    std::uint64_t cycle = 0;
+    bool mirrorX = false;
 };
 
 /// Saveable presentation state for the base/one-shot controller. Both the
@@ -35,6 +46,8 @@ struct SpriteClipSequenceSnapshot2D {
 /// This does not drive simulation, hit boxes or authoritative events.
 class SpriteClipSequence2D {
 public:
+    using TaggedCueVisitor =
+        std::function<void(const SpriteClipSequenceCue2D&)>;
     /// Set the desired looping clip. While a one-shot is active, this changes
     /// only the return destination. When showing a loop, phaseMatch requests
     /// normalized phase transfer; otherwise a changed clip restarts.
@@ -62,6 +75,12 @@ public:
     [[nodiscard]] SpriteClipSequenceAdvance2D advanceUs(
         std::uint64_t deltaUs,
         const SpriteClipPlayer2D::CueVisitor& onCue = {});
+
+    /// Like advanceUs, but tags each visited cue with the active clip and
+    /// mirror state, including across a queued one-shot and base transition.
+    /// The visitor is presentation-only and must not mutate this sequence.
+    [[nodiscard]] SpriteClipSequenceAdvance2D advanceTaggedUs(
+        std::uint64_t deltaUs, const TaggedCueVisitor& onCue);
 
     /// Capture or restore both the active clock and its return destination.
     /// Failure preserves the output snapshot or live sequence respectively.

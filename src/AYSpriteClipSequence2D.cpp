@@ -89,6 +89,19 @@ SpriteClipSequenceAdvance2D SpriteClipSequence2D::advanceUs(
     return result;
 }
 
+SpriteClipSequenceAdvance2D SpriteClipSequence2D::advanceTaggedUs(
+    std::uint64_t deltaUs, const TaggedCueVisitor& onCue) {
+    if (!onCue) return advanceUs(deltaUs);
+    return advanceUs(deltaUs,
+        [this, &onCue](std::string_view cue, std::uint32_t frame,
+                       std::uint64_t cycle) {
+            const auto* active = player_.clip();
+            if (!active) return;
+            onCue(SpriteClipSequenceCue2D{
+                active->name, cue, frame, cycle, activeMirrorX_});
+        });
+}
+
 bool SpriteClipSequence2D::snapshot(SpriteClipSequenceSnapshot2D& out) const {
     if (!set_ || baseClipName_.empty()) return false;
     SpriteClipPlayer2D base;

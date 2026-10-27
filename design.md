@@ -49,6 +49,11 @@ remaining time, the player selects that latest loop, emits its entry cue and
 spends any leftover delta there. A paused overlay does not complete. The
 controller does not own action authority, movement, collisions or event
 delivery beyond the supplied cue visitor.
+One explicitly queued follow-up may run before the latest base. The tagged
+advance visitor exposes the active clip name, authored cue, frame, cycle and
+mirror state at each synchronous callback, including transitions traversed
+within one advance. It is a presentation hook; gameplay settlements must not
+be inferred from rendered cue delivery or its overflow limit.
 Its own snapshot captures both the active player and the base return route.
 Restore validates the active and base timing/cue fingerprints and the loop
 versus one-shot relationship before replacing any live state. The game still

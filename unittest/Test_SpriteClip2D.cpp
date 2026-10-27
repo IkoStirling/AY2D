@@ -19,6 +19,7 @@ using ayt::ay2d::SpriteClipPlaybackSnapshot2D;
 using ayt::ay2d::SpriteClipPose2D;
 using ayt::ay2d::SpriteClipSet2D;
 using ayt::ay2d::SpriteClipSequence2D;
+using ayt::ay2d::SpriteClipSequenceCue2D;
 using ayt::ay2d::SpriteClipSequenceSnapshot2D;
 
 namespace {
@@ -417,9 +418,13 @@ TEST_CASE(sequence_queues_one_followup_before_returning_to_latest_base) {
     CHECK_FALSE(sequence.queueOnce("pickup"));
     CHECK(sequence.queuedClipName() == "turn");
     std::vector<std::string> cues;
-    auto visit = [&](std::string_view cue, std::uint32_t,
-                     std::uint64_t) { cues.emplace_back(cue); };
-    const auto result = sequence.advanceUs(450000, visit);
+    auto visit = [&](const SpriteClipSequenceCue2D& cue) {
+        cues.push_back(std::string(cue.clipName) + ":" +
+                       std::string(cue.cueName) + ":" +
+                       std::to_string(cue.frameIndex) + ":" +
+                       (cue.mirrorX ? "mirror" : "normal"));
+    };
+    const auto result = sequence.advanceTaggedUs(450000, visit);
     CHECK(result.startedQueuedOneShot);
     CHECK(result.returnedToBase);
     CHECK(result.playback.cueCount == 5);
@@ -427,8 +432,10 @@ TEST_CASE(sequence_queues_one_followup_before_returning_to_latest_base) {
     CHECK_FALSE(sequence.oneShotActive());
     CHECK(sequence.player().clip()->name == "walk/south");
     CHECK(sequence.player().elapsedUs() == 50000);
-    CHECK(cues == std::vector<std::string>({"reach", "hold",
-        "turn-start", "turn-end", "start"}));
+    CHECK(cues == std::vector<std::string>({
+        "pickup:reach:0:normal", "pickup:hold:1:normal",
+        "turn:turn-start:0:mirror", "turn:turn-end:1:mirror",
+        "walk/south:start:0:normal"}));
 
     CHECK(sequence.playOnce("pickup"));
     CHECK(sequence.queueOnce("turn"));
