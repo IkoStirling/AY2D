@@ -144,6 +144,8 @@ textarea{min-height:88px;resize:vertical}.hint{font-size:12px;color:#b8bfce;line
 <label>入帧提示（逗号分隔）<input id="cues" placeholder="step, attack"></label>
 <label>挂点 JSON（画布像素坐标）<textarea id="sockets" spellcheck="false" placeholder='{"hand":[80,60]}'></textarea></label>
 <button id="saveFrame">应用当前帧</button>
+<button id="applyClipPivot">枢轴应用到本片段全部帧</button>
+<button id="applyClipDuration">时长应用到本片段全部帧</button>
 <button id="export">导出标注 JSON</button>
 <label>载入已有标注 JSON<input id="import" type="file" accept=".json,application/json"></label>
 <div id="status" class="hint"></div>
@@ -312,6 +314,14 @@ for(const input of document.querySelectorAll("aside input, aside textarea"))
   input.addEventListener("focus",()=>{playing=false;$("play").textContent="播放"});
 $("zoom").oninput=draw;$("onion").onchange=draw;
 $("saveFrame").onclick=()=>applyFrame();$("export").onclick=download;
+$("applyClipPivot").onclick=()=>{if(!applyFrame())return;
+  const pivot=[...frame().pivot];for(const f of clip().frames)f.pivot=[...pivot];
+  sync();message("已将枢轴应用到本片段全部 "+clip().frames.length+" 帧")};
+$("applyClipDuration").onclick=()=>{if(!applyFrame())return;
+  const duration=frame().durationMs;
+  if(duration*clip().frames.length>3600000){message("整段时长不能超过一小时",true);return}
+  for(const f of clip().frames)f.durationMs=duration;
+  sync();message("已将时长应用到本片段全部 "+clip().frames.length+" 帧")};
 $("import").onchange=async event=>{try{if(event.target.files[0])await importAnnotations(event.target.files[0])}
   catch(error){message(String(error),true)}event.target.value=""};
 canvas.onclick=event=>{const box=canvas.getBoundingClientRect(),f=frame(),z=zoom();

@@ -115,7 +115,8 @@ Sprite/网格材质再释放旧套件，并负责实体、贴图句柄生命周�
 `tools/sprite_clip_workbench.py <角色.spc> --asset-root <Assets> --output <新文件.html>`。
 工具完整解码并校验引用的 PNG，生成可离线打开的单文件工作台；可逐片段播放、
 逐帧查看共同枢轴与相邻帧、调整时长/枢轴/提示/挂点，再导出与导入器兼容的
-`AliyatSpriteClipAnnotations2D` 边车 JSON。工作台不改写源 `.spc` 或图集，
+`AliyatSpriteClipAnnotations2D` 边车 JSON；枢轴或时长也可批量应用到当前片段。
+工作台不改写源 `.spc` 或图集，
 也不代表最终像素密度、美术动作语义已确定。
 
 `AY2D/MatterBoundaryTransfer2D.h` 可在两个相同 tick 的独立区域之间一次提交
