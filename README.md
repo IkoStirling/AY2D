@@ -741,3 +741,11 @@ sim.submit(std::move(input));
 若关卡由 `TileEditJournal2D` 独占格子写入，则使用 `editRoomTileWithJournal2D` 提交门槛或其他单格修改，传入当前 token 与预期旧 Tile ID。成功后各消费者用自己的旧 token 调用 `changesSince`，分别领取同一次修订的脏分块；旧直接编辑入口不得与同一地图的 Journal 混用。
 
 读档时将保存的 `generationId` 交给 `restoreRoomLevel2D`，先核对当前种子、版本和模板内容，再把 T01 游戏状态记录应用到生成实体；身份不符时返回错误并保留旧输出，迁移由游戏侧显式处理。
+
+## 2D 口型轨
+
+`AY2DLipSync` 加载 AYTool 或 Adobe 导出的 `AliyatLipSyncTrack` v1。
+`LipSyncTrack2D::sample` 以微秒采样，超出对白返回静止嘴型，`assign` 支持覆盖一个范围。
+加载器校验包内相对素材路径，编辑清单请与原交换包放在同一目录。
+`AY2DLipSyncAudio` 可用开发环境的 AYAudio 松散 WAV 播放头驱动采样。
+启用 AYSequence 时链接 `AY2DLipSyncSequence`，从现有演出播放头按角色对白起点取样。
