@@ -176,8 +176,10 @@ add_custom_target(ay2d_check_no_bgfx_in_public_headers
 #     dependencies a given test actually needs).
 # ----------------------------------------------------------------------------
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unittest/CMakeLists.txt")
-    enable_testing()
-    add_subdirectory(unittest)
+    if(NOT DEFINED BUILD_TESTING OR BUILD_TESTING)
+        enable_testing()
+        add_subdirectory(unittest)
+    endif()
 else()
     # Phase 0 stub state — `unittest/` does not yet exist. Phase 1+ adds the
     # directory alongside the first real Test_*.cpp. Until then, do not
