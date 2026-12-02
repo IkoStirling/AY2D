@@ -1603,6 +1603,20 @@ TEST_CASE(DuplicateLayerHonorsLayerBudgetWithoutMutation)
     CHECK_TRUE(document.snapshot() == before);
 }
 
+TEST_CASE(ResizeHonorsLayerCellBudgetWithoutMutation)
+{
+    TilemapEditorModel model;
+    CHECK_TRUE(model.newDocument(2u, 2u, 16u, 16u, 0u));
+    for (size_t index = 1u; index < TilemapDocument::kMaxLayerCount; ++index) {
+        CHECK_TRUE(model.document().addLayer("Layer " + std::to_string(index + 1u)));
+    }
+    const auto before = model.document().snapshot();
+    CHECK_FALSE(model.resizeMap(513u, 513u, 16u, 16u, 0u));
+    CHECK_TRUE(model.document().snapshot() == before);
+    CHECK_TRUE(model.resizeMap(3u, 3u, 16u, 16u, 0u));
+    CHECK_INT_EQ(model.document().layerCount(), TilemapDocument::kMaxLayerCount);
+}
+
 TEST_CASE(LayerIdentitySurvivesStructuralUndoRedo)
 {
     TilemapEditorModel model;

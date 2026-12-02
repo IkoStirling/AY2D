@@ -129,7 +129,8 @@ bool TilemapDocument::resize(uint32_t cols, uint32_t rows,
                              uint32_t tileWidth, uint32_t tileHeight,
                              uint32_t defaultTileId)
 {
-    if (!validDimensions(cols, rows, tileWidth, tileHeight)) {
+    if (!validDimensions(cols, rows, tileWidth, tileHeight)
+        || static_cast<uint64_t>(cols) * rows * _state.layers.size() > kMaxStoredLayerCells) {
         return false;
     }
     Snapshot next = _state;

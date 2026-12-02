@@ -190,6 +190,7 @@ public:
     bool create(uint32_t cols, uint32_t rows,
                 uint32_t tileWidth, uint32_t tileHeight,
                 uint32_t defaultTileId = 0u);
+    /// Rejects dimensions exceeding the document's total stored layer-cell limit before modifying it.
     bool resize(uint32_t cols, uint32_t rows,
                 uint32_t tileWidth, uint32_t tileHeight,
                 uint32_t defaultTileId);
