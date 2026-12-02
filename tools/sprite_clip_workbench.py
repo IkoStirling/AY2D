@@ -138,7 +138,8 @@ textarea{min-height:88px;resize:vertical}.hint{font-size:12px;color:#b8bfce;line
 <header><h1>Sprite Clip Workbench</h1><span class="muted">离线逐帧预览与标注 · 原始素材不会修改</span></header>
 <div class="wrap"><main>
 <div class="toolbar"><select id="clip"></select><button id="prev">◀ 帧</button><button id="play">播放</button><button id="next">帧 ▶</button>
-<label class="inline">倍率 <input id="zoom" type="range" min="1" max="8" value="3"></label>
+<label class="inline">倍率 <input id="zoom" type="range" min="0.001" max="8" step="any" value="3"></label>
+<button id="fitFrame">适应当前帧</button>
 <label class="inline"><input id="onion" type="checkbox"> 相邻帧</label>
 <select id="clickMode"><option value="pivot">点击设置枢轴</option><option value="socket">点击设置挂点</option></select>
 <input id="socketName" placeholder="挂点名称" aria-label="挂点名称"></div>
@@ -190,6 +191,17 @@ const facings=["any","north","northEast","east","southEast","south","southWest",
 function message(text,bad=false){$("status").textContent=text;$("status").className=bad?"error":"hint"}
 function clip(){return working.clips[clipIndex]}function frame(){return clip().frames[frameIndex]}
 function zoom(){return Number($("zoom").value)}
+function fitFrame(){
+  if(!applyFrame())return;
+  const f=frame(),[width,height]=f.canvas,[px,py]=f.pivot;
+  const dx=Math.max(Math.abs(px),Math.abs(width-px),1);
+  const dy=Math.max(Math.abs(py),Math.abs(height-py),1);
+  const slider=$("zoom");
+  const margin=16;
+  slider.value=String(Math.min(Number(slider.max),
+    (canvas.width/2-margin)/dx,(canvas.height/2-margin)/dy));
+  draw();
+}
 function imageReady(){
   source.images.forEach((uri,index)=>{const image=new Image();image.onload=draw;image.onerror=()=>message("图集页加载失败："+index,true);image.src=uri;atlas.push(image)});
 }
@@ -470,7 +482,7 @@ $("next").onclick=()=>selectFrame((frameIndex+1)%clip().frames.length);
 $("play").onclick=()=>{if(!playing&&!applyFrame())return;playing=!playing;$("play").textContent=playing?"暂停":"播放";elapsed=0};
 for(const input of document.querySelectorAll("aside input, aside textarea"))
   input.addEventListener("focus",()=>{playing=false;$("play").textContent="播放"});
-$("zoom").oninput=draw;$("onion").onchange=draw;
+$("zoom").oninput=draw;$("fitFrame").onclick=fitFrame;$("onion").onchange=draw;
 $("saveFrame").onclick=()=>applyFrame();$("export").onclick=download;
 $("applyClipPivot").onclick=()=>{if(!applyFrame())return;
   const pivot=[...frame().pivot];for(const f of clip().frames)f.pivot=[...pivot];
