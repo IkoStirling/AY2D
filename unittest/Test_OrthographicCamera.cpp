@@ -204,8 +204,8 @@ TEST_SUITE(OrthographicCameraSuite)
         cam.positionY = 0.0f;
         cam.zoom = 2.0f;                                 // integer
         cam.viewSize = 100.0f;
-        cam.viewport.widthPx  = 1920;                    // 1920 / 100 = 19.2 px/unit
-        cam.viewport.heightPx = 1080;                    // 1080 / 100 = 10.8 px/unit
+        cam.viewport.widthPx  = 1920;
+        cam.viewport.heightPx = 1100;                    // 2 * 1100 / 100 = 22 px/unit
         cam.atlasGutterIsZero = true;
         // Re-assert each individual invariant up front so a
         // future drift in the predicate body surfaces as
@@ -227,20 +227,31 @@ TEST_SUITE(OrthographicCameraSuite)
         cam.positionX = 0.0f;
         cam.positionY = 0.0f;
         cam.zoom = 1.0f;
-        cam.viewSize = 100.0f;
+        cam.viewSize = 240.0f;
         cam.atlasGutterIsZero = true;
 
         // Sanity: integer-multiple viewport, integer
         // position+zoom, no gutter → safe.
-        cam.viewport.widthPx  = 1920;
-        cam.viewport.heightPx = 1080;
+        cam.viewport.widthPx  = 640;
+        cam.viewport.heightPx = 480;
         CHECK(cam.isPixelPerfectSafe());
+
+        cam.viewport.heightPx = 360;
+        CHECK_FALSE(cam.isPixelPerfectSafe()); // 1.5 px per unit
+        cam.viewport.heightPx = 720;
+        CHECK(cam.isPixelPerfectSafe());
+
+        cam.rotationRadians = std::numbers::pi_v<float> / 4.0f;
+        CHECK_FALSE(cam.isPixelPerfectSafe());
+        cam.rotationRadians = std::numbers::pi_v<float> / 2.0f;
+        CHECK(cam.isPixelPerfectSafe());
+        cam.rotationRadians = 0.0f;
 
         // Zero width/height → not safe (predicate also
         // requires non-zero viewport). One case per axis;
         // the predicate's short-circuit catches each.
         cam.viewport.widthPx  = 0;
-        cam.viewport.heightPx = 1080;
+        cam.viewport.heightPx = 480;
         CHECK_FALSE(cam.isPixelPerfectSafe());
 
         cam.viewport.widthPx  = 1920;
@@ -249,7 +260,7 @@ TEST_SUITE(OrthographicCameraSuite)
 
         // Restore and re-assert safe.
         cam.viewport.widthPx  = 1920;
-        cam.viewport.heightPx = 1080;
+        cam.viewport.heightPx = 480;
         CHECK(cam.isPixelPerfectSafe());
     }
 

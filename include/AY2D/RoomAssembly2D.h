@@ -377,6 +377,7 @@ struct RoomAssemblyAudit2D {
 
 /// Build a bounded room graph and tile grid. Invalid authored content yields
 /// a built-in three-room fallback with a diagnostic, never a partial layout.
+/// Generation identity uses fixed ASCII hexadecimal independent of the locale.
 /// This ordinary Tilemap path does not alter deterministic Level2D formats.
 [[nodiscard]] RoomLevel2D assembleRoomLevel2D(const RoomAssemblyConfig2D& config);
 

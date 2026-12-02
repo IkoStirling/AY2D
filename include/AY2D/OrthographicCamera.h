@@ -15,10 +15,8 @@
 //      units) mapped to the viewport rect. `viewSize` is the
 //      vertical extent in world units; horizontal extent is
 //      `viewSize * aspect`.
-//   3. Pixel-perfect invariants — design.md §5.3 four-invariants
-//      check (integer world, integer zoom, gutter 0, integer
-//      viewport-scale). `pixelPerfect` auto-flips to true when ALL
-//      four invariants hold; consumers can force it on/off.
+//   3. Pixel-perfect alignment diagnostic described in design.md §5.3.
+//      Consumers can request pixel-perfect sampling independently.
 //
 // Public header carries only `Float4x4` (from AYMath) + plain
 // PODs. No bgfx, no `AYRenderer` detail. Mirrors the
@@ -27,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 #include "AYMath/MathTypes.h"
 #include "AYMath/MathUtils.h"
@@ -89,12 +88,13 @@ struct OrthographicCamera {
 
     // ---- Pixel-perfect mode (design.md §5.3) ----
     // `pixelPerfect` is the externally-forced flag. The `isPixelPerfectSafe()`
-    // helper returns true when ALL FOUR invariants hold:
+    // helper returns true when the alignment requirements hold:
     //   1. integer world positions (this camera's position is integer)
     //   2. integer camera zoom (`zoom` is integer)
     //   3. gutter is zero (this is an atlas-side concern; the
     //      caller declares it via `atlasGutterIsZero`)
-    //   4. integer viewport scale (viewport dimensions are integer)
+    //   4. integer projected pixels per world unit
+    //   5. axis-aligned rotation (whole quarter turns)
     // `pixelPerfect == true` forces the pixel-perfect mode on
     // even when the invariants don't all hold; the *truthfulness*
     // of the pixel-perfect claim is gated by `isPixelPerfectSafe`.
@@ -201,44 +201,29 @@ struct OrthographicCamera {
     // Pixel-perfect invariants (design.md §5.3).
     // -----------------------------------------------------------------------
 
-    // Returns true iff all four invariants hold for this camera.
-    // See design.md §5.3 for the truth table.
+    /// Check pixel-grid alignment for the current view size, viewport and zoom.
+    /// Requires integer position and zoom, axis-aligned rotation, and zero atlas gutter.
     [[nodiscard]] bool isPixelPerfectSafe() const noexcept {
-        // Invariant 1: integer world positions. The camera's
-        // position must be integer-pixel (or rather, integer world
-        // unit). The zoom and the viewport scale combine to make
-        // an integer-pixel safe only when position is integer.
-        const auto posXInt = static_cast<float>(static_cast<int32_t>(positionX));
-        const auto posYInt = static_cast<float>(static_cast<int32_t>(positionY));
-        const bool integerWorldPositions =
-            posXInt == positionX && posYInt == positionY;
+        constexpr double tolerance = 1e-6;
+        const auto integral = [](double value) {
+            return std::abs(value - std::round(value)) < tolerance;
+        };
+        if (!atlasGutterIsZero || viewport.widthPx <= 0 || viewport.heightPx <= 0
+            || !std::isfinite(positionX) || !std::isfinite(positionY)
+            || positionX != std::trunc(positionX) || positionY != std::trunc(positionY)
+            || !integral(zoom) || std::abs(zoom) < 1.0f - tolerance
+            || !std::isfinite(rotationRadians)) {
+            return false;
+        }
 
-        // Invariant 2: integer camera zoom. `zoom` is a float so
-        // allow small epsilon (pixel-perfect is "approximately"
-        // integer — the rasterizer's own epsilon is hidden by
-        // integer pipeline stages).
-        const float zoomInt = static_cast<float>(static_cast<int32_t>(zoom));
-        const bool integerCameraZoom = std::fabs(zoom - zoomInt) < 1e-6f;
-
-        // Invariant 3: gutter is zero (atlas-side; declared here).
-        const bool gutterIsZero = atlasGutterIsZero;
-
-        // Invariant 4: integer viewport scale. Width and height
-        // are integer pixel counts, so this is automatically true.
-        const bool integerViewportScale =
-            viewport.widthPx > 0 && viewport.heightPx > 0;
-
-        return integerWorldPositions
-            && integerCameraZoom
-            && gutterIsZero
-            && integerViewportScale;
+        const auto quarterTurn = std::numbers::pi / 2.0;
+        const double pixelsPerUnit = std::abs(static_cast<double>(zoom))
+            * viewport.heightPx / effectiveViewSize();
+        return std::abs(std::remainder(rotationRadians, quarterTurn)) < tolerance
+            && pixelsPerUnit >= 1.0 - tolerance && integral(pixelsPerUnit);
     }
 
-    // Force-on / force-off override. The `pixelPerfect` field is
-    // the consumer-side gate; the *truth* is `isPixelPerfectSafe()`.
-    // RenderSystem2D combines both: if pixel-perfect is requested
-    // but unsafe, the system emits a debounced stderr warning + drops
-    // back to bilinear (the safe path).
+    // The request is independent of the alignment diagnostic.
     [[nodiscard]] bool pixelPerfectRequested() const noexcept {
         return pixelPerfect;
     }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <locale>
 
 using namespace ayt::ay2d;
 
@@ -83,6 +84,29 @@ TEST_CASE(SeededLayoutRebuildsStableRoomsAndRewardGatePath) {
     CHECK_INT_EQ(4u, first.rooms.size());
     CHECK_INT_EQ(3u, first.connections.size());
     CHECK(first.startId != first.exitId);
+}
+
+TEST_CASE(SavedRoomIdentityIsIndependentOfNumericLocale) {
+    class GroupedNumbers final : public std::numpunct<char> {
+        char do_thousands_sep() const override { return '_'; }
+        std::string do_grouping() const override { return "\3"; }
+    };
+    struct RestoreLocale {
+        std::locale previous = std::locale();
+        ~RestoreLocale() { std::locale::global(previous); }
+    } restoreLocale;
+
+    const auto input = config();
+    std::locale::global(std::locale::classic());
+    const auto saved = assembleRoomLevel2D(input);
+    CHECK(!saved.usedFallback);
+
+    std::locale::global(std::locale(std::locale::classic(), new GroupedNumbers));
+    RoomLevel2D restored;
+    CHECK(restoreRoomLevel2D(input, saved.generationId, restored));
+    CHECK(restored.generationId == saved.generationId);
+    CHECK(restored.rewardId == saved.rewardId);
+    CHECK(restored.cells == saved.cells);
 }
 
 TEST_CASE(AuthorBlockedSeamsConstrainTreeAndLoopsWithoutBreakingGate) {

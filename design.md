@@ -676,9 +676,10 @@ When AY2D later needs to modify a file owned by another module (e.g. Phase 2 mus
 1. World positions always land on integer pixel centers, AND
 2. Camera zoom is an integer, AND
 3. Atlas has `gutter == 0`, AND
-4. Viewport scale is an integer (no DPI scaling).
+4. The projected scale is a positive integer in pixels per world unit, calculated as the viewport height times absolute camera zoom divided by the effective vertical view extent, AND
+5. Camera rotation is a multiple of a quarter turn.
 
-If any of those four breaks, pixel art will show artifacts (pixel crawl, aliasing, sparkle). AY2D will document this in `unittest/Test_TilemapSampler.cpp` with explicit visual golden-pixel tests at each invariant.
+`unittest/Test_OrthographicCamera.cpp` exercises the diagnostic with integer and fractional scale and rotation.
 
 ### 5.4 4-tap vs 9-tap — what they actually are (locked, no equivalence invented)
 

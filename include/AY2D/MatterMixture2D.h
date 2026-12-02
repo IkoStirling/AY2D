@@ -117,6 +117,7 @@ public:
     /// Rules may be empty (transport only), or exactly one per species in ID
     /// order. Temperatures use integer heat / heatCapacity. All rules and
     /// bounds are checked before mutation; failure preserves every cell/tick.
+    /// Conduction caps each transfer at available signed heat storage in both cells.
     /// Optional membranes bound directional flow on authored adjacent edges.
     /// Optional reactions run after transport and phase change, in ascending
     /// ID order on each non-solid cell. Their mass and heat accounting is part

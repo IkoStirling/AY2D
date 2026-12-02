@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <iomanip>
+#include <locale>
 #include <queue>
 #include <set>
 #include <sstream>
@@ -32,6 +33,7 @@ std::uint64_t nextRandom(std::uint64_t& state) noexcept {
 
 std::string hex64(std::uint64_t value) {
     std::ostringstream stream;
+    stream.imbue(std::locale::classic());
     stream << std::hex << std::setfill('0') << std::setw(16) << value;
     return stream.str();
 }

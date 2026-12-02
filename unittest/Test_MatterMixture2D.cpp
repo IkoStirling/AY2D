@@ -31,6 +31,36 @@ TEST_CASE(two_substances_move_independently_and_conserve_heat) {
     CHECK(step.changedCells==2 && step.dirtyChunks.size()==1);
 }
 
+TEST_CASE(conduction_respects_signed_heat_storage_across_multiple_edges) {
+    const std::uint32_t species[] = {11, 22};
+    constexpr auto limit = MatterGrid2D::kMaxHeat;
+    constexpr auto room = limit / 100;
+    for (const std::int64_t sign : {-1, 1}) {
+        MatterMixture2D grid;
+        CHECK(grid.initialize(3, 1, species) == MatterError2D::None);
+        MixtureCell2D edge;
+        edge.heat = sign * limit;
+        MixtureCell2D center = edge;
+        center.heatCapacity = 2;
+        CHECK(grid.setCell({0, 0}, edge) == MatterError2D::None);
+        CHECK(grid.setCell({1, 0}, center) == MatterError2D::None);
+        CHECK(grid.setCell({2, 0}, edge) == MatterError2D::None);
+
+        CHECK(grid.step(1, {0, 1}).error == MatterError2D::None);
+        CHECK(grid.tick() == 1);
+        CHECK(grid.cell({1, 0})->heat == sign * limit);
+
+        center.heat = sign * (limit - room);
+        CHECK(grid.setCell({1, 0}, center) == MatterError2D::None);
+        const auto step = grid.step(2, {0, 1});
+        CHECK(step.error == MatterError2D::None);
+        CHECK(step.heatMoved == room);
+        CHECK(grid.cell({1, 0})->heat == sign * limit);
+        CHECK(grid.cell({0, 0})->heat + grid.cell({1, 0})->heat
+            + grid.cell({2, 0})->heat == sign * (3 * limit - room));
+    }
+}
+
 TEST_CASE(phase_change_uses_heat_capacity_and_preserves_each_species_mass) {
     MatterMixture2D grid;
     const std::array<std::uint32_t,2> ids{1,2};

@@ -221,8 +221,17 @@ MixtureStep2D MatterMixture2D::step(std::uint64_t nextTick, TileCoord gravity,
             const auto ordinaryHeatFlux = temperatureDifference / 8 *
                 std::int64_t(std::min(left.heatCapacity,right.heatCapacity));
             const auto scale = membrane ? membrane->heatPermille : 1000;
-            const auto heatFlux = (ordinaryHeatFlux / 1000) * scale +
+            const auto requestedHeatFlux = (ordinaryHeatFlux / 1000) * scale +
                 ((ordinaryHeatFlux % 1000) * scale) / 1000;
+            // Temperatures use the tick's input. Limit the transfer against
+            // heat already reserved by earlier edges to keep both cells valid.
+            const auto leftHeat = left.heat + heatDelta[a];
+            const auto rightHeat = right.heat + heatDelta[b];
+            const auto towardRight = std::max<std::int64_t>(0,
+                std::min(leftHeat + maxHeat, maxHeat - rightHeat));
+            const auto towardLeft = std::max<std::int64_t>(0,
+                std::min(rightHeat + maxHeat, maxHeat - leftHeat));
+            const auto heatFlux = std::clamp(requestedHeatFlux, -towardLeft, towardRight);
             heatDelta[a] -= heatFlux; heatDelta[b] += heatFlux;
             addSaturating(report.heatMoved,
                 std::uint64_t(heatFlux < 0 ? -heatFlux : heatFlux));
