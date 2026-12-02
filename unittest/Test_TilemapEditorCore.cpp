@@ -5,6 +5,7 @@
 #include <AY2DEditor/TiledMapExchange.h>
 #include <AY2DEditor/Viewport2DModel.h>
 #include <AYTest.h>
+#include <AYTestFixtures.h>
 
 #include <cstdio>
 #include <filesystem>
@@ -16,6 +17,51 @@
 using namespace ayt::ay2d::editor;
 
 TEST_SUITE(TilemapEditorCoreTests)
+
+TEST_CASE(SavingAnActiveGestureKeepsTheSavedHistoryCursor)
+{
+    ayt::test::ScratchDirectory scratch("active-tilemap-gesture");
+    const auto path = (scratch.path() / "paint.aytilemap.json").string();
+    TilemapEditorModel model;
+    CHECK(model.newDocument(4, 4, 16, 16));
+    CHECK(model.save(path));
+    model.setSelectedTileId(19u);
+    model.beginGesture();
+    CHECK(model.applyAt(1, 1));
+    CHECK(model.save(path));
+    model.cancelGesture();
+    CHECK(!model.dirty());
+    CHECK(model.document().tileAt(1, 1) == 19u);
+
+    CHECK(model.undo());
+    CHECK(model.dirty());
+    CHECK(model.document().tileAt(1, 1) == 0u);
+    TilemapDocument onDisk;
+    CHECK(onDisk.load(path));
+    CHECK(onDisk.tileAt(1, 1) == 19u);
+    CHECK(model.redo());
+    CHECK(!model.dirty());
+}
+
+TEST_CASE(UndoRevalidatesTheSelectedTerrainBrush)
+{
+    TilemapEditorModel model;
+    CHECK(model.newDocument(4, 4, 16, 16));
+    TerrainDefinition existing;
+    existing.terrainId = 3;
+    existing.name = "Ground";
+    existing.fallbackTileId = 1;
+    CHECK(model.setTerrainDefinition(existing));
+    TerrainDefinition temporary = existing;
+    temporary.terrainId = 5;
+    temporary.name = "Temporary";
+    CHECK(model.setTerrainDefinition(temporary));
+    CHECK(model.selectedTerrainId() == 5u);
+    CHECK(model.undo());
+    CHECK(model.selectedTerrainId() == 3u);
+    CHECK(model.undo());
+    CHECK(model.selectedTerrainId() == 0u);
+}
 
 TEST_CASE(AuthorDocumentRoundTripsThroughUnicodeDirectory)
 {

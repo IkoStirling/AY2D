@@ -77,6 +77,7 @@ public:
                      uint32_t tileWidth, uint32_t tileHeight,
                      uint32_t defaultTileId = 0u);
     bool open(const std::string& path, std::string* error = nullptr);
+    /// Finish any active gesture before saving its contents and history cursor.
     bool save(const std::string& path = {}, std::string* error = nullptr);
     bool importTiledMap(const std::string& path,
                         std::vector<std::string>* warnings = nullptr,
@@ -222,6 +223,7 @@ private:
     static constexpr size_t kUnsaved = (std::numeric_limits<size_t>::max)();
 
     void resetHistory(bool saved);
+    void restoreHistorySnapshot();
     bool commitSnapshot(const TilemapDocument::Snapshot& before);
     void pruneHistory();
     [[nodiscard]] static size_t snapshotByteSize(

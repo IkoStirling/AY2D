@@ -124,6 +124,9 @@ bool TilemapEditorModel::open(const std::string& path, std::string* error)
 
 bool TilemapEditorModel::save(const std::string& path, std::string* error)
 {
+    if (_gestureActive) {
+        endGesture();
+    }
     if (!_document.save(path, error)) {
         return false;
     }
@@ -1070,14 +1073,7 @@ bool TilemapEditorModel::undo()
         return false;
     }
     --_cursor;
-    _document.restore(_history[_cursor]);
-    validateSelection();
-    if (_selectedStampId != 0u
-        && _document.tileStamp(_selectedStampId) == nullptr) {
-        _selectedStampId = 0u;
-        if (_tool == PaintTool::Stamp) _tool = PaintTool::Pencil;
-    }
-    syncDirtyFlag();
+    restoreHistorySnapshot();
     return true;
 }
 
@@ -1090,15 +1086,24 @@ bool TilemapEditorModel::redo()
         return false;
     }
     ++_cursor;
+    restoreHistorySnapshot();
+    return true;
+}
+
+void TilemapEditorModel::restoreHistorySnapshot()
+{
     _document.restore(_history[_cursor]);
     validateSelection();
+    const auto& terrains = _document.terrains();
+    if (_selectedTerrainId != 0u && !terrains.contains(_selectedTerrainId)) {
+        _selectedTerrainId = terrains.empty() ? 0u : terrains.begin()->first;
+    }
     if (_selectedStampId != 0u
         && _document.tileStamp(_selectedStampId) == nullptr) {
         _selectedStampId = 0u;
         if (_tool == PaintTool::Stamp) _tool = PaintTool::Pencil;
     }
     syncDirtyFlag();
-    return true;
 }
 
 void TilemapEditorModel::syncDirtyFlag()
