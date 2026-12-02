@@ -122,17 +122,9 @@ void TilemapCanvas::frameDocument()
 ayt::math::FVector2 TilemapCanvas::localPoint(
     ayt::math::FVector2 worldPoint) const
 {
-    // B-2 (audit 2026-09-14): `_viewport.screenToWorld` is
-    // center-relative (subtracts `widthPx*0.5`), so to feed it
-    // a world point that maps back to the same screen position
-    // we must also subtract the canvas center, not the top-left
-    // corner. Previously subtracted `bounds.minX/minY`, which
-    // shifted `cellAt()` queries off by `(widthPx/2, heightPx/2)`
-    // relative to the rendered map.
+    // The viewport takes canvas-local pixels and applies its own center offset.
     const ayt::math::FRectangle bounds = getWorldBounds();
-    const float centerX = (bounds.minX + bounds.maxX) * 0.5f;
-    const float centerY = (bounds.minY + bounds.maxY) * 0.5f;
-    return {worldPoint.x - centerX, worldPoint.y - centerY};
+    return {worldPoint.x - bounds.minX, worldPoint.y - bounds.minY};
 }
 
 TileCell TilemapCanvas::cellAt(ayt::math::FVector2 worldPoint) const
@@ -684,16 +676,7 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
         renderer.popClip();
         return;
     }
-    // B-2 (audit 2026-09-14): `_viewport.worldToScreen` returns
-    // center-relative screen coordinates, so the offset that
-    // converts them back to the canvas's top-left pixel space
-    // must be the canvas center — not the top-left corner.
-    // Previously used `(minX, minY)`, shifting the rendered map
-    // off by `(widthPx/2, heightPx/2)` and breaking alignment
-    // with `cellAt()` queries.
-    const ayt::math::FVector2 offset{
-        (bounds.minX + bounds.maxX) * 0.5f,
-        (bounds.minY + bounds.maxY) * 0.5f};
+    const ayt::math::FVector2 offset{bounds.minX, bounds.minY};
     const float tw = static_cast<float>(doc.tileWidth());
     const float th = static_cast<float>(doc.tileHeight());
     const ayt::math::FVector2 mapTopLeft = _viewport.worldToScreen(
