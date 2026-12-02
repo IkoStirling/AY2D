@@ -16,6 +16,8 @@ struct TiledMapExchangeReport {
  * Accepts integer arrays, CSV, and Base64 layer data (raw, zlib, gzip),
  * including nonnegative infinite chunks. External TSX tile class, AY tile ID,
  * collision flags, object-group fallback, and animation are imported.
+ * Explicit AY IDs are preserved. Implicit IDs use their GID when available
+ * and a distinct generated ID when a tileset explicitly owns that ID.
  * Inline, external JSON, and TSX image-collection tilesets are supported;
  * their per-tile images become Regions atlas sources. Sparse local IDs are
  * accepted, but references to undefined collection tiles are rejected.

@@ -20,6 +20,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace ayt::ay2d::editor {
 namespace {
@@ -453,11 +454,20 @@ bool importEditorMetadata(const Json& properties,
     return true;
 }
 
+uint32_t allocateImplicitTileId(uint32_t gid, std::set<uint32_t>& reserved,
+                                uint32_t& nextFreshTileId)
+{
+    if (reserved.insert(gid).second) return gid;
+    while (!reserved.insert(nextFreshTileId).second) ++nextFreshTileId;
+    return nextFreshTileId++;
+}
+
 bool importCollectionTileset(
     const TilesetData& tileset, uint32_t firstGid,
     TilemapDocument::Snapshot& snapshot,
     std::unordered_map<uint32_t, uint32_t>& gidToTile,
-    std::set<uint32_t>& internalIds, uint32_t& nextAtlasId,
+    std::set<uint32_t>& reservedIds, uint32_t& nextFreshTileId,
+    uint32_t& nextAtlasId,
     std::string* error)
 {
     if (tileset.tileWidth == 0u || tileset.tileHeight == 0u
@@ -496,14 +506,11 @@ bool importCollectionTileset(
             setError(error, "A Tiled collection tile has an invalid ID, image, or region.");
             return false;
         }
-        uint32_t tileId = propertyUInt(definition.value(
-            "properties", Json::array()), "ayTileId")
-            .value_or(static_cast<uint32_t>(gid64));
-        if (tileId == 0u || !internalIds.insert(tileId).second) {
-            setError(error, "Tiled tilesets map multiple cells to the same AY Tile ID.");
-            return false;
-        }
         const uint32_t gid = static_cast<uint32_t>(gid64);
+        const auto explicitId = propertyUInt(definition.value("properties", Json::array()),
+                                              "ayTileId");
+        const uint32_t tileId = explicitId ? *explicitId
+            : allocateImplicitTileId(gid, reservedIds, nextFreshTileId);
         if (!gidToTile.emplace(gid, tileId).second) {
             setError(error, "Tiled tileset GID ranges overlap.");
             return false;
@@ -824,9 +831,17 @@ static bool importTiledMapRoot(const Json& root,
 
         std::unordered_map<uint32_t, uint32_t> gidToTile;
         uint32_t atlasId = 1u;
-        std::set<uint32_t> internalIds;
-        for (const auto& tilesetEntry : root.value(
-                 "tilesets", Json::array())) {
+        std::set<uint32_t> reservedIds;
+        std::vector<std::pair<uint32_t, TilesetData>> tilesets;
+        const Json tilesetEntries = root.value("tilesets", Json::array());
+        if (!tilesetEntries.is_array()
+            || tilesetEntries.size() > TilemapDocument::kMaxAtlasSources) {
+            setError(error, "Tiled tilesets exceed the atlas budget or are not an array.");
+            return false;
+        }
+        tilesets.reserve(tilesetEntries.size());
+        uint64_t maxGid = 0;
+        for (const auto& tilesetEntry : tilesetEntries) {
             const uint32_t firstGid = tilesetEntry.value("firstgid", 0u);
             TilesetData tileset;
             if (firstGid == 0u) {
@@ -836,13 +851,38 @@ static bool importTiledMapRoot(const Json& root,
             if (!loadTileset(tilesetEntry, mapPath, tileset, report, error)) {
                 return false;
             }
+            // Reserve explicit AY IDs across tilesets before assigning any
+            // implicit IDs. A grid can omit a transparent cell's metadata
+            // even when a visible cell explicitly owns that cell's GID.
+            for (const auto& tile : tileset.tiles) {
+                if (!tile.is_object()) continue;
+                const auto explicitId = propertyUInt(
+                    tile.value("properties", Json::array()), "ayTileId");
+                if (explicitId && (*explicitId == 0u || !reservedIds.insert(*explicitId).second)) {
+                    setError(error, "Tiled tilesets map multiple cells to the same AY Tile ID.");
+                    return false;
+                }
+                if (tileset.image.empty()) {
+                    const auto localId = tile.value("id", UINT32_MAX);
+                    maxGid = std::max(maxGid, static_cast<uint64_t>(firstGid) + localId);
+                }
+            }
+            if (!tileset.image.empty() && tileset.tileCount > 0u) {
+                maxGid = std::max(maxGid, static_cast<uint64_t>(firstGid) + tileset.tileCount - 1u);
+            }
+            tilesets.emplace_back(firstGid, std::move(tileset));
+        }
+        // Synthetic IDs must leave all ordinary in-range GID defaults intact.
+        uint32_t nextFreshTileId = static_cast<uint32_t>(
+            std::min<uint64_t>(maxGid, kTiledGidMask)) + 1u;
+        for (const auto& [firstGid, tileset] : tilesets) {
             if (tileset.hasWangSets) {
                 appendWarning(report,
                     "Tiled Wang Sets were not converted to AY neighbor-mask terrains; visible tiles were imported.");
             }
             if (tileset.image.empty()) {
                 if (!importCollectionTileset(tileset, firstGid, snapshot,
-                    gidToTile, internalIds, atlasId, error)) return false;
+                    gidToTile, reservedIds, nextFreshTileId, atlasId, error)) return false;
                 continue;
             }
             if (tileset.tileWidth == 0u || tileset.tileHeight == 0u
@@ -922,17 +962,13 @@ static bool importTiledMapRoot(const Json& root,
                 const auto foundDefinition = definitions.find(localId);
                 const Json* definition = foundDefinition == definitions.end()
                     ? nullptr : foundDefinition->second;
-                uint32_t tileId = firstGid + localId;
-                if (definition != nullptr) {
-                    tileId = propertyUInt(definition->value(
-                        "properties", Json::array()), "ayTileId").value_or(tileId);
-                }
-                if (tileId == 0u || !internalIds.insert(tileId).second) {
-                    setError(error, "Tiled tilesets map multiple cells to the same AY Tile ID.");
-                    return false;
-                }
+                const auto explicitId = definition == nullptr ? std::nullopt
+                    : propertyUInt(definition->value("properties", Json::array()), "ayTileId");
+                const uint32_t gid = firstGid + localId;
+                const uint32_t tileId = explicitId ? *explicitId
+                    : allocateImplicitTileId(gid, reservedIds, nextFreshTileId);
                 localToInternal[localId] = tileId;
-                if (!gidToTile.emplace(firstGid + localId, tileId).second) {
+                if (!gidToTile.emplace(gid, tileId).second) {
                     setError(error, "Tiled tileset GID ranges overlap.");
                     return false;
                 }

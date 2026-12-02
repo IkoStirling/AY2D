@@ -1,4 +1,5 @@
 #include <AY2DEditor/TilemapEditorModel.h>
+#include <AY2DEditor/TileAtlasImportModel.h>
 #include <AY2DEditor/TiledMapExchange.h>
 #include <AYTest.h>
 #include <nlohmann/json.hpp>
@@ -86,6 +87,68 @@ TEST_CASE(OrthogonalGidClearsRetainedHexRotationBit)
     CHECK_TRUE(error.empty());
     CHECK_INT_EQ(warnings.size(), 1u);
     checkFourCells(model);
+    std::remove(kMapPath);
+}
+
+TEST_CASE(SparseGridWithCompactAuthoredIdsRoundTripsAfterTransparentCellIsSkipped)
+{
+    TilemapDocument document;
+    CHECK(document.create(2, 1, 16, 16, 0));
+    TileAtlasImportRequest request;
+    request.atlasId = 1;
+    request.firstTileId = 2;
+    request.name = "Sparse";
+    request.sourcePath = "atlas.png";
+    request.imageWidth = 48;
+    request.imageHeight = request.tileWidth = request.tileHeight = 16;
+    std::vector<uint8_t> pixels(48 * 16 * 4, 255);
+    for (unsigned row = 0; row < 16; ++row) {
+        for (unsigned col = 16; col < 32; ++col) {
+            pixels[(row * 48 + col) * 4 + 3] = 0;
+        }
+    }
+    const auto plan = planTileAtlasImport(request, pixels);
+    CHECK(plan);
+    CHECK(plan.tiles.size() == 2);
+    CHECK(document.importTileAtlas(plan.source, plan.folder, plan.tiles));
+    CHECK(document.paint(0, 0, 2));
+    CHECK(document.paint(1, 0, 3));
+
+    TiledMapExchangeReport report;
+    std::string error;
+    CHECK(exportTiledMapDocument(document, kMapPath, &report, &error));
+    TilemapDocument reloaded;
+    CHECK(importTiledMapDocument(kMapPath, reloaded, &report, &error));
+    CHECK(error.empty());
+    CHECK(report.warnings.empty());
+    CHECK(reloaded.tileAt(0, 0) == 2);
+    CHECK(reloaded.tileAt(1, 0) == 3);
+    CHECK(reloaded.tileAsset(2) && reloaded.tileAsset(2)->sourceX == 0);
+    CHECK(reloaded.tileAsset(3) && reloaded.tileAsset(3)->sourceX == 32);
+    CHECK(reloaded.tileAsset(4) && reloaded.tileAsset(4)->sourceX == 16);
+    std::remove(kMapPath);
+}
+
+TEST_CASE(ExplicitTiledIdsAreReservedBeforeAnyTilesetAssignsDefaults)
+{
+    const std::string grid = R"({"firstgid":1,"name":"Grid","image":"grid.png","imagewidth":32,"imageheight":16,"tilewidth":16,"tileheight":16,"tilecount":2,"columns":2})";
+    const std::string reserved = R"({"firstgid":3,"name":"Explicit","image":"explicit.png","imagewidth":16,"imageheight":16,"tilewidth":16,"tileheight":16,"tilecount":1,"columns":1,"tiles":[{"id":0,"properties":[{"name":"ayTileId","type":"int","value":1}]}]})";
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(importFrom(mapJson(R"("data":[1,2,3,0])", grid + "," + reserved),
+                     model, error, warnings));
+    CHECK(model.document().tileAt(0, 1) == 4);
+    CHECK(model.document().tileAt(1, 1) == 2);
+    CHECK(model.document().tileAt(0, 0) == 1);
+
+    auto duplicate = reserved;
+    const std::string_view entry = R"("firstgid":3)";
+    duplicate.replace(duplicate.find(entry), entry.size(), R"("firstgid":4)");
+    CHECK(!importFrom(mapJson(R"("data":[1,2,3,4])", grid + "," + reserved + "," + duplicate),
+                      model, error, warnings));
+    CHECK(error.find("same AY Tile ID") != std::string::npos);
+    CHECK(model.document().tileAt(0, 1) == 4);
     std::remove(kMapPath);
 }
 
