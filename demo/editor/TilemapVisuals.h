@@ -86,16 +86,16 @@ inline ayt::math::FRectangle atlasTileUv(const TileAssetEntry& asset,
         || asset.sourceWidth == 0u || asset.sourceHeight == 0u) {
         return {};
     }
-    const float insetX = asset.sourceWidth > 1u ? 0.5f : 0.0f;
-    const float insetY = asset.sourceHeight > 1u ? 0.5f : 0.0f;
+    // When an axis is one texel wide, both endpoints land at its center.
+    constexpr float inset = 0.5f;
     const float width = static_cast<float>(atlas.imageWidth);
     const float height = static_cast<float>(atlas.imageHeight);
     return {
-        (static_cast<float>(asset.sourceX) + insetX) / width,
-        (static_cast<float>(asset.sourceY) + insetY) / height,
-        (static_cast<float>(asset.sourceX + asset.sourceWidth) - insetX)
+        (static_cast<float>(asset.sourceX) + inset) / width,
+        (static_cast<float>(asset.sourceY) + inset) / height,
+        (static_cast<float>(asset.sourceX + asset.sourceWidth) - inset)
             / width,
-        (static_cast<float>(asset.sourceY + asset.sourceHeight) - insetY)
+        (static_cast<float>(asset.sourceY + asset.sourceHeight) - inset)
             / height};
 }
 
