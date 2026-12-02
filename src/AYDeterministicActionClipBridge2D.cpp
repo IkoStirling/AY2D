@@ -37,6 +37,7 @@ bool compileDetAttackOwner2D(const ActionClip2D& clip, entity::SimEntityId owner
             || uv.minX < 0.0f || uv.minY < 0.0f || uv.maxX > 1.0f || uv.maxY > 1.0f
             || uv.minX >= uv.maxX || uv.minY >= uv.maxY
             || !frame.enterEvents.empty() || !frame.hurtBoxes.empty()
+            || frame.resetHitsOnEnter || frame.motionX != 0.0f || frame.motionY != 0.0f
             || frame.invulnerable || frame.cancelable || frame.hitBoxes.size() > 1) return false;
         if (!frame.hitBoxes.empty()) {
             const auto& box = frame.hitBoxes.front();

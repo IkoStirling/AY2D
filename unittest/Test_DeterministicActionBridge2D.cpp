@@ -32,6 +32,16 @@ int main() {
     slash.frames[3].invulnerable = true;
     assert(!compileDetAttackOwner2D(slash, 10, targets, owner));
     slash.frames[3].invulnerable = false;
+    slash.frames[0].motionX = 0.25f;
+    assert(!compileDetAttackOwner2D(slash, 10, targets, owner));
+    slash.frames[0].motionX = 0.0f;
+    slash.frames[3].motionY = -0.25f;
+    assert(!compileDetAttackOwner2D(slash, 10, targets, owner));
+    slash.frames[3].motionY = 0.0f;
+    slash.frames[2].resetHitsOnEnter = true;
+    assert(!compileDetAttackOwner2D(slash, 10, targets, owner));
+    assert(owner.activeTicks == unchanged.activeTicks && owner.offset == unchanged.offset);
+    slash.frames[2].resetHitsOnEnter = false;
     slash.loop = true;
     assert(!compileDetAttackOwner2D(slash, 10, targets, owner));
     slash.loop = false;

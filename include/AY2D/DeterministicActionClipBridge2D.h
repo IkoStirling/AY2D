@@ -7,8 +7,9 @@ namespace ayt::ay2d {
 
 /// A strict, authoring-time conversion into the registered deterministic attack policy.
 /// Only one unchanging hit box in one contiguous active window is supported.
-/// Frames may change UVs, but events, hurt boxes, invulnerability, cancel windows,
-/// and looping are rejected because DetAttack2D does not execute those semantics.
+/// Frames may change UVs. Events, hurt boxes, invulnerability, cancel windows,
+/// hit-window resets, motion and looping are rejected because DetAttack2D
+/// does not execute those semantics.
 /// The target table is the explicit sorted Vitality whitelist, not discovered by a query.
 /// On failure, out is unchanged. The host installs the resulting owner in
 /// DetAttack2DConfig before sealing the Session; the clip itself is never ticked

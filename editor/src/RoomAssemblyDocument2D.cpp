@@ -8,12 +8,37 @@
 #include <initializer_list>
 #include <stdexcept>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace ayt::ay2d::editor {
 namespace {
 
 using Json = nlohmann::json;
+
+Json parseRecipeJson(const std::string& text) {
+    std::vector<std::unordered_set<std::string>> objectKeys;
+    return Json::parse(text, [&](int, Json::parse_event_t event, Json& value) {
+        switch (event) {
+        case Json::parse_event_t::object_start:
+            objectKeys.emplace_back();
+            break;
+        case Json::parse_event_t::key: {
+            const auto& key = value.get_ref<const std::string&>();
+            if (!objectKeys.back().insert(key).second)
+                throw std::runtime_error("duplicate field: " + key);
+            break;
+        }
+        case Json::parse_event_t::object_end:
+            objectKeys.pop_back();
+            break;
+        default:
+            break;
+        }
+        return true;
+    });
+}
 
 void knownKeys(const Json& object, std::initializer_list<std::string_view> keys) {
     if (!object.is_object()) throw std::runtime_error("expected JSON object");
@@ -145,7 +170,7 @@ bool loadRoomAssemblyDocument2D(const std::string& json,
     try {
         if (json.size() > 4 * 1024 * 1024)
             throw std::runtime_error("document exceeds 4 MiB");
-        const auto root = Json::parse(json);
+        const auto root = parseRecipeJson(json);
         knownKeys(root, {"schemaVersion", "worldId", "version", "seed",
                          "roomColumns", "roomRows", "floorTileId", "wallTileId",
                          "gateTileId", "templates", "fixedTemplates",

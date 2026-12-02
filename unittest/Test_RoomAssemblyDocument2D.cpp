@@ -171,6 +171,17 @@ TEST_CASE(RoomRecipeJsonRejectsInvalidOrUnknownContentWithoutPublishing) {
     checkRejected(bad);
     checkRejected(std::string(4 * 1024 * 1024 + 1, ' '));
 
+    bad = json;
+    CHECK(replaceOnce(bad, "\"schemaVersion\": 1",
+                           "\"schemaVersion\": 2, \"schemaVersion\": 1"));
+    checkRejected(bad);
+    CHECK(error == "duplicate field: schemaVersion");
+    bad = json;
+    CHECK(replaceOnce(bad, R"("prefab": "chest/oak")",
+                           R"("prefab": "chest/iron", "pre\u0066ab": "chest/oak")"));
+    checkRejected(bad);
+    CHECK(error == "duplicate field: prefab");
+
     auto invalid = original;
     invalid.templates[0].cells[0] = 0;
     std::string output = "unchanged";

@@ -9,7 +9,8 @@ namespace ayt::ay2d::editor {
 /// Schema-1 UTF-8 JSON for authored room assembly content. Tile rows use
 /// '#' for wall and '.' for floor; seed is a decimal string to preserve all
 /// 64 bits through JSON editors. This is an authoring interchange, not a
-/// save-game record. Invalid input leaves the caller's config unchanged.
+/// save-game record. Duplicate keys anywhere in the recipe are invalid.
+/// Invalid input leaves the caller's config unchanged.
 [[nodiscard]] bool loadRoomAssemblyDocument2D(
     const std::string& json, RoomAssemblyConfig2D& config, std::string& error);
 
