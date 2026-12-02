@@ -64,8 +64,8 @@ bool transformStamp(TileStampDefinition& stamp, StampTransform transform)
             row = minRow + maxRow - cell.offsetRow;
             break;
         case StampTransform::RotateClockwise:
-            col = minCol + maxRow - cell.offsetRow;
-            row = minRow + cell.offsetCol - minCol;
+            col = minCol + cell.offsetRow - minRow;
+            row = minRow + maxCol - cell.offsetCol;
             break;
         }
         if (col < -TilemapDocument::kMaxStampOffset
@@ -391,8 +391,9 @@ bool TilemapEditorModel::rotateSelectionClockwise()
     }
     for (uint32_t row = 0u; row < source.rows; ++row) {
         for (uint32_t col = 0u; col < source.cols; ++col) {
-            const uint32_t targetCol = source.rows - 1u - row;
-            const uint32_t targetRow = col;
+            // Rows increase with world Y, so screen-clockwise sends +X toward -Y.
+            const uint32_t targetCol = row;
+            const uint32_t targetRow = source.cols - 1u - col;
             const size_t from = static_cast<size_t>(row) * source.cols + col;
             const size_t to = static_cast<size_t>(targetRow) * rotated.cols
                 + targetCol;

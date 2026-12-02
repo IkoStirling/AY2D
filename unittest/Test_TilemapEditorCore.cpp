@@ -378,29 +378,29 @@ TEST_CASE(SelectedStampTransformsPreserveTerrainAndUndoAsOneEdit)
 
     CHECK_TRUE(model.rotateSelectedStampClockwise());
     const TileStampDefinition* rotated = model.document().tileStamp(4u);
-    CHECK_INT_EQ(rotated->cells[0].offsetCol, 1);
-    CHECK_INT_EQ(rotated->cells[0].offsetRow, 0);
+    CHECK_INT_EQ(rotated->cells[0].offsetCol, 0);
+    CHECK_INT_EQ(rotated->cells[0].offsetRow, 1);
     CHECK_INT_EQ(rotated->cells[0].terrainId, 7u);
-    CHECK_INT_EQ(rotated->cells[2].offsetCol, 0);
-    CHECK_INT_EQ(rotated->cells[2].offsetRow, 0);
+    CHECK_INT_EQ(rotated->cells[2].offsetCol, 1);
+    CHECK_INT_EQ(rotated->cells[2].offsetRow, 1);
     CHECK_TRUE(model.flipSelectedStampHorizontal());
-    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetCol, 0);
+    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetCol, 1);
     CHECK_TRUE(model.flipSelectedStampVertical());
-    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetRow, 1);
-    CHECK_TRUE(model.undo());
     CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetRow, 0);
-    CHECK_TRUE(model.redo());
+    CHECK_TRUE(model.undo());
     CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetRow, 1);
+    CHECK_TRUE(model.redo());
+    CHECK_INT_EQ(model.document().tileStamp(4u)->cells[0].offsetRow, 0);
 
     model.setTool(PaintTool::Stamp);
     CHECK_TRUE(model.applyAt(2u, 2u));
-    CHECK_INT_EQ(model.document().terrainAt(2u, 3u), 7u);
+    CHECK_INT_EQ(model.document().terrainAt(3u, 2u), 7u);
     CHECK_INT_EQ(model.document().tileAt(2u, 2u), 3u);
     CHECK_INT_EQ(model.document().tileAt(3u, 3u), 3u);
     CHECK_TRUE(model.save(path));
     TilemapDocument loaded;
     CHECK_TRUE(loaded.load(path));
-    CHECK_INT_EQ(loaded.tileStamp(4u)->cells[0].offsetRow, 1);
+    CHECK_INT_EQ(loaded.tileStamp(4u)->cells[0].offsetRow, 0);
     CHECK_INT_EQ(loaded.tileStamp(4u)->cells[0].terrainId, 7u);
     std::remove(path);
 
@@ -457,6 +457,8 @@ TEST_CASE(SavedStampCapturesPaintsAndRotatesShadowMasks)
     CHECK_TRUE(model.setSelectedStampId(5u));
     CHECK_TRUE(model.rotateSelectedStampClockwise());
     stamp = model.document().tileStamp(5u);
+    CHECK_INT_EQ(stamp->cells[0].offsetRow, 1);
+    CHECK_INT_EQ(stamp->cells[1].offsetRow, 0);
     CHECK_TRUE(stamp->cells[0].shadowMask == ShadowMask_TopRight);
     CHECK_TRUE(stamp->cells[1].shadowMask == ShadowMask_BottomLeft);
     CHECK_TRUE(model.save(path));
@@ -1230,9 +1232,9 @@ TEST_CASE(ModelSelectionTransformsTilesShadowsAndCreatesStamp)
     CHECK_TRUE(model.rotateSelectionClockwise());
     CHECK_INT_EQ(model.selection().width(), 1u);
     CHECK_INT_EQ(model.selection().height(), 2u);
-    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 2u);
-    CHECK_INT_EQ(model.document().tileAt(1u, 2u), 3u);
-    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 1u), ShadowMask_TopRight);
+    CHECK_INT_EQ(model.document().tileAt(1u, 1u), 3u);
+    CHECK_INT_EQ(model.document().tileAt(1u, 2u), 2u);
+    CHECK_INT_EQ(model.document().shadowMaskAt(1u, 2u), ShadowMask_TopRight);
     CHECK_TRUE(model.saveSelectionAsStamp(8u, "Rotated pair"));
     CHECK_NOT_NULL(model.document().tileStamp(8u));
     CHECK_INT_EQ(model.document().tileStamp(8u)->cells.size(), 2u);

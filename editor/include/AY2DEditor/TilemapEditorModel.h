@@ -130,6 +130,7 @@ public:
     bool moveSelection(int32_t deltaCols, int32_t deltaRows);
     bool flipSelectionHorizontal();
     bool flipSelectionVertical();
+    /// Quarter-turn clockwise in the Y-up tilemap viewport.
     bool rotateSelectionClockwise();
     bool saveSelectionAsStamp(uint32_t stampId, std::string name,
                               bool skipDefaultTiles = true);
@@ -140,6 +141,7 @@ public:
      * transformed offsets. A change creates one undo step. */
     bool flipSelectedStampHorizontal();
     bool flipSelectedStampVertical();
+    /// Quarter-turn a saved stamp clockwise in the Y-up tilemap viewport.
     bool rotateSelectedStampClockwise();
 
     void beginGesture();
