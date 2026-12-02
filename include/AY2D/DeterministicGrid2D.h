@@ -47,6 +47,7 @@ public:
 
     [[nodiscard]] bool isValid() const noexcept { return _valid; }
 
+    /// A zero perpendicular half-extent samples the cell containing the fixed coordinate.
     [[nodiscard]] FixedAabbMoveResult moveAabb(
         ayt::math::FixedVec2 position,
         ayt::math::FixedVec2 halfExtents,

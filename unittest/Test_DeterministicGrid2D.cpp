@@ -73,6 +73,20 @@ TEST_SUITE(DeterministicGrid2DTests)
         CHECK_INT_EQ(result.position.y.raw(), Fixed32::fromFloat(1.5f).raw());
     }
 
+    TEST_CASE(ZeroPerpendicularExtentTestsCellAtGridBoundary) {
+        FixtureQuery query;
+        DeterministicGrid2D grid(query, fv(0.0f, 0.0f), fv(1.0f, 1.0f));
+        query.shape = FixtureQuery::Shape::WallX2;
+        const auto horizontal = grid.moveAabb(fv(0.5f, 1.0f), fv(0.25f, 0.0f), fv(4.0f, 0.0f));
+        CHECK(horizontal.valid && horizontal.hitX);
+        CHECK(horizontal.position == fv(1.75f, 1.0f));
+
+        query.shape = FixtureQuery::Shape::FloorY0;
+        const auto vertical = grid.moveAabb(fv(-1.0f, 3.0f), fv(0.0f, 0.25f), fv(0.0f, -4.0f));
+        CHECK(vertical.valid && vertical.hitY);
+        CHECK(vertical.position == fv(-1.0f, 1.25f));
+    }
+
     TEST_CASE(NegativeCellSweepUsesFloorDivision) {
         FixtureQuery query;
         query.shape = FixtureQuery::Shape::WallXMinus2;

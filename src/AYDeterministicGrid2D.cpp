@@ -66,7 +66,9 @@ FixedAabbMoveResult DeterministicGrid2D::moveAabb(
     const int64_t yMin = floorDiv(static_cast<int64_t>(position.y.raw()) - halfY
                                       - originY,
                                   sizeY);
-    const int64_t yMax = floorDiv(static_cast<int64_t>(position.y.raw()) + halfY
+    // A zero-width interval represents a point. On a cell edge, the
+    // fixed coordinate belongs to the cell on the increasing side.
+    const int64_t yMax = halfY == 0 ? yMin : floorDiv(static_cast<int64_t>(position.y.raw()) + halfY
                                       - originY - 1,
                                   sizeY);
 
@@ -100,7 +102,7 @@ FixedAabbMoveResult DeterministicGrid2D::moveAabb(
     int64_t resolvedY = static_cast<int64_t>((position.y + delta.y).raw());
     const int64_t currentY = position.y.raw();
     const int64_t xMin = floorDiv(resolvedX - halfX - originX, sizeX);
-    const int64_t xMax = floorDiv(resolvedX + halfX - originX - 1, sizeX);
+    const int64_t xMax = halfX == 0 ? xMin : floorDiv(resolvedX + halfX - originX - 1, sizeX);
 
     if (delta.y.raw() > 0) {
         const int64_t currentLast = floorDiv(currentY + halfY - originY - 1, sizeY);
