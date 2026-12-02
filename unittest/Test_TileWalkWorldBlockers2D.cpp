@@ -33,6 +33,20 @@ TEST_SUITE(TileWalkWorldBlockers2DSuite)
         CHECK(path[1].x == 2 && path[1].y == 1);
     }
 
+    TEST_CASE(LargeFiniteBlockersAreClippedToGrid) {
+        Tilemap map;
+        map.cols = map.rows = 2;
+        map.tileWidth = map.tileHeight = 16;
+        const TileWalkWorldAabb2D boxes[] = {{{-3e11f, 0.0f}, {3e11f, 16.0f}}};
+        std::vector<TileCoord> cells;
+        CHECK(rasterizeTileWalkWorldBlockers2D(map, boxes, cells) == TileWalkStatus2D::Ok);
+        CHECK(cells.size() == 2);
+        if (cells.size() == 2) {
+            CHECK(cells[0].x == 0 && cells[0].y == 0);
+            CHECK(cells[1].x == 1 && cells[1].y == 0);
+        }
+    }
+
     TEST_CASE(InvalidAndCapacityKeepPreviousOutput) {
         Tilemap map;
         map.cols = map.rows = 65;

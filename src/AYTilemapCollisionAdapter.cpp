@@ -6,6 +6,7 @@
 // overlap and sweep remain geometry-only queries without collision response.
 
 #include "AY2D/TilemapCollisionAdapter.h"
+#include "AYTileGridBounds.h"
 
 #include "AY2D/TileCollision.h"
 #include "AY2D/TileMath.h"
@@ -129,6 +130,12 @@ bool visitRaycastCandidates(const Tilemap* map, Ray2D ray,
         || gridMaxX <= gridMinX || gridMaxY <= gridMinY) {
         return false;
     }
+    // The upper map edges are outside the half-open grid. A ray on
+    // either edge can enter only when it travels into the grid on that axis.
+    if ((ray.origin.x >= gridMaxX && dx >= 0.0f)
+        || (ray.origin.y >= gridMaxY && dy >= 0.0f)) {
+        return true;
+    }
     const bool originInside = ray.origin.x >= gridMinX
         && ray.origin.x < gridMaxX && ray.origin.y >= gridMinY
         && ray.origin.y < gridMaxY;
@@ -152,12 +159,12 @@ bool visitRaycastCandidates(const Tilemap* map, Ray2D ray,
             float enterY = -std::numeric_limits<float>::infinity();
             if (ray.origin.x < gridMinX && dx > 0.0f) {
                 enterX = (gridMinX - ray.origin.x) / dx;
-            } else if (ray.origin.x > gridMaxX && dx < 0.0f) {
+            } else if (ray.origin.x >= gridMaxX && dx < 0.0f) {
                 enterX = (gridMaxX - ray.origin.x) / dx;
             }
             if (ray.origin.y < gridMinY && dy > 0.0f) {
                 enterY = (gridMinY - ray.origin.y) / dy;
-            } else if (ray.origin.y > gridMaxY && dy < 0.0f) {
+            } else if (ray.origin.y >= gridMaxY && dy < 0.0f) {
                 enterY = (gridMaxY - ray.origin.y) / dy;
             }
             if (enterX >= enterY) {
@@ -344,11 +351,7 @@ TileOverlapHit2D TilemapCollisionQueryAdapter::overlapAabb(
         || !std::isfinite(_map->cellOrigin.y)) return {};
     const CollisionFlags activeMask = mask & kAnyCollisionFlags;
     if (activeMask == CollisionFlags::None) return {};
-    TileRect cells = aabbOverlappingCells(worldMin, worldMax,
-        _map->cellOrigin, static_cast<float>(_map->tileWidth),
-        static_cast<float>(_map->tileHeight));
-    if (isEmpty(cells)) return {};
-    cells = clampToGrid(cells, _map->cols, _map->rows);
+    const TileRect cells = detail::overlappingCellsInGrid(*_map, worldMin, worldMax);
     for (int64_t row = cells.y0; row < cells.y1; ++row) {
         for (int64_t col = cells.x0; col < cells.x1; ++col) {
             const TileCoord cell{static_cast<int32_t>(col),
@@ -382,11 +385,7 @@ bool TilemapCollisionQueryAdapter::overlapAabbAll(
         || maxHits == 0u || maxHits > 4096u) return false;
     const CollisionFlags activeMask = mask & kAnyCollisionFlags;
     if (activeMask == CollisionFlags::None) return true;
-    TileRect cells = aabbOverlappingCells(worldMin, worldMax,
-        _map->cellOrigin, static_cast<float>(_map->tileWidth),
-        static_cast<float>(_map->tileHeight));
-    if (isEmpty(cells)) return true;
-    cells = clampToGrid(cells, _map->cols, _map->rows);
+    const TileRect cells = detail::overlappingCellsInGrid(*_map, worldMin, worldMax);
     try {
         for (int64_t row = cells.y0; row < cells.y1; ++row) {
             for (int64_t col = cells.x0; col < cells.x1; ++col) {

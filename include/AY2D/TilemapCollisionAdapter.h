@@ -78,7 +78,8 @@ public:
     // TileCoord's int32 range also return no-hit without narrowing to int32.
     //
     // Origin OOB: intersects the ray with the grid AABB and starts
-    // from the true entry cell; a ray pointing away misses
+    // from the true entry cell; a ray pointing away misses. The maximum
+    // X and Y map edges belong to the outside of the half-open grid.
     // (L-3D-4-R1 / §13.37 AH-7).
     //
     // Pure CPU geometry. No allocation. No bgfx. No cross-module
@@ -104,6 +105,7 @@ public:
     // in ascending row/column order, including its effective tile ID and
     // collision flags. Invalid bounds, an empty mask, or no collision returns
     // the default no-hit result. This is discrete overlap, not a sweep.
+    // Large finite bounds are clipped before conversion to cell indices.
     [[nodiscard]] TileOverlapHit2D overlapAabb(
         ayt::math::FVector2 worldMin,
         ayt::math::FVector2 worldMax,

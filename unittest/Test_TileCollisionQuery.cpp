@@ -472,6 +472,55 @@ TEST_SUITE(TileCollisionQuerySuite)
         CHECK_FALSE(query.raycast(ray, 1000.0f).hit);
     }
 
+    TEST_CASE(AdapterRaycastFromExclusiveMapEdgesOnlyHitsWhenEntering) {
+        Tilemap map;
+        map.cols = map.rows = 1;
+        map.tileWidth = map.tileHeight = 16;
+        map.setTile(TileCoord{0, 0}, 7u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+
+        Ray2D ray;
+        ray.origin = {16.0f, 8.0f};
+        ray.direction = {1.0f, 0.0f};
+        std::vector<RaycastHit2D> hits;
+        CHECK_FALSE(query.raycast(ray, 20.0f).hit);
+        CHECK_TRUE(query.raycastAll(ray, 20.0f, hits));
+        CHECK(hits.empty());
+
+        ray.direction = {-1.0f, 0.0f};
+        const auto enterFromRight = query.raycast(ray, 20.0f);
+        CHECK(enterFromRight.hit && enterFromRight.t == 0.0f);
+        CHECK(enterFromRight.normal.x == 1.0f);
+
+        ray.origin = {8.0f, 16.0f};
+        ray.direction = {0.0f, 1.0f};
+        CHECK_FALSE(query.raycast(ray, 20.0f).hit);
+        ray.direction.y = -1.0f;
+        const auto enterFromTop = query.raycast(ray, 20.0f);
+        CHECK(enterFromTop.hit && enterFromTop.t == 0.0f);
+        CHECK(enterFromTop.normal.y == 1.0f);
+    }
+
+    TEST_CASE(AdapterAabbOverlapClipsLargeFiniteBoundsToMap) {
+        Tilemap map;
+        map.cols = map.rows = 2;
+        map.tileWidth = map.tileHeight = 16;
+        map.setTile(TileCoord{0, 0}, 7u);
+        map.setTile(TileCoord{1, 0}, 7u);
+        map.setTile(TileCoord{1, 1}, 7u);
+        map.tileCollisionFlags[7u] = CollisionFlags::Solid;
+        TilemapCollisionQueryAdapter query(map);
+        const ayt::math::FVector2 min{-3e11f, 0.0f};
+        const ayt::math::FVector2 max{3e11f, 16.0f};
+        std::vector<TileOverlapHit2D> hits;
+        CHECK(query.overlapAabb(min, max).hit);
+        CHECK(query.overlapAabbAll(min, max, hits));
+        CHECK(hits.size() == 2);
+        CHECK(query.overlapAabbAll({32.0f, 0.0f}, max, hits));
+        CHECK(hits.empty());
+    }
+
     TEST_CASE(AdapterAabbOverlapFindsFirstMaskedTile) {
         Tilemap map;
         map.cols = 4u;
@@ -523,8 +572,8 @@ TEST_SUITE(TileCollisionQuerySuite)
         TilemapCollisionQueryAdapter query(map);
         const float nan = (std::numeric_limits<float>::quiet_NaN)();
         CHECK_FALSE(query.overlapAabb({nan, 0.0f}, {16.0f, 16.0f}).hit);
-        CHECK_FALSE(query.overlapAabb({0.0f, 0.0f},
-            {1.0e20f, 16.0f}).hit);
+        CHECK_FALSE(query.overlapAabb({1.0e20f, 0.0f},
+            {2.0e20f, 16.0f}).hit);
         CHECK_FALSE(query.overlapAabb({16.0f, 16.0f},
             {16.0f, 32.0f}).hit);
         CHECK_FALSE(query.overlapAabb({32.0f, 0.0f},

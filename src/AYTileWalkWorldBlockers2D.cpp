@@ -1,6 +1,6 @@
 #include "AY2D/TileWalkWorldBlockers2D.h"
 
-#include "AY2D/TileMath.h"
+#include "AYTileGridBounds.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,10 +25,7 @@ TileWalkStatus2D rasterizeTileWalkWorldBlockers2D(
                 || !std::isfinite(box.max.x) || !std::isfinite(box.max.y)
                 || box.max.x <= box.min.x || box.max.y <= box.min.y)
                 return TileWalkStatus2D::Invalid;
-            const auto rect = clampToGrid(aabbOverlappingCells(
-                box.min, box.max, map.cellOrigin,
-                static_cast<float>(map.tileWidth),
-                static_cast<float>(map.tileHeight)), map.cols, map.rows);
+            const auto rect = detail::overlappingCellsInGrid(map, box.min, box.max);
             for (auto y = rect.y0; y < rect.y1; ++y)
                 for (auto x = rect.x0; x < rect.x1; ++x) {
                     const auto index = static_cast<std::size_t>(y) * map.cols
