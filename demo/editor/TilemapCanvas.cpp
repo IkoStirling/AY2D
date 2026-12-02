@@ -161,6 +161,13 @@ uint32_t TilemapCanvas::visibleTileAt(TileCell cell) const noexcept
     return result;
 }
 
+uint32_t TilemapCanvas::displayedTileId(uint32_t tileId) const noexcept
+{
+    return _animationPreviewEnabled
+        ? _model.animationPreviewTileId(tileId, _animationClock.elapsedMs())
+        : tileId;
+}
+
 bool TilemapCanvas::tileTextureVisual(
     uint32_t tileId, ayt::ui::ImageTextureHandle& texture,
     ayt::math::FRectangle& uv) const noexcept
@@ -271,7 +278,7 @@ bool TilemapCanvas::onMouseButtonDown(const ayt::ui::UIMouseEvent& event)
         _colorSampling = false;
         if (_onColorSampled) {
             _onColorSampled(tileAuthoredTint(
-                _model.document(), visibleTileAt(_hover)));
+                _model.document(), displayedTileId(visibleTileAt(_hover))));
         }
         markDirty();
         return true;
@@ -453,7 +460,8 @@ bool TilemapCanvas::onMouseButtonUp(const ayt::ui::UIMouseEvent& event)
     }
     if (event.mouseButton == 0 && _lineDrawing) {
         _lineDrawing = false;
-        const TileCell end = clampToDocument(_lineCurrent);
+        const bool validPosition = std::isfinite(event.mousePos.x) && std::isfinite(event.mousePos.y);
+        const TileCell end = clampToDocument(validPosition ? cellAt(event.mousePos) : _lineCurrent);
         if (_model.tool() == PaintTool::TerrainLine) {
             _model.applyTerrainLine(
                 static_cast<uint32_t>(_lineStart.x),
@@ -753,10 +761,7 @@ void TilemapCanvas::onRender(ayt::ui::IRenderBackend& renderer)
                 if (layerTile == doc.defaultTileId()) {
                     continue;
                 }
-                tileId = _animationPreviewEnabled
-                    ? _model.animationPreviewTileId(
-                        layerTile, _animationClock.elapsedMs())
-                    : layerTile;
+                tileId = displayedTileId(layerTile);
                 ayt::ui::ImageTextureHandle texture;
                 ayt::math::FRectangle uv;
                 if (tileTextureVisual(tileId, texture, uv)) {

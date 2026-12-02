@@ -82,6 +82,7 @@ private:
     void updateHover(ayt::math::FVector2 worldPoint);
     void notifyViewChanged();
     [[nodiscard]] uint32_t visibleTileAt(TileCell cell) const noexcept;
+    [[nodiscard]] uint32_t displayedTileId(uint32_t tileId) const noexcept;
     [[nodiscard]] bool tileTextureVisual(
         uint32_t tileId, ayt::ui::ImageTextureHandle& texture,
         ayt::math::FRectangle& uv) const noexcept;
