@@ -1,4 +1,5 @@
 #include <AY2D/SpriteClipResource2D.h>
+#include "SpriteClipAtlasLimits2D.h"
 #include <AY2DEditor/SpriteClipRouteResource2D.h>
 #include <AY2DEditor/SpriteClipDocument2D.h>
 
@@ -16,10 +17,6 @@
 namespace ayt::ay2d {
 namespace {
 constexpr std::size_t kMaxDocumentBytes = 8u * 1024u * 1024u;
-constexpr std::size_t kMaxPageBytes = 16u * 1024u * 1024u;
-constexpr std::size_t kMaxPageTotalBytes = 64u * 1024u * 1024u;
-constexpr std::uint64_t kMaxDecodedPageBytes = 64ull * 1024 * 1024;
-constexpr std::uint64_t kMaxDecodedTotalBytes = 256ull * 1024 * 1024;
 constexpr const char* kResourceType = "SpriteClipDocument2D";
 constexpr const char* kRouteResourceType = "SpriteClipRoutes2D";
 constexpr std::size_t kMaxRouteBytes = 256u * 1024u;
@@ -334,13 +331,13 @@ bool stageLooseSpriteClipBundle2D(
     for (const auto& logical : document->pagePaths()) {
         fs::path physical;
         if (!ordinaryFileBelow(root, fs::path(logical), physical) ||
-            physical.extension() != ".png") {
+            !detail::hasAtlasPngExtension(physical)) {
             error = "Atlas PNG is missing, linked or outside asset root: " + logical;
             return false;
         }
         std::vector<unsigned char> image;
-        if (!readBounded(physical, kMaxPageBytes, image) ||
-            image.size() > kMaxPageTotalBytes - compressedTotal) {
+        if (!readBounded(physical, detail::kMaxEncodedAtlasPageBytes, image) ||
+            image.size() > detail::kMaxEncodedAtlasSetBytes - compressedTotal) {
             error = "Atlas PNG exceeds compressed byte budget: " + logical;
             return false;
         }
@@ -361,8 +358,8 @@ bool stageLooseSpriteClipBundle2D(
         }
         const std::uint64_t expected =
             std::uint64_t(found->width) * found->height * 4u;
-        if (expected > kMaxDecodedPageBytes ||
-            expected > kMaxDecodedTotalBytes - decodedTotal) {
+        if (expected > detail::kMaxDecodedAtlasPageBytes ||
+            expected > detail::kMaxDecodedAtlasSetBytes - decodedTotal) {
             error = "Atlas PNG exceeds decoded pixel budget: " + logical;
             return false;
         }

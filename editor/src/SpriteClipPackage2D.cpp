@@ -1,4 +1,5 @@
 #include <AY2DEditor/SpriteClipPackage2D.h>
+#include "SpriteClipAtlasLimits2D.h"
 
 #include <AY2DEditor/SpriteClipDocument2D.h>
 #include <AY2DEditor/SpriteClipRouteDocument2D.h>
@@ -7,7 +8,6 @@
 #include <stb_image.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -19,10 +19,6 @@ namespace ayt::ay2d::editor {
 namespace {
 namespace fs = std::filesystem;
 constexpr std::size_t kMaxDocument = 8u * 1024u * 1024u;
-constexpr std::size_t kMaxTexture = 16u * 1024u * 1024u;
-constexpr std::size_t kMaxTextureTotal = 64u * 1024u * 1024u;
-constexpr std::uint64_t kMaxDecodedPage = 128u * 1024u * 1024u;
-constexpr std::uint64_t kMaxDecodedTotal = 256u * 1024u * 1024u;
 
 bool ordinaryBelow(const fs::path& root, const fs::path& relative,
                    fs::path& found) {
@@ -101,16 +97,13 @@ bool inspectSpriteClipPackage2D(const fs::path& sourceRoot,
                 page.texturePath;
             return false;
         }
-        auto extension = physical.extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-            [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-        if (extension != ".png") {
+        if (!detail::hasAtlasPngExtension(physical)) {
             error = "atlas page must be PNG: " + page.texturePath;
             return false;
         }
         std::vector<std::uint8_t> image;
-        if (!readBounded(physical, kMaxTexture, image) ||
-            image.size() > kMaxTextureTotal - totalCompressed) {
+        if (!readBounded(physical, detail::kMaxEncodedAtlasPageBytes, image) ||
+            image.size() > detail::kMaxEncodedAtlasSetBytes - totalCompressed) {
             error = "atlas page exceeds compressed byte budget: " + page.texturePath;
             return false;
         }
@@ -125,8 +118,8 @@ bool inspectSpriteClipPackage2D(const fs::path& sourceRoot,
         }
         const std::uint64_t decoded =
             std::uint64_t(page.width) * page.height * 4u;
-        if (decoded > kMaxDecodedPage ||
-            decoded > kMaxDecodedTotal - totalDecoded) {
+        if (decoded > detail::kMaxDecodedAtlasPageBytes ||
+            decoded > detail::kMaxDecodedAtlasSetBytes - totalDecoded) {
             error = "atlas page exceeds decoded pixel budget: " + page.texturePath;
             return false;
         }

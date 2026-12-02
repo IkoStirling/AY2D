@@ -73,7 +73,9 @@ struct SpriteClipPageLease2D {
 /// Read a loose .spc and all PNG pages directly from disk for authoring
 /// refresh. This bypasses ResourceManager's immutable L2 cache, rejects linked
 /// paths and partial/oversized images, and replaces outputs only after the
-/// complete bundle decodes. The host stages GPU handles before swapping live
+/// complete bundle decodes. PNG suffixes are case insensitive. The decoded
+/// RGBA8 budget is 128 MiB per page and 256 MiB for the complete bundle.
+/// The host stages GPU handles before swapping live
 /// presentation state. Do not use this for Pak/virtual resource keys.
 [[nodiscard]] bool stageLooseSpriteClipBundle2D(
     const std::string& assetRoot, const std::string& documentRelative,

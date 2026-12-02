@@ -224,10 +224,10 @@ TEST_CASE(loose_authoring_stage_replaces_only_complete_decoded_bundle) {
         ~Cleanup() { std::error_code ignored; fs::remove_all(root, ignored); }
     } cleanup{root};
     const auto manifest = root / "hero.spc";
-    const auto image = root / "textures/actor.png";
+    const auto image = root / "textures/actor.PnG";
     const auto writeDocument = [&](std::uint32_t width) {
         std::ofstream out(manifest, std::ios::binary | std::ios::trunc);
-        const auto bytes = pageDocument("textures/actor.png", width);
+        const auto bytes = pageDocument("textures/actor.PnG", width);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         return out.good();
     };
