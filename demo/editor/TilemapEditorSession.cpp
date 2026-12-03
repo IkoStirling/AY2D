@@ -1470,13 +1470,13 @@ void TilemapEditorSession::syncTerrainRules()
     for (size_t index = 0u; index < rules.size(); ++index) {
         std::wostringstream label;
         label << index + 1u << L". ";
-        for (size_t bit = 0u; bit < names.size(); ++bit) {
-            const uint8_t value = static_cast<uint8_t>(1u << bit);
+        for (size_t direction = 0u; direction < names.size(); ++direction) {
+            const uint8_t value = kTerrainCanvasDirectionMasks[direction];
             const wchar_t state = (rules[index].matchMask & value) == 0u
                 ? L'*' : (rules[index].neighborMask & value) != 0u
                     ? L'1' : L'0';
-            if (bit > 0u) label << L' ';
-            label << names[bit] << state;
+            if (direction > 0u) label << L' ';
+            label << names[direction] << state;
         }
         label << L"  → Tile " << rules[index].tileId;
         labels.push_back(label.str());
@@ -1507,7 +1507,7 @@ void TilemapEditorSession::syncTerrainRuleEditor()
     struct NeighborButton {
         const char* id;
         const wchar_t* label;
-        uint8_t bit;
+        uint8_t direction;
     };
     constexpr NeighborButton buttons[] = {
         {"terrain_neighbor_nw", L"NW", 7u},
@@ -1523,7 +1523,7 @@ void TilemapEditorSession::syncTerrainRuleEditor()
         auto* button = dynamic_cast<ayt::ui::Button*>(
             _ui->findById(entry.id));
         if (button == nullptr) continue;
-        const uint8_t value = static_cast<uint8_t>(1u << entry.bit);
+        const uint8_t value = kTerrainCanvasDirectionMasks[entry.direction];
         const wchar_t state = (_terrainRuleMatchMask & value) == 0u
             ? L'*' : (_terrainRuleNeighborMask & value) != 0u ? L'1' : L'0';
         button->setText(std::wstring(entry.label) + L" " + state);
@@ -1547,10 +1547,10 @@ void TilemapEditorSession::beginTerrainRule()
     setStatus(L"New auto-tile rule: click neighbors, choose output tile");
 }
 
-void TilemapEditorSession::cycleTerrainNeighbor(uint8_t bit)
+void TilemapEditorSession::cycleTerrainNeighbor(uint8_t direction)
 {
-    if (bit >= 8u) return;
-    const uint8_t value = static_cast<uint8_t>(1u << bit);
+    if (direction >= 8u) return;
+    const uint8_t value = kTerrainCanvasDirectionMasks[direction];
     if ((_terrainRuleMatchMask & value) == 0u) {
         _terrainRuleMatchMask = static_cast<uint8_t>(
             _terrainRuleMatchMask | value);

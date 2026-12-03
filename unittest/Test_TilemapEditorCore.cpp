@@ -395,6 +395,24 @@ TEST_CASE(SemanticStampKeepsTerrainAndResolvesAtDestination)
     std::remove(path);
 }
 
+TEST_CASE(CanvasTerrainDirectionsMatchTheNeighborOnTheYUpGrid)
+{
+    const TileCell cells[] = {{2, 3}, {3, 3}, {3, 2}, {3, 1},
+                              {2, 1}, {1, 1}, {1, 2}, {1, 3}};
+    for (size_t direction = 0; direction < 8; ++direction) {
+        TilemapDocument document;
+        CHECK(document.create(5, 5, 16, 16));
+        TerrainDefinition terrain;
+        terrain.terrainId = 4;
+        terrain.name = "Terrain";
+        CHECK(document.setTerrainDefinition(terrain));
+        CHECK(document.paintTerrain(2, 2, terrain.terrainId));
+        CHECK(document.paintTerrain(cells[direction].x, cells[direction].y, terrain.terrainId));
+        CHECK_INT_EQ(kTerrainCanvasDirectionMasks[direction],
+                     document.terrainNeighborMask(0, 2, 2));
+    }
+}
+
 TEST_CASE(SelectedStampTransformsPreserveTerrainAndUndoAsOneEdit)
 {
     const char* path = "ay2d_editor_transformed_stamp.aytilemap.json";

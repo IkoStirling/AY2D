@@ -29,6 +29,14 @@ enum TerrainNeighborBit : uint8_t {
     TerrainNeighbor_NorthWest = 1u << 7u,
 };
 
+// Canvas directions are clockwise from the top of the Y-up view. Stored rule
+// bits follow the legacy row-down convention, so the view mirrors north/south.
+inline constexpr uint8_t kTerrainCanvasDirectionMasks[] = {
+    TerrainNeighbor_South, TerrainNeighbor_SouthEast, TerrainNeighbor_East,
+    TerrainNeighbor_NorthEast, TerrainNeighbor_North, TerrainNeighbor_NorthWest,
+    TerrainNeighbor_West, TerrainNeighbor_SouthWest,
+};
+
 // Independent quarter-cell shadow mask. Bit names describe the rendered
 // screen-space quadrant of a Tilemap cell.
 enum ShadowMaskBit : uint8_t {
