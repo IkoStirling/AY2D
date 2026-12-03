@@ -39,13 +39,18 @@ public:
     // Keeps the anchor fixed when the resulting center is representable.
     void zoomAt(float factor, ayt::math::FVector2 screenAnchor) noexcept;
 
-    [[nodiscard]] ayt::math::FVector2 center() const noexcept { return _center; }
+    [[nodiscard]] ayt::math::FVector2 center() const noexcept {
+        return {static_cast<float>(_centerX), static_cast<float>(_centerY)};
+    }
+    // Difference between the precise center and center() for float render transforms.
+    [[nodiscard]] ayt::math::FVector2 centerRoundingOffset() const noexcept;
     [[nodiscard]] float verticalWorldSize() const noexcept { return _viewHeight; }
 
 private:
     uint32_t _widthPx = 1;
     uint32_t _heightPx = 1;
-    ayt::math::FVector2 _center{0.0f, 0.0f};
+    double _centerX = 0.0;
+    double _centerY = 0.0;
     float _viewHeight = 720.0f;
     ayt::math::FVector2 _gridSize{32.0f, 32.0f};
     ayt::math::FVector2 _gridOrigin{0.0f, 0.0f};

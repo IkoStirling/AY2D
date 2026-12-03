@@ -849,6 +849,24 @@ TEST_CASE(ViewportRoundTripPanAndAnchorZoom)
     CHECK_FLOAT_EQ(after.y, before.y, 1e-5f);
 }
 
+TEST_CASE(DeepViewportZoomKeepsTheCursorWorldPosition)
+{
+    Viewport2DModel viewport;
+    viewport.setViewport(800, 600);
+    const ayt::math::FVector2 center{4096.001f, 4096.001f};
+    const ayt::math::FVector2 anchor{101.25f, 155.5f};
+    for (const float factor : {1.0f, 1.1f, 0.9f}) {
+        viewport.setCamera(center, 0.1f);
+        const auto world = viewport.screenToWorld(anchor);
+        const auto before = viewport.worldToScreen(world);
+        viewport.zoomAt(factor, anchor);
+        const auto after = viewport.worldToScreen(world);
+        const float tolerance = factor == 1.0f ? 1e-6f : 0.2f;
+        CHECK_FLOAT_EQ(after.x, before.x, tolerance);
+        CHECK_FLOAT_EQ(after.y, before.y, tolerance);
+    }
+}
+
 TEST_CASE(ViewportInvalidWorldPointDoesNotAliasDocumentCell)
 {
     Viewport2DModel viewport;
