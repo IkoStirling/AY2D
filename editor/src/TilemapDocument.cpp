@@ -25,6 +25,12 @@ void setError(std::string* error, const std::string& message)
     }
 }
 
+bool validRuntimeTileSize(uint32_t width, uint32_t height) noexcept
+{
+    constexpr auto maxSize = (std::numeric_limits<uint16_t>::max)();
+    return width > 0u && height > 0u && width <= maxSize && height <= maxSize;
+}
+
 std::string documentName(const std::string& path)
 {
     const auto encoded = std::filesystem::u8path(path).filename().generic_u8string();
@@ -92,8 +98,16 @@ size_t TilemapDocument::indexOf(uint32_t col, uint32_t row) const noexcept
 }
 
 bool TilemapDocument::create(uint32_t cols, uint32_t rows,
-                             uint32_t tileWidth, uint32_t tileHeight,
-                             uint32_t defaultTileId)
+                            uint32_t tileWidth, uint32_t tileHeight,
+                            uint32_t defaultTileId)
+{
+    return validRuntimeTileSize(tileWidth, tileHeight)
+        && initialize(cols, rows, tileWidth, tileHeight, defaultTileId);
+}
+
+bool TilemapDocument::initialize(uint32_t cols, uint32_t rows,
+                                 uint32_t tileWidth, uint32_t tileHeight,
+                                 uint32_t defaultTileId)
 {
     if (!validDimensions(cols, rows, tileWidth, tileHeight)) {
         return false;
@@ -129,7 +143,8 @@ bool TilemapDocument::resize(uint32_t cols, uint32_t rows,
                              uint32_t tileWidth, uint32_t tileHeight,
                              uint32_t defaultTileId)
 {
-    if (!validDimensions(cols, rows, tileWidth, tileHeight)
+    if (!validRuntimeTileSize(tileWidth, tileHeight)
+        || !validDimensions(cols, rows, tileWidth, tileHeight)
         || static_cast<uint64_t>(cols) * rows * _state.layers.size() > kMaxStoredLayerCells) {
         return false;
     }
@@ -1398,11 +1413,12 @@ bool TilemapDocument::load(const std::string& path, std::string* error)
     try {
         const nlohmann::json root = nlohmann::json::parse(source);
         TilemapDocument loaded;
-        if (!loaded.create(root.at("cols").get<uint32_t>(),
-                           root.at("rows").get<uint32_t>(),
-                           root.at("tileWidth").get<uint32_t>(),
-                           root.at("tileHeight").get<uint32_t>(),
-                           root.value("defaultTileId", 0u))) {
+        // Keep legacy oversized maps readable so their grid can be repaired.
+        if (!loaded.initialize(root.at("cols").get<uint32_t>(),
+                               root.at("rows").get<uint32_t>(),
+                               root.at("tileWidth").get<uint32_t>(),
+                               root.at("tileHeight").get<uint32_t>(),
+                               root.value("defaultTileId", 0u))) {
             setError(error, "Tilemap dimensions are invalid.");
             return false;
         }
@@ -1696,6 +1712,10 @@ bool TilemapDocument::save(const std::string& path, std::string* error)
     const std::string destination = path.empty() ? _path : path;
     if (destination.empty() || _state.cols == 0u || _state.rows == 0u) {
         setError(error, "Tilemap document has no destination or grid.");
+        return false;
+    }
+    if (!validRuntimeTileSize(_state.tileWidth, _state.tileHeight)) {
+        setError(error, "Tile width and height must be between 1 and 65535 pixels for runtime assets.");
         return false;
     }
     nlohmann::json root;

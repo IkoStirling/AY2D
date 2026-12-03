@@ -767,6 +767,15 @@ static bool importTiledMapRoot(const Json& root,
             for (const auto& layer : layers) {
                 const std::string type = layer.value("type", std::string{});
                 const bool visible = parentVisible && layer.value("visible", true);
+                if (type == "group" || type == "tilelayer") {
+                    if (layer.value("offsetx", 0.0) != 0.0
+                        || layer.value("offsety", 0.0) != 0.0) {
+                        appendWarning(report, "AY Tilemap imports Tiled layers with zero pixel offsets.");
+                    }
+                    if (layer.value("opacity", 1.0) != 1.0) {
+                        appendWarning(report, "AY Tilemap imports Tiled layers at full opacity.");
+                    }
+                }
                 if (type == "group") {
                     const std::string groupName = layer.value(
                         "name", std::string("Group"));

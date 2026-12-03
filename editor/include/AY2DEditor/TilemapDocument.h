@@ -187,10 +187,11 @@ public:
         bool operator==(const Snapshot&) const = default;
     };
 
+    /// Creates a grid using runtime tile dimensions from 1 to 65535 pixels.
     bool create(uint32_t cols, uint32_t rows,
                 uint32_t tileWidth, uint32_t tileHeight,
                 uint32_t defaultTileId = 0u);
-    /// Rejects dimensions exceeding the document's total stored layer-cell limit before modifying it.
+    /// Rejects dimensions outside the runtime size range or stored layer-cell budget.
     bool resize(uint32_t cols, uint32_t rows,
                 uint32_t tileWidth, uint32_t tileHeight,
                 uint32_t defaultTileId);
@@ -203,7 +204,8 @@ public:
     /// leaves the current document unchanged.
     bool load(const std::string& path, std::string* error = nullptr);
     /// Atomically save to a UTF-8 filesystem path. An empty path reuses the
-    /// last successful load/save destination.
+    /// last successful load/save destination. Resize a legacy oversized grid
+    /// to runtime tile dimensions before saving.
     bool save(const std::string& path = {}, std::string* error = nullptr);
 
     [[nodiscard]] uint32_t cols() const noexcept { return _state.cols; }
@@ -372,6 +374,9 @@ public:
     void setDirty(bool dirty) noexcept { _dirty = dirty; }
 
 private:
+    bool initialize(uint32_t cols, uint32_t rows,
+                    uint32_t tileWidth, uint32_t tileHeight,
+                    uint32_t defaultTileId);
     [[nodiscard]] size_t indexOf(uint32_t col, uint32_t row) const noexcept;
     static bool validDimensions(uint32_t cols, uint32_t rows,
                                 uint32_t tileWidth,

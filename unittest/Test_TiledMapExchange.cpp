@@ -76,6 +76,31 @@ TEST_CASE(ArrayCsvBase64ZlibAndGzipProduceEqualCells)
     std::remove(kMapPath);
 }
 
+TEST_CASE(ImportWarnsWhenLayerOffsetsOrOpacityAreNotRepresentable)
+{
+    TilemapEditorModel model;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(importFrom(mapJson(R"("data":[1,2,3,4],"offsetx":0,"offsety":0,"opacity":1)"),
+                     model, error, warnings));
+    CHECK(warnings.empty());
+
+    auto map = nlohmann::json::parse(mapJson(R"("data":[1,2,3,4],"offsety":4)"));
+    auto layers = std::move(map["layers"]);
+    map["layers"] = nlohmann::json::array({{
+        {"type", "group"}, {"name", "Art"}, {"offsetx", 10.5},
+        {"opacity", 0.5}, {"layers", std::move(layers)},
+    }});
+    CHECK(importFrom(map.dump(), model, error, warnings));
+    CHECK(error.empty());
+    CHECK_INT_EQ(2u, warnings.size());
+    if (warnings.size() == 2u) {
+        CHECK(warnings[0].find("offset") != std::string::npos);
+        CHECK(warnings[1].find("opacity") != std::string::npos);
+    }
+    checkFourCells(model);
+}
+
 TEST_CASE(OrthogonalGidClearsRetainedHexRotationBit)
 {
     TilemapEditorModel model;

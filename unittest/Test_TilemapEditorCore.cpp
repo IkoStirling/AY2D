@@ -18,6 +18,43 @@ using namespace ayt::ay2d::editor;
 
 TEST_SUITE(TilemapEditorCoreTests)
 
+TEST_CASE(TileSizeMatchesRuntimeLimitsAndLegacyFilesCanBeRepaired)
+{
+    ayt::test::ScratchDirectory scratch("runtime-tile-size");
+    const auto output = (scratch.path() / "new.aytilemap.json").string();
+    TilemapDocument document;
+    CHECK_FALSE(document.create(2, 1, 65536, 16));
+    CHECK_FALSE(document.create(2, 1, 16, 65536));
+    CHECK(document.create(2, 1, 65535, 65535));
+    CHECK_FALSE(document.resize(3, 1, 16, 65536, 0));
+    CHECK_INT_EQ(2u, document.cols());
+    CHECK_INT_EQ(65535u, document.tileHeight());
+    CHECK(document.save(output));
+
+    const auto legacy = (scratch.path() / "legacy.aytilemap.json").string();
+    const std::string raw = R"({"cols":2,"rows":1,"tileWidth":65536,"tileHeight":16,"tiles":[44,2]})";
+    {
+        std::ofstream file(legacy, std::ios::binary);
+        file << raw;
+    }
+    std::string error;
+    CHECK(document.load(legacy, &error));
+    CHECK_INT_EQ(65536u, document.tileWidth());
+    CHECK_INT_EQ(44u, document.tileAt(0, 0));
+    CHECK_FALSE(document.save({}, &error));
+    CHECK(error.find("65535") != std::string::npos);
+    {
+        std::ifstream file(legacy, std::ios::binary);
+        CHECK(std::string((std::istreambuf_iterator<char>(file)), {}) == raw);
+    }
+    CHECK(document.resize(2, 1, 32, 16, 0));
+    CHECK(document.save({}, &error));
+    TilemapDocument reopened;
+    CHECK(reopened.load(legacy, &error));
+    CHECK_INT_EQ(32u, reopened.tileWidth());
+    CHECK_INT_EQ(44u, reopened.tileAt(0, 0));
+}
+
 TEST_CASE(SavingAnActiveGestureKeepsTheSavedHistoryCursor)
 {
     ayt::test::ScratchDirectory scratch("active-tilemap-gesture");
