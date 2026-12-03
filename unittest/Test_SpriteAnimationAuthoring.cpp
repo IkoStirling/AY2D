@@ -92,6 +92,39 @@ TEST_CASE(OncePlaybackStopsAndPlayRestarts)
     CHECK_TRUE(model.isPlaying());
 }
 
+TEST_CASE(SingleFrameOnceFinishesAfterItsDuration)
+{
+    SpriteAnimationAuthoringModel model;
+    SpriteAnimationDraft draft;
+    draft.columns = 2;
+    draft.firstFrame = 1;
+    draft.frameCount = 1;
+    draft.frameDurationMs = 100;
+    draft.playbackMode = SpriteAnimationPlaybackMode::Once;
+    model.setDraft(draft);
+
+    model.tick(99000);
+    CHECK_TRUE(model.isPlaying());
+    CHECK_FALSE(model.isFinished());
+    CHECK_INT_EQ(1u, model.currentCell());
+    model.tick(1000);
+    CHECK_FALSE(model.isPlaying());
+    CHECK_TRUE(model.isFinished());
+    CHECK_INT_EQ(1u, model.currentCell());
+
+    model.play();
+    CHECK_TRUE(model.isPlaying());
+    CHECK_FALSE(model.isFinished());
+    model.tick(100000);
+    CHECK_TRUE(model.isFinished());
+    model.setPlaybackMode(SpriteAnimationPlaybackMode::Loop);
+    model.play();
+    model.tick(1000000);
+    CHECK_TRUE(model.isPlaying());
+    CHECK_FALSE(model.isFinished());
+    CHECK_INT_EQ(1u, model.currentCell());
+}
+
 TEST_CASE(ManualTransportPausesAndClampsScrubbing)
 {
     SpriteAnimationAuthoringModel model;

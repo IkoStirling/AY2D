@@ -259,7 +259,7 @@ void SpriteAnimationAuthoringModel::scrubToOffset(
 void SpriteAnimationAuthoringModel::tick(
     std::uint64_t elapsedMicroseconds) noexcept
 {
-    if (!_playing || _finished || _previewFrameCount <= 1u) return;
+    if (!_playing || _finished) return;
     _elapsedMicroseconds += elapsedMicroseconds;
     const std::uint64_t duration =
         static_cast<std::uint64_t>(_draft.frameDurationMs) * 1000u;
